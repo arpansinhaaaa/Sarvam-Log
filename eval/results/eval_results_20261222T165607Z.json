@@ -1,0 +1,397 @@
+{
+  "base_url": "http://localhost:8000",
+  "questions_file": "benchmark_questions.json",
+  "generated_at": "2026-12-22T16:57:02.142739+00:00",
+  "summary": {
+    "en-IN": {
+      "total": 20,
+      "passed": 0,
+      "failed": 10,
+      "errors": 10,
+      "latency_ms_avg": []
+    }
+  },
+  "results": [
+    {
+      "id": "en-01",
+      "language": "en-IN",
+      "question": "What is Sarvam 105B?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 2931,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-02",
+      "language": "en-IN",
+      "question": "What is the context window size of the Sarvam 105B model?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 5360,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-03",
+      "language": "en-IN",
+      "question": "How do I authenticate requests to the Sarvam API?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 3372,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-04",
+      "language": "en-IN",
+      "question": "What is the difference between Saaras and Bulbul?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 2751,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-05",
+      "language": "en-IN",
+      "question": "What is the current pricing for the Sarvam chat API?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 2607,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-06",
+      "language": "en-IN",
+      "question": "Which languages does Sarvam-Translate support?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 3062,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-07",
+      "language": "en-IN",
+      "question": "How do I use the speech-to-text API in Python?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 2639,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-08",
+      "language": "en-IN",
+      "question": "What is EmbeddingGemma 2 and what is its vector dimension?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 3076,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-09",
+      "language": "en-IN",
+      "question": "What are the rate limits for the Sarvam chat API?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 2589,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-10",
+      "language": "en-IN",
+      "question": "What is Sarvam Token Factory?",
+      "expects_answer": true,
+      "http_status": 200,
+      "latency_ms": 5778,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": false,
+      "evidence_count": 0,
+      "sufficient_evidence": false,
+      "query_translated": false,
+      "citations": [],
+      "answer_excerpt": "I could not find sufficient information about this in the indexed official Sarvam sources. I will not guess. Please check the official documentation (https://docs.sarvam.ai/) or rephrase the question.",
+      "checks": {
+        "retrieved_evidence": false,
+        "has_citations": false,
+        "citations_resolve": true,
+        "keyword_coverage": false,
+        "language_respected": true
+      },
+      "passed": false
+    },
+    {
+      "id": "en-11",
+      "language": "en-IN",
+      "question": "What is Sarvam Circle?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 4
+    },
+    {
+      "id": "en-12",
+      "language": "en-IN",
+      "question": "What are the latest announcements from Sarvam AI?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 8
+    },
+    {
+      "id": "en-13",
+      "language": "en-IN",
+      "question": "What does Sarvam's privacy policy say about how data is handled?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 7
+    },
+    {
+      "id": "en-14",
+      "language": "en-IN",
+      "question": "How should I handle a 429 rate limit error from the Sarvam API?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 6
+    },
+    {
+      "id": "en-15",
+      "language": "en-IN",
+      "question": "What is Mayura used for?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 8
+    },
+    {
+      "id": "en-16",
+      "language": "en-IN",
+      "question": "How do I generate speech in Hindi using the text-to-speech API?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 2
+    },
+    {
+      "id": "en-17",
+      "language": "en-IN",
+      "question": "What public GitHub repositories does Sarvam maintain?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 8
+    },
+    {
+      "id": "en-18",
+      "language": "en-IN",
+      "question": "What free credits does Sarvam offer to new users?",
+      "expects_answer": true,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 7
+    },
+    {
+      "id": "en-19",
+      "language": "en-IN",
+      "question": "What is Sarvam AI's stock ticker symbol?",
+      "expects_answer": false,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 9
+    },
+    {
+      "id": "en-20",
+      "language": "en-IN",
+      "question": "Does Sarvam AI sell winter clothing?",
+      "expects_answer": false,
+      "http_status": 429,
+      "error": {
+        "error": {
+          "code": "rate_limited",
+          "message": "Too many requests; please retry shortly."
+        }
+      },
+      "latency_ms": 7
+    }
+  ],
+  "note": "Automated structural checks only: retrieval, citations, abstention, response language, latency. Answer correctness, citation appropriateness and language quality are reviewed manually per docs/EVALUATION.md."
+}

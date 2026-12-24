@@ -1,0 +1,539 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
+
+import { AnswerText } from "../components/AnswerText";
+import { CitationCard } from "../components/CitationCard";
+import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
+import { ExternalLink } from "../components/ExternalLink";
+import { useSeo } from "../components/Seo";
+import { Timestamp } from "../components/Timestamp";
+import { useLocalStorage } from "../hooks/useLocalStorage";
+import { ApiError, sendChat, submitFeedback } from "../services/api";
+import { truncate } from "../utils/format";
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGE_CODES,
+  SUPPORTED_LANGUAGES,
+  type ChatResponse,
+  type FeedbackType,
+} from "../types";
+
+/** Example prompts; buttons simply ask them like a typed question would. */
+const SUGGESTED_QUESTIONS = [
+  "Why am I getting a 429 from the chat API?",
+  "Show me a Python example for Sarvam STT",
+  "What is Sarvam-105B's context window?",
+  "Which models support Bengali?",
+];
+
+/** Knowledge-base entry points below the composer. */
+const EXPLORE_LINKS = [
+  {
+    to: "/models",
+    title: "Model Explorer",
+    description: "Browse the public model catalogue.",
+  },
+  {
+    to: "/apis",
+    title: "API Explorer",
+    description: "Find endpoints and code examples.",
+  },
+  {
+    to: "/updates",
+    title: "What's New",
+    description: "Follow changes across the ecosystem.",
+  },
+];
+
+/** Native-only labels for the composer's language pills. */
+const PILL_LABELS: Record<string, string> = {
+  "en-IN": "English",
+  "hi-IN": "हिन्दी",
+  "bn-IN": "বাংলা",
+  "ta-IN": "தமிழ்",
+  "pa-IN": "ਪੰਜਾਬੀ",
+  "mr-IN": "मराठी",
+};
+
+const HISTORY_KEY = "sarvam-intelligence:session-history";
+const HISTORY_LIMIT = 8;
+/** Backend ChatRequest.question constraint (backend/app/schemas/chat.py). */
+const MIN_QUESTION_LENGTH = 3;
+
+interface HistoryEntry {
+  question: string;
+  responseLanguage: string;
+  at: string;
+}
+
+function newConversationId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+type FeedbackStatus = "idle" | "sending" | "sent" | "error";
+
+interface FeedbackState {
+  type: FeedbackType | null;
+  status: FeedbackStatus;
+}
+
+/** POST /api/chat — the multilingual, evidence-first assistant. */
+export function AskPage() {
+  useSeo({
+    title: "Sarvam Log — Sarvam AI Developer Knowledge Base",
+    description:
+      "Ask questions about Sarvam AI models, APIs, documentation and integrations, and get evidence-backed answers with citations from an independent, community-built knowledge base.",
+    path: "/",
+  });
+
+  const [question, setQuestion] = useState("");
+  const [responseLanguage, setResponseLanguage] = useState(DEFAULT_LANGUAGE);
+  const [conversationId] = useState(newConversationId);
+  const [result, setResult] = useState<ChatResponse | null>(null);
+  const [askedQuestion, setAskedQuestion] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [history, setHistory] = useLocalStorage<HistoryEntry[]>(HISTORY_KEY, []);
+  const [feedback, setFeedback] = useState<FeedbackState>({ type: null, status: "idle" });
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [issueText, setIssueText] = useState("");
+
+  const trimmed = question.trim();
+  const canAsk = trimmed.length >= MIN_QUESTION_LENGTH && !loading;
+
+  async function ask(questionText: string, language: string) {
+    const text = questionText.trim();
+    if (text.length < MIN_QUESTION_LENGTH) return;
+    setLoading(true);
+    setError(null);
+    setFeedback({ type: null, status: "idle" });
+    setIssueOpen(false);
+    setIssueText("");
+    try {
+      const response = await sendChat({
+        question: text,
+        response_language: language,
+        conversation_id: conversationId,
+      });
+      setResult(response);
+      setAskedQuestion(text);
+      setHistory((prev) => {
+        if (prev.length > 0 && prev[0].question === text && prev[0].responseLanguage === language) {
+          return prev;
+        }
+        const entry: HistoryEntry = { question: text, responseLanguage: language, at: new Date().toISOString() };
+        return [entry, ...prev].slice(0, HISTORY_LIMIT);
+      });
+    } catch (err) {
+      setResult(null);
+      setAskedQuestion("");
+      setError(
+        err instanceof ApiError
+          ? err
+          : new ApiError(0, "unknown_error", "The answer could not be loaded."),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function sendFeedback(type: FeedbackType, message?: string) {
+    if (!result) return;
+    setFeedback({ type, status: "sending" });
+    try {
+      await submitFeedback({
+        question: askedQuestion,
+        answer_reference: result.conversation_id ?? conversationId,
+        feedback_type: type,
+        message: message?.trim() ? message.trim() : undefined,
+      });
+      setFeedback({ type, status: "sent" });
+      setIssueOpen(false);
+      setIssueText("");
+    } catch {
+      setFeedback({ type, status: "error" });
+    }
+  }
+
+  const abstained = result !== null && !result.retrieval_metadata.sufficient_evidence;
+  const meta = result?.retrieval_metadata;
+  // Landing mode: nothing has been asked in this visit yet, so the headline
+  // owns the page. The first question fades it out in favour of reading mode.
+  const landing = !loading && error === null && result === null;
+
+  return (
+    <div>
+      <AnimatePresence initial={false}>
+        {landing ? (
+          <motion.div
+            key="hero"
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="pb-8 pt-2 sm:pt-6"
+          >
+            <h1 className="font-display text-[2.25rem] font-bold lowercase leading-[1.15] tracking-tight text-ink sm:text-[2.75rem]">
+              ask <span className="hl hl-peach">Sarvam</span> anything
+            </h1>
+            <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-muted">
+              Your one-stop knowledge hub for{" "}
+              <span className="hl hl-peach">everything Sarvam AI</span>. Explore models, APIs,
+              documentation, blogs, changelogs, integrations, and troubleshooting — or simply ask
+              a question and get clear,{" "}
+              <span className="hl hl-blue">evidence-backed answers</span>.
+            </p>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* The ask notepad — the reference site's Windows 95 Notepad guestbook,
+          adapted to a question composer. Chrome is decorative (aria-hidden);
+          the label, textarea, pills and Ask button carry the behaviour. */}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void ask(question, responseLanguage);
+        }}
+        className="notepad"
+      >
+        <div className="notepad-titlebar" aria-hidden="true">
+          <span>Ask.txt - Notepad</span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-flex h-3.5 w-3.5 items-center justify-center border border-white/60 text-[0.5rem] leading-none">−</span>
+            <span className="inline-flex h-3.5 w-3.5 items-center justify-center border border-white/60 text-[0.5rem] leading-none">□</span>
+            <span className="inline-flex h-3.5 w-3.5 items-center justify-center border border-white/60 text-[0.5rem] leading-none">×</span>
+          </span>
+        </div>
+        <div className="notepad-menubar" aria-hidden="true">
+          <span>File</span>
+          <span>Edit</span>
+          <span>Format</span>
+          <span>View</span>
+          <span>Help</span>
+        </div>
+        <div className="notepad-editor">
+          <label
+            htmlFor="question-input"
+            className="mb-1.5 block font-mono text-[0.6875rem] font-medium lowercase text-[#808080]"
+          >
+            Your question
+          </label>
+          <textarea
+            id="question-input"
+            name="question"
+            rows={3}
+            maxLength={2000}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder="e.g. What is the difference between Saaras and Bulbul?"
+            className="notepad-input"
+          />
+          {trimmed.length > 0 && trimmed.length < MIN_QUESTION_LENGTH ? (
+            <p className="mt-1.5 text-xs text-[#808080]">
+              Please enter at least {MIN_QUESTION_LENGTH} characters.
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-[#808080] px-2 py-2">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Answer language">
+            {LANGUAGE_CODES.map((code) => {
+              const active = responseLanguage === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setResponseLanguage(code)}
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium lowercase transition-colors duration-200 ease-smooth ${
+                    active ? "bg-[#ffb48c] text-black" : "text-[#5a5a5a] hover:text-black"
+                  }`}
+                >
+                  {PILL_LABELS[code] ?? SUPPORTED_LANGUAGES[code]}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="notepad-charcount" aria-live="off">
+              {question.length}/2000
+            </span>
+            <button type="submit" disabled={!canAsk} className="notepad-btn">
+              {loading ? "Asking…" : "Ask"}
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div aria-live="polite" className="mt-8">
+        {loading ? (
+          <LoadingSteps />
+        ) : error ? (
+          <ErrorMessage
+            error={error}
+            onRetry={askedQuestion || trimmed ? () => void ask(askedQuestion || trimmed, responseLanguage) : undefined}
+          />
+        ) : result ? (
+          <motion.article
+            key={`${result.generated_at}-${result.conversation_id ?? "session"}`}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+            className="rounded-lg border border-line bg-surface p-5 sm:p-6"
+          >
+            <p className="text-xs font-medium text-faint lowercase">You asked</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{askedQuestion}</p>
+
+            <h2 className="mt-5 text-sm font-semibold lowercase text-ink">Answer</h2>
+            <div className="mt-2.5">
+              <AnswerText answer={result.answer} citations={result.citations} />
+            </div>
+
+            {abstained ? (
+              <p className="mt-4 rounded-lg border border-line bg-surface-2 px-4 py-3 text-sm leading-relaxed text-muted">
+                The indexed knowledge base did not contain sufficient evidence for this question,
+                so no grounded answer was generated. Citations below only appear when evidence was
+                found.
+              </p>
+            ) : null}
+
+            {result.citations.length > 0 ? (
+              <motion.section
+                aria-label="Citations"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="mt-6"
+              >
+                <h3 className="text-sm font-semibold lowercase text-ink">
+                  Sources ({result.citations.length})
+                </h3>
+                <p className="mt-1 text-xs text-faint">
+                  The numbered evidence behind the answer's inline markers.
+                </p>
+                <ul className="mt-3 space-y-3">
+                  {result.citations.map((citation) => (
+                    <CitationCard key={citation.evidence_id} citation={citation} />
+                  ))}
+                </ul>
+              </motion.section>
+            ) : null}
+
+            {result.related_documents.length > 0 ? (
+              <motion.section
+                aria-label="Related documents"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.16, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                className="mt-6"
+              >
+                <h3 className="text-sm font-semibold lowercase text-ink">Related documents</h3>
+                <ul className="mt-2.5 space-y-1.5 text-sm">
+                  {result.related_documents.map((document) => (
+                    <li key={document.document_id} className="flex flex-wrap items-baseline gap-2">
+                      <ExternalLink href={document.url} className="hl-link text-sm">
+                        {document.title}
+                      </ExternalLink>
+                      {document.category ? (
+                        <span className="font-mono text-xs text-faint">{document.category}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </motion.section>
+            ) : null}
+
+            <div className="mt-6 border-t border-line pt-4">
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-[0.6875rem] text-faint">
+                <div className="flex gap-1.5">
+                  <dt>Generated:</dt>
+                  <dd>
+                    <Timestamp value={result.generated_at} />
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt>Response language:</dt>
+                  <dd>{SUPPORTED_LANGUAGES[result.response_language] ?? result.response_language}</dd>
+                </div>
+                {meta?.detected_language ? (
+                  <div className="flex gap-1.5">
+                    <dt>Detected question language:</dt>
+                    <dd>{SUPPORTED_LANGUAGES[meta.detected_language] ?? meta.detected_language}</dd>
+                  </div>
+                ) : null}
+                {meta ? (
+                  <div className="flex gap-1.5">
+                    <dt>Evidence used:</dt>
+                    <dd>{meta.evidence_count} of {meta.candidate_count} candidates</dd>
+                  </div>
+                ) : null}
+              </dl>
+
+              <div className="mt-4">
+                {feedback.status === "sent" ? (
+                  <p className="text-sm text-ok">
+                    Thank you — your feedback was recorded
+                    {feedback.type === "issue" ? ", and the issue will be reviewed" : ""}.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium lowercase text-ink">Was this answer helpful?</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={feedback.status === "sending"}
+                        onClick={() => void sendFeedback("helpful")}
+                        className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                      >
+                        Helpful
+                      </button>
+                      <button
+                        type="button"
+                        disabled={feedback.status === "sending"}
+                        onClick={() => void sendFeedback("not_helpful")}
+                        className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                      >
+                        Not helpful
+                      </button>
+                      <button
+                        type="button"
+                        aria-expanded={issueOpen}
+                        disabled={feedback.status === "sending"}
+                        onClick={() => setIssueOpen((open) => !open)}
+                        className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                      >
+                        Report an issue
+                      </button>
+                    </div>
+                    {feedback.status === "sending" ? (
+                      <p role="status" className="mt-2 text-sm text-muted">
+                        Submitting feedback…
+                      </p>
+                    ) : null}
+                    {feedback.status === "error" ? (
+                      <p role="alert" className="mt-2 text-sm text-bad">
+                        The feedback could not be submitted. Please try again shortly.
+                      </p>
+                    ) : null}
+
+                    {issueOpen ? (
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void sendFeedback("issue", issueText);
+                        }}
+                        className="mt-3"
+                      >
+                        <label htmlFor="issue-message" className="block text-sm text-muted">
+                          What went wrong? (optional)
+                        </label>
+                        <textarea
+                          id="issue-message"
+                          rows={2}
+                          maxLength={1000}
+                          value={issueText}
+                          onChange={(event) => setIssueText(event.target.value)}
+                          className="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-200 ease-smooth placeholder:text-faint hover:border-line-strong focus:border-ink focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={feedback.status === "sending"}
+                          className="mt-2 rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                        >
+                          Send report
+                        </button>
+                      </form>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </div>
+          </motion.article>
+        ) : (
+          <EmptyMessage
+            title="Ask a question to get started."
+            hint="Answers come only from the indexed public knowledge base. If the evidence is insufficient, the assistant says so instead of guessing."
+          />
+        )}
+      </div>
+
+      <section aria-label="Suggested questions" className="mt-12">
+        <h2 className="font-display text-xl font-semibold lowercase tracking-tight text-ink">
+          Try asking
+        </h2>
+        <ul className="mt-4 divide-y divide-line border-y border-line">
+          {SUGGESTED_QUESTIONS.map((suggested) => (
+            <li key={suggested}>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void ask(suggested, responseLanguage)}
+                className="group flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="text-[0.9375rem] font-medium text-ink">{suggested}</span>
+                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-200 ease-smooth group-hover:text-ink">
+                  →
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-label="Recent questions in this session" className="mt-12">
+        <h2 className="font-display text-xl font-semibold lowercase tracking-tight text-ink">
+          Recent questions in this session
+        </h2>
+        {history.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">
+            No questions yet. Your conversation starts here.
+          </p>
+        ) : (
+          <ul className="mt-4 divide-y divide-line border-y border-line">
+            {history.map((entry) => (
+              <li key={`${entry.question}-${entry.at}`}>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void ask(entry.question, entry.responseLanguage)}
+                  className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <span className="text-sm text-ink">{truncate(entry.question, 90)}</span>
+                  <span className="shrink-0 font-mono text-xs text-faint" aria-hidden="true">
+                    {entry.responseLanguage}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Explore the knowledge base" className="mt-12">
+        <h2 className="font-display text-xl font-semibold lowercase tracking-tight text-ink">
+          Explore the knowledge base
+        </h2>
+        <ul className="mt-4 divide-y divide-line border-y border-line">
+          {EXPLORE_LINKS.map(({ to, title, description }) => (
+            <li key={to}>
+              <Link
+                to={to}
+                className="group flex w-full items-baseline justify-between gap-3 py-2.5 transition-colors duration-200 ease-smooth hover:bg-surface-2"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[0.9375rem] font-medium text-ink">{title}</span>
+                  <span className="mt-0.5 block text-sm text-muted">{description}</span>
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-200 ease-smooth group-hover:text-ink">
+                  →
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

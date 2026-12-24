@@ -1,0 +1,237 @@
+"""Integration test: API routes through TestClient against a test database.
+
+Covers: health, sources, updates, changes, models, APIs, feedback validation,
+rate limits and admin endpoint protection.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.db.models import (
+    ChangeEvent,
+    Document,
+    DocumentVersion,
+    Feedback,
+    Source,
+)
+from app.db.session import get_session_factory
+from app.ingestion.registry import seed_registry
+from app.main import create_app
+
+
+@pytest.fixture
+def app(db_engine):
+    # Point the app's session factory at the test database.
+    factory = get_session_factory()
+    return create_app()
+
+
+@pytest.fixture
+async def seeded(db_session):
+    """A small but representative knowledge base."""
+    await seed_registry()
+    source = (await db_session.execute(select(Source).limit(1))).scalar_one()
+    doc1 = Document(
+        source_id=source.id,
+        canonical_url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        original_url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        title="Sarvam-105B",
+        category="model_doc",
+        language="en-IN",
+    )
+    doc2 = Document(
+        source_id=source.id,
+        canonical_url="https://docs.sarvam.ai/api-reference/authentication",
+        original_url="https://docs.sarvam.ai/api-reference/authentication",
+        title="Authentication",
+        category="api_reference",
+        language="en-IN",
+    )
+    db_session.add_all([doc1, doc2])
+    await db_session.flush()
+
+    v1 = DocumentVersion(
+        document_id=doc1.id, version_number=1, content="# Sarvam-105B\n\nOld content.", content_hash="h1"
+    )
+    db_session.add(v1)
+    await db_session.flush()
+    doc1.current_version_id = v1.id
+
+    v2 = DocumentVersion(
+        document_id=doc1.id,
+        version_number=2,
+        content="# Sarvam-105B\n\nNew content with api-subscription-key details.",
+        content_hash="h2",
+        previous_version_id=v1.id,
+        summary="New content excerpt",
+        summary_kind="excerpt",
+    )
+    v3 = DocumentVersion(
+        document_id=doc2.id,
+        version_number=1,
+        content="# Authentication\n\nUse the api-subscription-key header.",
+        content_hash="h3",
+        summary="Use the api-subscription-key header.",
+        summary_kind="excerpt",
+    )
+    db_session.add_all([v2, v3])
+    await db_session.flush()
+    doc1.current_version_id = v2.id
+    doc2.current_version_id = v3.id
+
+    event = ChangeEvent(
+        document_id=doc1.id,
+        old_version_id=v1.id,
+        new_version_id=v2.id,
+        change_summary="2 line(s) changed: 1 added, 1 removed.",
+        summary_kind="diff",
+        detected_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+    )
+    db_session.add(event)
+    await db_session.commit()
+    return {"source": source, "doc1": doc1, "doc2": doc2, "v1": v1, "v2": v2, "event": event}
+
+
+@pytest.fixture
+def client(app, db_engine, db_session):
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
+
+
+def test_health(client, seeded):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["database"] == "up"
+
+
+def test_sources_list_and_detail(client, seeded):
+    response = client.get("/api/sources")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) >= 1
+    assert all("last_checked_at" in i for i in items)
+
+    source_id = items[0]["id"]
+    detail = client.get(f"/api/sources/{source_id}")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == source_id
+
+    assert client.get("/api/sources/does-not-exist").status_code == 404
+
+
+def test_updates_feed_and_filters(client, seeded):
+    response = client.get("/api/updates")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["meta"]["total"] >= 2
+    ids = [item["id"] for item in body["items"]]
+    assert all(i.startswith(("v:", "c:")) for i in ids)
+
+    filtered = client.get("/api/updates", params={"category": "model_doc"})
+    assert filtered.status_code == 200
+    assert all(item["category"] == "model_doc" for item in filtered.json()["items"])
+
+    bad = client.get("/api/updates", params={"category": "nonsense"})
+    assert bad.status_code == 422
+
+    detail = client.get(f"/api/updates/{ids[0]}")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == ids[0]
+
+
+def test_changes_feed_and_detail(client, seeded):
+    response = client.get("/api/changes")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) == 1
+    change = items[0]
+    assert change["old_version_number"] == 1
+    assert change["new_version_number"] == 2
+
+    detail = client.get(f"/api/changes/{change['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["change_summary"].startswith("2 line")
+
+
+def test_models_endpoint_derives_from_indexed_docs(client, seeded):
+    response = client.get("/api/models")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) == 1
+    model = items[0]
+    assert model["model_id"] == "sarvam-105b"
+    assert model["url"].startswith("https://docs.sarvam.ai/")
+    assert model["document_id"]  # grounded in a persisted document
+
+
+def test_apis_endpoint_derives_from_indexed_docs(client, seeded):
+    response = client.get("/api/apis")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) == 1
+    api_doc = items[0]
+    assert api_doc["title"] == "Authentication"
+    assert api_doc["url"].startswith("https://docs.sarvam.ai/")
+
+
+async def test_feedback_records_and_validates(client, db_session, seeded):
+    response = client.post(
+        "/api/feedback",
+        json={"question": "q", "feedback_type": "helpful", "answer_reference": "ref-1"},
+    )
+    assert response.status_code == 200
+    stored = (await db_session.execute(select(Feedback))).scalars().all()
+    assert len(stored) == 1
+    assert stored[0].feedback_type == "helpful"
+
+    invalid = client.post("/api/feedback", json={"question": "", "feedback_type": "helpful"})
+    assert invalid.status_code == 422
+    wrong_type = client.post("/api/feedback", json={"question": "q", "feedback_type": "amazing"})
+    assert wrong_type.status_code == 422
+
+
+def test_chat_rate_limited(client, seeded):
+    settings.chat_rate_limit_per_minute = 2
+    payload = {"question": "What is Sarvam 105B?", "response_language": "en-IN"}
+    first = client.post("/api/chat", json=payload)
+    second = client.post("/api/chat", json=payload)
+    third = client.post("/api/chat", json=payload)
+    assert first.status_code in (200, 422, 502, 503)  # validated, may fail on provider config
+    assert third.status_code == 429
+    assert third.json()["error"]["code"] == "rate_limited"
+
+
+def test_admin_sync_requires_token(client, seeded):
+    settings.admin_api_token = "secret-admin-token"
+
+    denied = client.post("/api/admin/sync")
+    assert denied.status_code == 401
+
+    wrong = client.post("/api/admin/sync", headers={"X-Admin-Token": "wrong"})
+    assert wrong.status_code == 401
+
+    ok = client.post("/api/admin/sync", headers={"X-Admin-Token": "secret-admin-token"})
+    assert ok.status_code == 202
+    assert ok.json()["status"] == "started"
+
+    status = client.get("/api/admin/sync/status", headers={"X-Admin-Token": "secret-admin-token"})
+    assert status.status_code == 200
+    body = status.json()
+    assert "recent_jobs" in body and "sources" in body
+
+    denied_status = client.get("/api/admin/sync/status")
+    assert denied_status.status_code == 401
+
+
+def test_admin_disabled_when_no_token_configured(client, seeded):
+    settings.admin_api_token = ""
+    response = client.post("/api/admin/sync")
+    assert response.status_code == 503

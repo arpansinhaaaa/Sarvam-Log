@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ApiError } from "../services/api";
+import { listCacheKey, readListCache, writeListCache } from "../services/listCache";
+import type { Paged } from "../types";
+
+export type ListStatus = "loading" | "ready" | "error";
+
+export interface PagedListState<T> {
+  status: ListStatus;
+  items: T[];
+  total: number;
+  page: number;
+  error: ApiError | null;
+}
+
+interface FetcherParams {
+  page: number;
+}
+
+/**
+ * Shared loader for paginated list endpoints (updates, models, apis, changes,
+ * sources). Owns loading/error state, keeps only the latest response (stale
+ * responses are ignored), and exposes pagination plus a retry control.
+ *
+ * `deps` re-trigger the fetch (e.g. search query, category filter); include
+ * every value the fetcher depends on, in order.
+ *
+ * `cacheKey` opts the list into the stale-while-revalidate cache: a revisit
+ * renders the last successful response immediately and revalidates quietly in
+ * the background, so navigation between pages is instant. Successful fetches
+ * refresh the cache; failures leave the last known good data on screen.
+ */
+export function usePagedList<T>(
+  fetchPage: (params: FetcherParams) => Promise<Paged<T>>,
+  deps: readonly unknown[],
+  cacheKey?: string,
+): PagedListState<T> & {
+  setPage: (page: number) => void;
+  reload: () => void;
+} {
+  const [state, setState] = useState<PagedListState<T>>({
+    status: "loading",
+    items: [],
+    total: 0,
+    page: 1,
+    error: null,
+  });
+  const [requestedPage, setRequestedPage] = useState(1);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const requestIdRef = useRef(0);
+  const fetchPageRef = useRef(fetchPage);
+  fetchPageRef.current = fetchPage;
+
+  useEffect(() => {
+    const requestId = ++requestIdRef.current;
+    const key = cacheKey ? listCacheKey(cacheKey, deps, requestedPage) : undefined;
+    const cached = key ? readListCache<T>(key) : undefined;
+
+    setState((prev) => ({
+      ...prev,
+      status: cached ? "ready" : "loading",
+      items: cached ? cached.items : [],
+      total: cached ? cached.total : 0,
+      error: null,
+      page: requestedPage,
+    }));
+
+    fetchPageRef.current({ page: requestedPage })
+      .then((result) => {
+        if (requestId !== requestIdRef.current) return; // a newer request superseded this one
+        if (key) {
+          writeListCache(key, result.items, result.meta.total, result.meta.page);
+        }
+        setState({
+          status: "ready",
+          items: result.items,
+          total: result.meta.total,
+          page: result.meta.page,
+          error: null,
+        });
+      })
+      .catch((error: unknown) => {
+        if (requestId !== requestIdRef.current) return;
+        const apiError =
+          error instanceof ApiError
+            ? error
+            : new ApiError(0, "unknown_error", "An unexpected error occurred while loading data.");
+        setState((prev) => ({
+          ...prev,
+          status: "error",
+          items: [],
+          error: apiError,
+        }));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps is an explicit ordered list
+  }, [...deps, requestedPage, reloadNonce]);
+
+  const reload = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  return { ...state, setPage: setRequestedPage, reload };
+}

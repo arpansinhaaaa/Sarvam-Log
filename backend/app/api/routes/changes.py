@@ -1,0 +1,29 @@
+"""Change Tracker routes."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.repositories import browse
+from app.db.session import get_db
+from app.schemas.browse import ChangeDetail, ChangeOut, ChangePage
+
+router = APIRouter()
+
+
+@router.get("/changes", response_model=ChangePage)
+async def changes(
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> ChangePage:
+    return await browse.list_changes(db, page, per_page)
+
+
+@router.get("/changes/{change_id}", response_model=ChangeOut)
+async def change_detail(change_id: str, db: AsyncSession = Depends(get_db)) -> ChangeDetail:
+    detail = await browse.get_change(db, change_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Change not found")
+    return detail

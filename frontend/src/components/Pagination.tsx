@@ -1,0 +1,48 @@
+interface PaginationProps {
+  page: number;
+  perPage: number;
+  total: number;
+  onPageChange: (page: number) => void;
+}
+
+/** Previous / next pagination with an honest total count. */
+export function Pagination({ page, perPage, total, onPageChange }: PaginationProps) {
+  const pageCount = Math.max(1, Math.ceil(total / perPage));
+  const from = total === 0 ? 0 : (page - 1) * perPage + 1;
+  const to = Math.min(page * perPage, total);
+
+  const buttonClass =
+    "rounded-lg border border-line bg-surface px-3.5 py-1.5 font-medium text-ink transition-colors duration-200 ease-smooth hover:border-line-strong hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface";
+
+  return (
+    <nav
+      aria-label="Pagination"
+      className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm text-muted"
+    >
+      <p className="tabular-nums">
+        Showing {from}–{to} of {total}
+      </p>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+          className={buttonClass}
+        >
+          Previous
+        </button>
+        <span className="tabular-nums">
+          Page {page} of {pageCount}
+        </span>
+        <button
+          type="button"
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(page + 1)}
+          className={buttonClass}
+        >
+          Next
+        </button>
+      </div>
+    </nav>
+  );
+}

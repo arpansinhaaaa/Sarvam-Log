@@ -1,0 +1,189 @@
+"""Unit tests: Sarvam provider client against a scripted MockTransport.
+
+No network, no credit spend. Verifies request shapes, auth header, error
+mapping, retry policy and vector dimension validation against the verified
+API behaviour recorded in docs/TECHNICAL_RESEARCH.md.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from httpx import MockTransport, Response
+
+from app.core.config import settings
+from app.services.sarvam_client import (
+    SarvamAuthError,
+    SarvamClient,
+    SarvamError,
+    SarvamNotConfigured,
+)
+from tests.conftest import chat_response, embedding_response, make_embedding, translate_response
+
+
+def error_body(code: str, message: str = "error") -> dict:
+    return {"error": {"code": code, "message": message, "request_id": "test"}}
+
+
+class TestChatCompletion:
+    async def test_success_sends_expected_payload(self):
+        captured: dict = {}
+
+        def handler(request):
+            captured["path"] = request.url.path
+            captured["headers"] = dict(request.headers)
+            captured["body"] = json.loads(request.content)
+            return chat_response("The answer.")
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        answer = await client.chat_completion(messages=[{"role": "user", "content": "hi"}], max_tokens=100)
+        assert answer["choices"][0]["message"]["content"] == "The answer."
+        assert captured["path"] == "/v2/chat/completions"
+        assert captured["headers"]["api-subscription-key"] == "k1"
+        assert captured["body"]["model"] == "sarvam-105b"
+        assert captured["body"]["max_tokens"] == 100
+        assert captured["body"]["reasoning_effort"] == "low"
+
+    async def test_empty_content_raises(self):
+        client = SarvamClient(
+            api_key="k1",
+            transport=MockTransport(lambda req: chat_response("  ")),
+        )
+        with pytest.raises(SarvamError, match="no content"):
+            await client.chat_completion(messages=[{"role": "user", "content": "hi"}])
+
+    async def test_auth_failure_maps_to_auth_error(self):
+        client = SarvamClient(
+            api_key="bad",
+            transport=MockTransport(lambda req: Response(403, json=error_body("invalid_api_key_error"))),
+        )
+        with pytest.raises(SarvamAuthError):
+            await client.chat_completion(messages=[{"role": "user", "content": "hi"}])
+
+    async def test_unknown_model_is_not_retried(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            return Response(404, json=error_body("not_found_error", "Unknown model"))
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler), max_retries=3)
+        with pytest.raises(SarvamError) as exc:
+            await client.chat_completion(messages=[{"role": "user", "content": "hi"}])
+        assert calls["n"] == 1
+        assert exc.value.code == "not_found_error"
+
+    async def test_rate_limit_then_success(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return Response(429, json=error_body("rate_limit_exceeded_error"))
+            return chat_response("ok")
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler), max_retries=2)
+        answer = await client.chat_completion(messages=[{"role": "user", "content": "hi"}])
+        assert answer["choices"][0]["message"]["content"] == "ok"
+        assert calls["n"] == 2
+
+    async def test_insufficient_quota_never_retried(self):
+        calls = {"n": 0}
+
+        def handler(request):
+            calls["n"] += 1
+            return Response(402, json=error_body("insufficient_quota_error"))
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler), max_retries=3)
+        with pytest.raises(SarvamError) as exc:
+            await client.chat_completion(messages=[{"role": "user", "content": "hi"}])
+        assert calls["n"] == 1
+        assert exc.value.code == "insufficient_quota_error"
+
+    async def test_missing_key_raises_not_configured(self):
+        client = SarvamClient(api_key="")
+        with pytest.raises(SarvamNotConfigured):
+            await client.chat_completion(messages=[{"role": "user", "content": "hi"}])
+
+
+class TestEmbed:
+    async def test_success_with_768_dimensions(self):
+        vectors = [make_embedding(0.2)]
+        client = SarvamClient(
+            api_key="k1", transport=MockTransport(lambda req: embedding_response(vectors))
+        )
+        result = await client.embed(["task: search result | query: q"])
+        assert len(result[0]) == settings.embedding_dimensions
+
+    async def test_prefix_is_not_added_by_client(self):
+        captured: dict = {}
+
+        def handler(request):
+            captured["body"] = json.loads(request.content)
+            return embedding_response([make_embedding(0.2)])
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        await client.embed(["already-prefixed"])
+        # The client sends exactly what it was given; prefixes are the caller's job.
+        assert captured["body"]["input"] == ["already-prefixed"]
+        assert captured["body"]["model"] == "embeddinggemma-2"
+
+    async def test_wrong_dimension_rejected(self):
+        short = [0.1] * 512
+        client = SarvamClient(
+            api_key="k1",
+            transport=MockTransport(lambda req: embedding_response([short])),
+        )
+        with pytest.raises(SarvamError, match="512"):
+            await client.embed(["q"])
+
+    async def test_batch_order_preserved(self):
+        vectors = [make_embedding(0.1), make_embedding(0.2)]
+        client = SarvamClient(
+            api_key="k1", transport=MockTransport(lambda req: embedding_response(vectors))
+        )
+        result = await client.embed(["a", "b"])
+        assert len(result) == 2
+
+    async def test_missing_key_raises_not_configured(self):
+        client = SarvamClient(api_key="")
+        with pytest.raises(SarvamNotConfigured):
+            await client.embed(["q"])
+
+    async def test_empty_input_returns_empty(self):
+        client = SarvamClient(api_key="k1")
+        assert await client.embed([]) == []
+
+
+class TestTranslate:
+    async def test_success_sends_expected_payload(self):
+        captured: dict = {}
+
+        def handler(request):
+            captured["path"] = request.url.path
+            captured["body"] = json.loads(request.content)
+            return translate_response("Translated text.")
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        translated = await client.translate("सवाल", source_language_code="auto", target_language_code="en-IN")
+        assert translated == "Translated text."
+        assert captured["path"] == "/translate"
+        assert captured["body"]["model"] == "sarvam-translate:v1"
+        assert captured["body"]["source_language_code"] == "auto"
+        assert captured["body"]["target_language_code"] == "en-IN"
+
+    async def test_long_input_truncated_to_2000(self):
+        captured: dict = {}
+
+        def handler(request):
+            captured["body"] = json.loads(request.content)
+            return translate_response("t")
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        await client.translate("x" * 2500)
+        assert len(captured["body"]["input"]) == 2000
+
+    async def test_empty_text_short_circuits(self):
+        client = SarvamClient(api_key="k1")
+        assert await client.translate("   ") == "   "

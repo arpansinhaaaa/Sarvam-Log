@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sarvam Log — Sarvam AI Developer Knowledge Base</title>
+    <meta
+      name="description"
+      content="An independent, community-built knowledge base for publicly available Sarvam AI documentation, models and APIs. Ask questions and get evidence-backed answers with citations."
+    />
+    <link rel="canonical" href="https://sarvam-intelligence.pages.dev/" />
+    <meta name="robots" content="index, follow" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sarvam Log" />
+    <meta
+      property="og:title"
+      content="Sarvam Log — Sarvam AI Developer Knowledge Base"
+    />
+    <meta
+      property="og:description"
+      content="An independent, community-built knowledge base for publicly available Sarvam AI documentation, models and APIs. Ask questions and get evidence-backed answers with citations."
+    />
+    <meta property="og:url" content="https://sarvam-intelligence.pages.dev/" />
+    <meta property="og:locale" content="en_IN" />
+
+    <!-- X / Twitter -->
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="Sarvam Log — Sarvam AI Developer Knowledge Base"
+    />
+    <meta
+      name="twitter:description"
+      content="An independent, community-built knowledge base for publicly available Sarvam AI documentation, models and APIs. Ask questions and get evidence-backed answers with citations."
+    />
+
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161618" />
+
+    <!-- Structured data: only properties backed by real site content. No
+         ratings, reviews or affiliation claims; the independent, community-run
+         nature of the project is stated explicitly. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://sarvam-intelligence.pages.dev/#website",
+            "url": "https://sarvam-intelligence.pages.dev/",
+            "name": "Sarvam Log",
+            "description": "An independent, community-built knowledge base for publicly available Sarvam AI documentation, models and APIs, with evidence-cited answers in English, Hindi, Bengali, Tamil, Punjabi and Marathi.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://sarvam-intelligence.pages.dev/#webapp",
+            "name": "Sarvam Log",
+            "url": "https://sarvam-intelligence.pages.dev/",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Web",
+            "description": "Ask questions about Sarvam AI's public models, APIs, documentation and integrations and get evidence-backed answers with citations to indexed public sources.",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          }
+        ]
+      }
+    </script>
+    <script>
+      // Apply the saved theme before first paint to avoid a flash.
+      (function () {
+        try {
+          var stored = localStorage.getItem("si-theme");
+          var theme =
+            stored === "light" || stored === "dark"
+              ? stored
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <p>
+        <strong>Sarvam Log</strong> is an independent, community-built knowledge base
+        for publicly available Sarvam AI documentation, models, APIs and integrations. This
+        application needs JavaScript enabled to answer questions, but every section is also
+        directly reachable:
+      </p>
+      <ul>
+        <li><a href="/">Ask a question about Sarvam AI</a></li>
+        <li><a href="/updates">What's new — Sarvam AI updates and changelogs</a></li>
+        <li><a href="/models">Sarvam AI model catalogue</a></li>
+        <li><a href="/apis">Sarvam AI API reference and integration guides</a></li>
+        <li><a href="/changes">Sarvam AI documentation change tracker</a></li>
+        <li><a href="/sources">Indexed Sarvam AI documentation sources</a></li>
+        <li><a href="/about">About the project</a></li>
+        <li><a href="/terms">Terms & attribution</a></li>
+      </ul>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

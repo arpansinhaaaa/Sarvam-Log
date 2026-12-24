@@ -1,0 +1,41 @@
+name: Scheduled knowledge ingestion
+
+# Architecture-approved scheduling strategy: GitHub Actions triggers the
+# protected admin sync endpoint on the backend; the managed database (Neon,
+# pgvector) is the persistent knowledge base, never the runner's disk.
+
+on:
+  schedule:
+    # Every 6 hours at :30, aligned with the PRD §8.3 cadence for
+    # documentation, blogs, announcements and GitHub releases.
+    - cron: "30 */6 * * *"
+  workflow_dispatch: {} # manual trigger from the Actions tab
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger ingestion on the backend
+        run: |
+          set -euo pipefail
+          response=$(curl -sS -w "\n%{http_code}" -X POST \
+            --max-time 120 \
+            -H "X-Admin-Token: ${{ secrets.ADMIN_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            "${{ secrets.BACKEND_URL }}/api/admin/sync")
+          body=$(echo "$response" | head -n -1)
+          code=$(echo "$response" | tail -n 1)
+          echo "HTTP $code: $body"
+          if [ "$code" != "202" ]; then
+            echo "::error::Ingestion trigger failed with HTTP $code"
+            exit 1
+          fi
+
+      - name: Report ingestion status
+        run: |
+          set -euo pipefail
+          curl -sS --max-time 60 \
+            -H "X-Admin-Token: ${{ secrets.ADMIN_API_TOKEN }}" \
+            "${{ secrets.BACKEND_URL }}/api/admin/sync/status" \
+            | python3 -m json.tool || echo "::warning::Status fetch failed"

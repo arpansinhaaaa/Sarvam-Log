@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.sqlite3
+*.db
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/node_modules/
+*.local
+npm-debug.log*
+
+# Environment and secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Logs and runtime artifacts
+logs/
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Planning documents — kept locally, not part of the public repo.
+# Any root-level .md except the public README and the work queue.
+/*.md
+!README.md
+!NEXT.md
+/docs/
+
+# Sarvam Code workspace
+.sarvam/
+
+# Coverage artifacts
+.coverage
+htmlcov/

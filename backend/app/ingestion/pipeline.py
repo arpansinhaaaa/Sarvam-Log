@@ -1,0 +1,344 @@
+"""Ingestion pipeline orchestration.
+
+One run:
+1. Loads active source registry entries.
+2. Discovers candidate URLs (sitemaps, docs llms.txt, GitHub API).
+3. For each candidate (capped, robots-checked, allowlisted):
+   fetch -> extract -> canonicalise -> hash -> version (skip unchanged) ->
+   chunk -> embed -> index.
+4. Records an ingestion job with pages processed/changed and per-source
+   timestamps; failures are logged and recorded, never silent.
+
+The database is the source of truth. Re-running is safe: unchanged content is
+skipped, indexing is idempotent per version.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.db.models import Document, IngestionJob, Source
+from app.db.session import get_session_factory
+from app.ingestion import discovery, robots
+from app.ingestion.extractors.content import (
+    ExtractedContent,
+    extract_html,
+    extract_markdown,
+    extract_pdf,
+)
+from app.ingestion.fetcher import Fetcher
+from app.ingestion.github import GitHubClient, release_to_page, repo_to_page
+from app.ingestion.registry import DOCS_DOMAIN, category_for, docs_md_url
+from app.ingestion.url_utils import normalise_url
+from app.ingestion.versioning import VersioningResult, upsert_document
+from app.services.sarvam_client import SarvamClient, SarvamError
+
+logger = logging.getLogger("sarvam_intelligence.pipeline")
+
+
+class IngestionRunStats:
+    def __init__(self) -> None:
+        self.pages_processed = 0
+        self.pages_changed = 0
+        self.pages_failed = 0
+        self.skipped_unchanged = 0
+        self.errors: list[str] = []
+
+    def to_metadata(self) -> dict:
+        return {
+            "pages_failed": self.pages_failed,
+            "skipped_unchanged": self.skipped_unchanged,
+            "errors": self.errors[:20],
+        }
+
+
+async def run_ingestion(
+    db: AsyncSession,
+    fetcher: Fetcher,
+    github: GitHubClient,
+    sarvam_client: SarvamClient | None = None,
+    trigger: str = "manual",
+) -> IngestionJob:
+    """Execute one full ingestion pass. The caller owns the final commit."""
+    job = IngestionJob(status="running", trigger=trigger)
+    db.add(job)
+    await db.flush()
+    # Persist the running job immediately so the run is visible (and its
+    # partial work durable via the per-25-page commits below).
+    await db.commit()
+
+    stats = IngestionRunStats()
+    started = time.monotonic()
+
+    result = await db.execute(select(Source).where(Source.is_active.is_(True)))
+    sources: list[Source] = list(result.scalars().all())
+
+    # GitHub pages: repositories (README is the repo page content) and releases.
+    github_pages: list[dict] = []
+    try:
+        repos = await github.list_repos()
+        for repo in repos[:25]:
+            full_name = repo.get("full_name")
+            readme = await github.get_readme(full_name) if full_name else None
+            github_pages.append(repo_to_page(repo, readme=readme))
+            if full_name:
+                for release in await github.list_releases(full_name, limit=5):
+                    github_pages.append(release_to_page(full_name, release))
+    except Exception as exc:  # noqa: BLE001 - network failures must not kill the run
+        logger.warning("GitHub discovery failed: %s", exc)
+        stats.errors.append(f"github: {exc}")
+
+    candidates = await discovery.discover_all(fetcher, github_pages=github_pages)
+    # GitHub payloads carry pre-fetched content; site/docs pages need fetching.
+    pre_fetched = {p["url"]: p for p in github_pages}
+
+    max_pages = settings.ingestion_max_pages_per_run
+    indexed_docs = 0
+
+    logger.info(
+        "Discovery finished: %s candidate page(s) found; fetching up to %s this run",
+        len(candidates) + len(pre_fetched), max_pages,
+    )
+
+    # Seed hubs (pricing, legal, home) are always checked directly.
+    seed_urls = {s.url: s for s in sources if s.source_type == "website"}
+
+    # New pages get priority over re-checks: the per-run cap then always
+    # extends coverage instead of being spent re-validating already indexed
+    # pages (repeated runs converge to full corpus coverage).
+    known_result = await db.execute(select(Document.canonical_url))
+    known_urls = {row[0] for row in known_result}
+    candidate_urls = [u for u in candidates if u not in seed_urls]
+    new_urls = [u for u in candidate_urls if u not in known_urls]
+    known_pages = [u for u in candidate_urls if u in known_urls]
+    ordered_urls = [*seed_urls.keys(), *new_urls, *known_pages]
+
+    from app.ingestion.indexer import Indexer  # local import to avoid cycles
+
+    indexer = Indexer(db, sarvam_client)
+
+    for url in ordered_urls:
+        if stats.pages_processed >= max_pages:
+            logger.info("Ingestion cap reached (%s pages)", max_pages)
+            break
+        try:
+            url = normalise_url(url)
+        except Exception:  # noqa: BLE001
+            continue
+        category = candidates.get(url) or category_for(url)
+
+        async def process_page(url: str = url, category: str = category) -> None:
+            """Fetch, extract, version and index one page."""
+            nonlocal indexed_docs
+            if url in pre_fetched:
+                page = pre_fetched[url]
+                content = page.get("content") or ""
+                if not content:
+                    return
+                extracted = ExtractedContent(
+                    title=page.get("title") or url,
+                    content=content,
+                    content_type=page.get("content_kind", "markdown"),
+                )
+            else:
+                md_url = docs_md_url(url)
+                if md_url:
+                    md_fetch = await fetcher.fetch_text(md_url, check_robots=True)
+                    if md_fetch.ok and md_fetch.content.strip():
+                        extracted = extract_markdown(url, md_fetch.content)
+                        stats.pages_processed += 1
+                        stored = await _store(
+                            db, sources, url, url, extracted, category, stats, indexer
+                        )
+                        if stored:
+                            indexed_docs += int(stored.needs_indexing)
+                        return
+                result_fetch = await fetcher.fetch_text(url, check_robots=True)
+                if not result_fetch.ok:
+                    stats.pages_failed += 1
+                    if result_fetch.status not in (403, 404):
+                        stats.errors.append(f"{url}: HTTP {result_fetch.status}")
+                    return
+                if "pdf" in result_fetch.content_type:
+                    extracted = extract_pdf(url, result_fetch.content.encode("utf-8", errors="replace"))
+                elif "html" in result_fetch.content_type or "<html" in result_fetch.content[:2000].lower():
+                    extracted = extract_html(url, result_fetch.content)
+                else:
+                    extracted = extract_markdown(url, result_fetch.content)
+
+            stats.pages_processed += 1
+            stored = await _store(db, sources, url, url, extracted, category, stats, indexer)
+            if stored:
+                indexed_docs += int(stored.needs_indexing)
+
+        page_timeout = settings.ingestion_page_timeout_seconds
+        try:
+            async with asyncio.timeout(page_timeout):
+                await process_page()
+        except TimeoutError:
+            # A hung network call, database query or extractor must never stall
+            # the whole run: drop this page's partial work and continue.
+            stats.pages_failed += 1
+            stats.errors.append(f"{url}: timed out after {page_timeout:.0f}s")
+            logger.warning("Page timed out after %.0fs, skipping: %s", page_timeout, url)
+            await db.rollback()
+        except Exception as exc:  # noqa: BLE001 - one page must never kill the run
+            stats.pages_failed += 1
+            stats.errors.append(f"{url}: {exc}")
+            logger.warning("Page failed (%s): %s", type(exc).__name__, url)
+            await db.rollback()
+
+        if stats.pages_processed % 25 == 0:
+            # Commit progress so a stop or crash never loses the whole run.
+            await db.commit()
+            logger.info(
+                "Progress: %s/%s page(s) processed, %s changed, %s failed",
+                stats.pages_processed, max_pages, stats.pages_changed, stats.pages_failed,
+            )
+
+    job.pages_processed = stats.pages_processed
+    job.pages_changed = stats.pages_changed
+    job.completed_at = datetime.now(timezone.utc)
+    job.metadata_json = stats.to_metadata()
+    job.status = "completed_with_errors" if stats.errors else "completed"
+
+    for source in sources:
+        source.last_checked_at = datetime.now(timezone.utc)
+        if stats.errors:
+            # Record run-level failure context without failing the whole source.
+            source.last_failure_at = datetime.now(timezone.utc)
+        else:
+            source.last_successful_sync_at = datetime.now(timezone.utc)
+            source.last_failure_reason = None
+
+    logger.info(
+        "Ingestion run finished in %.1fs: %s processed, %s changed, %s failed",
+        time.monotonic() - started, stats.pages_processed, stats.pages_changed, stats.pages_failed,
+    )
+    return job
+
+
+async def _store(
+    db: AsyncSession,
+    sources: list[Source],
+    canonical_url: str,
+    original_url: str,
+    extracted: ExtractedContent,
+    category: str,
+    stats: IngestionRunStats,
+    indexer,
+) -> VersioningResult | None:
+    """Find the owning source row, version the content, index when changed."""
+    from urllib.parse import urlparse
+
+    domain = urlparse(canonical_url).netloc.lower()
+    source = next((s for s in sources if s.domain == domain), None)
+    if source is None:
+        # Allow a same-organisation fallback so discovery can reach all seeded domains.
+        source = next((s for s in sources if domain.endswith("sarvam.ai")), None)
+    if source is None:
+        return None
+    if not extracted.content.strip():
+        stats.skipped_unchanged += 1
+        return None
+
+    try:
+        result = await upsert_document(
+            db,
+            source,
+            canonical_url=canonical_url,
+            original_url=original_url,
+            title=extracted.title,
+            category=category,
+            language=extracted.language,
+            content=extracted.content,
+            publication_date=extracted.publication_date,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Versioning failed for %s: %s", canonical_url, exc)
+        stats.errors.append(f"{canonical_url}: {exc}")
+        return None
+
+    if result.needs_indexing:
+        stats.pages_changed += 1
+        try:
+            await indexer.index_version(result.document.id, result.version, extracted.title)
+        except SarvamError as exc:
+            logger.warning("Indexing failed for %s (%s)", canonical_url, exc.code)
+            stats.errors.append(f"{canonical_url}: indexing {exc.code}")
+    else:
+        stats.skipped_unchanged += 1
+    return result
+
+
+async def run_once(trigger: str = "manual") -> dict:
+    """Standalone entry point: seed registry and run one ingestion pass."""
+    from app.ingestion.registry import seed_registry
+
+    factory = get_session_factory()
+    async with factory() as db:
+        await seed_registry()
+        fetcher = Fetcher()
+        github = GitHubClient()
+        job = await run_ingestion(db, fetcher, github, trigger=trigger)
+        await db.commit()
+        return {
+            "job_id": job.id,
+            "status": job.status,
+            "pages_processed": job.pages_processed,
+            "pages_changed": job.pages_changed,
+        }
+
+
+async def ingestion_summary(db: AsyncSession) -> dict:
+    """Status snapshot for /api/admin/sync/status and health."""
+    jobs_result = await db.execute(
+        select(IngestionJob).order_by(IngestionJob.started_at.desc()).limit(10)
+    )
+    jobs = jobs_result.scalars().all()
+    sources_result = await db.execute(select(Source).order_by(Source.url))
+    sources = sources_result.scalars().all()
+    doc_count = (await db.execute(select(func.count()).select_from(Document))).scalar() or 0
+    last_success = None
+    for job in jobs:
+        if job.status == "completed":
+            last_success = job.completed_at
+            break
+    return {
+        "last_successful_sync_at": last_success,
+        "document_count": doc_count,
+        "recent_jobs": [
+            {
+                "id": j.id,
+                "status": j.status,
+                "trigger": j.trigger,
+                "started_at": j.started_at,
+                "completed_at": j.completed_at,
+                "pages_processed": j.pages_processed,
+                "pages_changed": j.pages_changed,
+                "error_message": j.error_message,
+                "metadata": j.metadata_json,
+            }
+            for j in jobs
+        ],
+        "sources": [
+            {
+                "id": s.id,
+                "url": s.url,
+                "title": s.title,
+                "last_checked_at": s.last_checked_at,
+                "last_successful_sync_at": s.last_successful_sync_at,
+                "last_failure_at": s.last_failure_at,
+                "last_failure_reason": s.last_failure_reason,
+            }
+            for s in sources
+        ],
+    }

@@ -1,0 +1,201 @@
+/**
+ * The single place where the frontend talks to the backend.
+ *
+ * Every backend call lives here; components never fetch directly.
+ * Endpoints mirror backend/app/api/routes/*.py and the Pydantic schemas in
+ * backend/app/schemas/. Calls are same-origin under /api by default (the Vite
+ * dev server proxies /api to the FastAPI backend); a split deployment sets
+ * VITE_API_BASE_URL at build time (see docs/DEPLOYMENT.md) and the backend's
+ * CORS must list the frontend origin.
+ */
+
+import type {
+  ApiDocItem,
+  ApiErrorBody,
+  ChangeDetail,
+  ChangeItem,
+  ChatRequest,
+  ChatResponse,
+  FeedbackRequest,
+  FeedbackResponse,
+  HealthResponse,
+  ModelItem,
+  Paged,
+  Source,
+  SourceDetail,
+  UpdateItem,
+} from "../types";
+
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api").replace(/\/+$/, "");
+
+/** Error surfaced to the UI. Carries the backend error code and message as returned. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId?: string;
+  /** Present on 429 responses that carry a Retry-After header (seconds). */
+  readonly retryAfterSeconds?: number;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId?: string,
+    retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+type QueryValue = string | number | undefined | null;
+
+interface RequestOptions {
+  method?: "GET" | "POST";
+  query?: Record<string, QueryValue>;
+  body?: unknown;
+}
+
+function buildUrl(path: string, query?: Record<string, QueryValue>): string {
+  const url = `${API_BASE}${path}`;
+  if (!query) return url;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === "") continue;
+    params.set(key, String(value));
+  }
+  const qs = params.toString();
+  return qs ? `${url}?${qs}` : url;
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  let code = `http_${response.status}`;
+  let message = `The server returned an error (HTTP ${response.status}).`;
+  let requestId: string | undefined;
+
+  try {
+    const body = (await response.json()) as ApiErrorBody | null;
+    if (body && typeof body.error?.code === "string") code = body.error.code;
+    if (body && typeof body.error?.message === "string") message = body.error.message;
+    if (typeof body?.request_id === "string") requestId = body.request_id;
+  } catch {
+    // Non-JSON error body: keep the generic HTTP message.
+  }
+
+  const retryAfter = response.headers?.get("Retry-After");
+  const retryAfterSeconds =
+    retryAfter !== null && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
+
+  return new ApiError(response.status, code, message, requestId, retryAfterSeconds);
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const hasBody = options.body !== undefined;
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, options.query), {
+      method: options.method ?? "GET",
+      headers: hasBody ? { "Content-Type": "application/json" } : undefined,
+      body: hasBody ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "network_error",
+      "Could not reach the Sarvam Log server. Check your connection and try again.",
+    );
+  }
+
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return (await response.json()) as T;
+}
+
+/** Common pagination parameters for list endpoints. */
+export interface ListParams {
+  page?: number;
+  perPage?: number;
+}
+
+// --- GET /api/health ---
+
+export function getHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>("/health");
+}
+
+// --- POST /api/chat ---
+
+export function sendChat(payload: ChatRequest): Promise<ChatResponse> {
+  return request<ChatResponse>("/chat", { method: "POST", body: payload });
+}
+
+// --- GET /api/updates ---
+
+export interface UpdatesParams extends ListParams {
+  category?: string;
+}
+
+export function getUpdates(params: UpdatesParams = {}): Promise<Paged<UpdateItem>> {
+  return request<Paged<UpdateItem>>("/updates", {
+    query: { page: params.page, per_page: params.perPage, category: params.category },
+  });
+}
+
+export function getUpdate(id: string): Promise<UpdateItem> {
+  return request<UpdateItem>(`/updates/${encodeURIComponent(id)}`);
+}
+
+// --- GET /api/models ---
+
+export interface SearchParams extends ListParams {
+  q?: string;
+}
+
+export function getModels(params: SearchParams = {}): Promise<Paged<ModelItem>> {
+  return request<Paged<ModelItem>>("/models", {
+    query: { q: params.q, page: params.page, per_page: params.perPage },
+  });
+}
+
+// --- GET /api/apis ---
+
+export function getApis(params: SearchParams = {}): Promise<Paged<ApiDocItem>> {
+  return request<Paged<ApiDocItem>>("/apis", {
+    query: { q: params.q, page: params.page, per_page: params.perPage },
+  });
+}
+
+// --- GET /api/changes ---
+
+export function getChanges(params: ListParams = {}): Promise<Paged<ChangeItem>> {
+  return request<Paged<ChangeItem>>("/changes", {
+    query: { page: params.page, per_page: params.perPage },
+  });
+}
+
+export function getChange(id: string): Promise<ChangeDetail> {
+  return request<ChangeDetail>(`/changes/${encodeURIComponent(id)}`);
+}
+
+// --- GET /api/sources ---
+
+export function getSources(params: SearchParams = {}): Promise<Paged<Source>> {
+  return request<Paged<Source>>("/sources", {
+    query: { q: params.q, page: params.page, per_page: params.perPage },
+  });
+}
+
+export function getSource(id: string): Promise<SourceDetail> {
+  return request<SourceDetail>(`/sources/${encodeURIComponent(id)}`);
+}
+
+// --- POST /api/feedback ---
+
+export function submitFeedback(payload: FeedbackRequest): Promise<FeedbackResponse> {
+  return request<FeedbackResponse>("/feedback", { method: "POST", body: payload });
+}

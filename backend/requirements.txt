@@ -1,0 +1,28 @@
+# Sarvam Log — backend dependencies
+# Python 3.12+ (developed and verified on 3.14). Install: pip install -r requirements.txt
+
+# API framework
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+
+# HTTP client (Sarvam API, crawler, GitHub)
+httpx==0.29.0
+
+# Database
+SQLAlchemy[asyncio]==2.1.10
+aiosqlite==0.22.1        # local dev + tests
+asyncpg==0.30.0          # production PostgreSQL driver
+pgvector==0.5.1          # 768-dim vector column on PostgreSQL
+alembic==1.20.1          # versioned migrations
+
+# Content ingestion
+trafilatura==2.4.0       # main-content HTML extraction
+beautifulsoup4==4.15.0   # sitemap/feed/HTML parsing and fallback extraction
+lxml==6.2.1
+PyMuPDF==2.3             # public PDF text extraction
+
+# Tests
+pytest==9.2.0
+pytest-asyncio==1.5.0

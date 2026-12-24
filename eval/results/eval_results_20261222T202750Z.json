@@ -1,0 +1,414 @@
+{
+  "base_url": "http://localhost:8018",
+  "questions_file": "eval_budget_questions.json",
+  "generated_at": "2026-12-22T20:29:27.200329+00:00",
+  "summary": {
+    "en-IN": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "errors": 0,
+      "latency_ms_avg": [
+        21212,
+        13613
+      ]
+    },
+    "hi-IN": {
+      "total": 2,
+      "passed": 2,
+      "failed": 0,
+      "errors": 0,
+      "latency_ms_avg": [
+        11724,
+        13489
+      ]
+    },
+    "ta-IN": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "errors": 0,
+      "latency_ms_avg": [
+        18106
+      ]
+    },
+    "pa-IN": {
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "errors": 0,
+      "latency_ms_avg": [
+        12298
+      ]
+    }
+  },
+  "results": [
+    {
+      "id": "en-12",
+      "language": "en-IN",
+      "question": "What are the latest announcements from Sarvam AI?",
+      "expects_answer": true,
+      "latency_ms": 21212,
+      "http_status": 200,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": true,
+      "evidence_count": 6,
+      "sufficient_evidence": true,
+      "query_translated": false,
+      "citations": [
+        {
+          "evidence_id": "E3",
+          "url": "https://docs.sarvam.ai/",
+          "heading": null,
+          "snippet": "Clone a support agent once, then reply to WhatsApp text and voice notes in that voice.\nWhat’s new\nAssamese is generally available for Voice Agents. Add it under Languages allowed in an agent’s Settings.\nRead the changelog →\nCreate now says exactly why a clip was rejected, and quiet or loud clips are"
+        },
+        {
+          "evidence_id": "E5",
+          "url": "https://docs.sarvam.ai/changelog/2025/5/1",
+          "heading": "Sarvam-M Released",
+          "snippet": "# Sarvam-M Released\nModel APIs\n\nIntroduced `sarvam-m`, a 24B open-weights hybrid model based on Mistral Small.\n\n* Available now via [API Playground](https://indus.sarvam.ai/api-playground?ref=docs) and detailed in the [technical blog](https://sarvam.ai/blogs/sarvam-m).\n* Benchmarks added to the offi"
+        },
+        {
+          "evidence_id": "E1",
+          "url": "https://www.sarvam.ai/blogs/introducing-sarvam-circle",
+          "heading": null,
+          "snippet": "Sarvam started with a simple belief: India can build its own frontier AI, trained, run, and governed within our own perimeter, and put it to work for a billion people.\nThat belief is now a full stack. Frontier reasoning models pre-trained from scratch. State-of-the-art speech-to-text, text-to-speech"
+        },
+        {
+          "evidence_id": "E6",
+          "url": "https://www.sarvam.ai/blogs/sarvam-edge",
+          "heading": null,
+          "snippet": "The model is built to handle real-world inputs. It supports normalization of dates and currencies, processes noisy inputs such as spelling errors and chat-style language, and handles complex alphanumeric formatting. Code-mixed and colloquial expressions are supported natively.\nUsers can also control"
+        },
+        {
+          "evidence_id": "E2",
+          "url": "https://www.sarvam.ai/blogs/sarvam-launch",
+          "heading": null,
+          "snippet": "Sarvam product launch\nSarvam Launches Revolutionary Full-Stack Generative AI Platform for India\nBangalore, India: Tuesday, August 13, 2024-Sarvam AI, at the forefront of India's AI revolution, today announced the launch of its groundbreaking full-stack Generative AI (GenAI) platform. Designed to be "
+        },
+        {
+          "evidence_id": "E4",
+          "url": "https://www.sarvam.ai/blogs/announcing-series-a",
+          "heading": null,
+          "snippet": "Sarvam AI secures a landmark $41 million in Series A funding\nLed by Lightspeed with support from Peak XV Partners and Khosla Ventures\nSarvam AI Secures a Landmark $41 Million in Series A Funding led by Lightspeed\n7th December 2023; India, Bengaluru- Sarvam AI, an Indian startup in Generative AI foun"
+        }
+      ],
+      "answer_excerpt": "Based on the supplied evidence, the latest announcements from Sarvam AI include:\n\n- **Assamese Voice Agent support and platform updates** [E3]: Assamese is now generally available for Voice Agents. The “Create now” workflow now explains exactly why a clip was rejected, and quiet or loud clips are auto-leveled.\n- **DeepSeek V4.1 Flash 1214 and campaign editing** [E3]: As dated in the evidence, DeepSeek V4.1 Flash 1214 is available via any Sarvam API key with the same API and introductory pricing as 1017. Additionally, active outbound agent campaigns and inbound deployments can be edited directl",
+      "checks": {
+        "retrieved_evidence": true,
+        "has_citations": true,
+        "citations_resolve": true,
+        "keyword_coverage": true,
+        "language_respected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "en-13",
+      "language": "en-IN",
+      "question": "What does Sarvam's privacy policy say about how data is handled?",
+      "expects_answer": true,
+      "latency_ms": 13613,
+      "http_status": 200,
+      "detected_language": "en-IN",
+      "response_language": "en-IN",
+      "provider_used": true,
+      "evidence_count": 6,
+      "sufficient_evidence": true,
+      "query_translated": false,
+      "citations": [
+        {
+          "evidence_id": "E5",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "Axonwise Private Limited\nPrivacy Policy\nUpdated on: July 29, 2026\nThis Privacy Policy (“Privacy Policy” or “Policy”) applies to your use of our website https://www.sarvam.ai/ and https://platform.sarvam.ai/ (collectively, “Platform”) and products and services offered through the Platform (hereinafte"
+        },
+        {
+          "evidence_id": "E3",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "| Voice / biometric samples for consent-based voice cloning: The 30-60 second speech sample and derived voice model | To create a custom cloned voice at your request, if the User chooses to use the Content Agents/ voice cloning functionality of Indus | Consent |\n| Model training / service improvemen"
+        },
+        {
+          "evidence_id": "E2",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "- If all or some of the business, stock or assets of Sarvam are acquired or merged with another business entity, we may share all or some of your data with the acquiring/merged entity.\nYour Rights & Preferences as a Data Subject\n- This Privacy Policy is governed by your rights as per applicable law "
+        },
+        {
+          "evidence_id": "E1",
+          "url": "https://docs.sarvam.ai/doc-ai/resources/data-retention",
+          "heading": "Data retention > Compliance > SOC 2 > DPDP Act",
+          "snippet": "# DPDP Act\nSarvam is compliant with India's Digital Personal Data Protection (DPDP) Act, 2023.\n\nFor compliance documentation or a security review, reach out to [support@sarvam.ai](mailto:support@sarvam.ai)."
+        },
+        {
+          "evidence_id": "E4",
+          "url": "https://docs.sarvam.ai/doc-ai/resources/data-retention",
+          "heading": "Data retention > Compliance > SOC 2",
+          "snippet": "# SOC 2\nSarvam is SOC 2 compliant."
+        },
+        {
+          "evidence_id": "E6",
+          "url": "https://docs.sarvam.ai/api/platform/faq",
+          "heading": "Organisations and workspaces > Account settings > Where do I find my organisation ID or workspace ID? > How long does Sarvam keep my data?",
+          "snippet": "# How long does Sarvam keep my data?\nYou control this. Set a workspace-wide default under **Settings → Workspace → Data retention**, with per-product overrides for Voice Agents and Sarvam API, Owner-only, and not retroactive when changed. See [Data retention](/api/platform/data-retention) for the fu"
+        }
+      ],
+      "answer_excerpt": "According to Sarvam's privacy policy, Axonwise Private Limited (doing business as Sarvam AI) acts as the Data Fiduciary under India's Digital Personal Data Protection Act, 2023 and processes personal data only with informed, specific, freely given consent or under legitimate uses specified in that Act [E5]. The company states it is compliant with the DPDP Act, 2023 and holds certifications including ISO 27001:2022 and SOC 2 Type II [E1, E5].\n\nThe policy states that personal data collected includes identifiers such as name, location, email, address, mobile number, and product data like inputs, ",
+      "checks": {
+        "retrieved_evidence": true,
+        "has_citations": true,
+        "citations_resolve": true,
+        "keyword_coverage": true,
+        "language_respected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "hi-05",
+      "language": "hi-IN",
+      "question": "Sarvam के chat API की current pricing क्या है?",
+      "expects_answer": true,
+      "latency_ms": 11724,
+      "http_status": 200,
+      "detected_language": "hi-IN",
+      "response_language": "hi-IN",
+      "provider_used": true,
+      "evidence_count": 6,
+      "sufficient_evidence": true,
+      "query_translated": false,
+      "citations": [
+        {
+          "evidence_id": "E5",
+          "url": "https://docs.sarvam.ai/changelog/2026/8/18",
+          "heading": "Sarvam-30B Deprecated > LLM Pricing Updated",
+          "snippet": "# LLM Pricing Updated\nModel APIs\n\n`sarvam-105b` pricing increased to ₹29.28 / ₹10.98 / ₹73.2 per 1M tokens (input / cached input / output), up from ₹4 / ₹2.5 / ₹16, effective August 5, 2026. `sarvam-105b-conversations` is priced the same as `sarvam-105b`. Pricing was also published for the beta open"
+        },
+        {
+          "evidence_id": "E1",
+          "url": "https://www.sarvam.ai/api-pricing",
+          "heading": null,
+          "snippet": "Open a category to compare every pay-per-use rate.\nText to speech\nServicePay as you goProGrowthBusiness\nBulbul V4 Flash, real-timeper 1,000 characters\n₹2.00₹1.85₹1.70₹1.60\nPay as you go₹2.00\nPro₹1.85\nGrowth₹1.70\nBusiness₹1.60\nBulbul V4 Flash, streamingper 1,000 characters\n₹2.00₹1.85₹1.70₹1.60\nPay as"
+        },
+        {
+          "evidence_id": "E3",
+          "url": "https://docs.sarvam.ai/api/getting-started/pricing",
+          "heading": "Plans > Prices by API > Sarvam Models",
+          "snippet": "# Sarvam Models\n| Model | Input | Cached input | Output | Status |\n| ---------------------------------------------- | ----: | -----------: | -----: | ---------------------------------------------- |\n| Sarvam 105B (`sarvam-105b`) | ₹10 | ₹0.25 | ₹25 | Serverless · <mark>Introductory pricing</mark> |\n"
+        },
+        {
+          "evidence_id": "E4",
+          "url": "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+          "heading": "At a Glance",
+          "snippet": "# At a Glance\n| | |\n| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------"
+        },
+        {
+          "evidence_id": "E2",
+          "url": "https://github.com/sarvamai/dify-plugin-sarvam",
+          "heading": "Sarvam > Pricing",
+          "snippet": "# Pricing\nPrices are USD per 1M tokens at ₹94 per USD. `sarvam-105b` and `sarvam-105b-conversations` use the list rate of ₹15 input, ₹5 cached input, and ₹60 output per 1M tokens. Sarvam's introductory rate through the end of 2026 is lower, so Dify's cost display will overestimate during that period"
+        },
+        {
+          "evidence_id": "E6",
+          "url": "https://github.com/sarvamai/pi-sarvam-provider",
+          "heading": "Sarvam AI provider for Pi",
+          "snippet": "# Sarvam AI provider for Pi\n[Sarvam AI](https://www.sarvam.ai) serves Sarvam 105B and open-weight models from India through an\nOpenAI-compatible Chat Completions API. This package adds Sarvam to the [Pi](https://pi.dev) coding agent as the\n`sarvam` provider: log in with your API key, then pick a mod"
+        }
+      ],
+      "answer_excerpt": "Sarvam के chat API (मॉडल ID `sarvam-105b-conversations`) की current pricing के बारे में साक्ष्य में विरोधाभास है।\n\n[E5] के अनुसार, 5 अगस्त 2026 से `sarvam-105b` और `sarvam-105b-conversations` की pricing बढ़कर ₹29.28 / ₹10.98 / ₹73.2 प्रति 1M tokens (input / cached input / output) हो गई है, और `sarvam-105b-conversations` की pricing `sarvam-105b` के समान ही है।\n\nहालांकि, [E1], [E3], और [E4] में पहले की introductory pricing ₹10 input / ₹0.25 cached input / ₹25 output प्रति 1M tokens दिखाई गई है। [E4] में यह भी उल्लेख है कि यह introductory pricing 2026 के अंत तक थी। [E2] में list rate ₹15 / ₹5 / ₹",
+      "checks": {
+        "retrieved_evidence": true,
+        "has_citations": true,
+        "citations_resolve": true,
+        "keyword_coverage": true,
+        "language_respected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "hi-13",
+      "language": "hi-IN",
+      "question": "Sarvam की privacy policy data के बारे में क्या कहती है?",
+      "expects_answer": true,
+      "latency_ms": 13489,
+      "http_status": 200,
+      "detected_language": "hi-IN",
+      "response_language": "hi-IN",
+      "provider_used": true,
+      "evidence_count": 6,
+      "sufficient_evidence": true,
+      "query_translated": false,
+      "citations": [
+        {
+          "evidence_id": "E6",
+          "url": "https://docs.sarvam.ai/api/platform/faq",
+          "heading": "Organisations and workspaces > Account settings > Where do I find my organisation ID or workspace ID? > How long does Sarvam keep my data?",
+          "snippet": "# How long does Sarvam keep my data?\nYou control this. Set a workspace-wide default under **Settings → Workspace → Data retention**, with per-product overrides for Voice Agents and Sarvam API, Owner-only, and not retroactive when changed. See [Data retention](/api/platform/data-retention) for the fu"
+        },
+        {
+          "evidence_id": "E2",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "- If all or some of the business, stock or assets of Sarvam are acquired or merged with another business entity, we may share all or some of your data with the acquiring/merged entity.\nYour Rights & Preferences as a Data Subject\n- This Privacy Policy is governed by your rights as per applicable law "
+        },
+        {
+          "evidence_id": "E1",
+          "url": "https://docs.sarvam.ai/doc-ai/resources/data-retention",
+          "heading": "Data retention > Compliance > SOC 2 > DPDP Act",
+          "snippet": "# DPDP Act\nSarvam is compliant with India's Digital Personal Data Protection (DPDP) Act, 2023.\n\nFor compliance documentation or a security review, reach out to [support@sarvam.ai](mailto:support@sarvam.ai)."
+        },
+        {
+          "evidence_id": "E4",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "Axonwise Private Limited\nPrivacy Policy\nUpdated on: July 29, 2026\nThis Privacy Policy (“Privacy Policy” or “Policy”) applies to your use of our website https://www.sarvam.ai/ and https://platform.sarvam.ai/ (collectively, “Platform”) and products and services offered through the Platform (hereinafte"
+        },
+        {
+          "evidence_id": "E3",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "| Voice / biometric samples for consent-based voice cloning: The 30-60 second speech sample and derived voice model | To create a custom cloned voice at your request, if the User chooses to use the Content Agents/ voice cloning functionality of Indus | Consent |\n| Model training / service improvemen"
+        },
+        {
+          "evidence_id": "E5",
+          "url": "https://docs.sarvam.ai/doc-ai/resources/data-retention",
+          "heading": "Data retention > Compliance > SOC 2",
+          "snippet": "# SOC 2\nSarvam is SOC 2 compliant."
+        }
+      ],
+      "answer_excerpt": "Sarvam की privacy policy (Axonwise Private Limited द्वारा संचालित) के अनुसार, डेटा के संबंध में निम्नलिखित मुख्य प्रावधान हैं:\n\n- **डेटा प्रतिधारण:** उपयोगकर्ता डेटा प्रतिधारण को नियंत्रित कर सकते हैं। Workspace-wide default **Settings → Workspace → Data retention** में सेट किया जा सकता है, और Voice Agents तथा Sarvam API के लिए per-product overrides उपलब्ध हैं। यह बदलाव retroactive नहीं है [E6]। Voice cloning consent के audit logs deletion के 3 साल बाद तक रखे जाते हैं [E2]।\n\n- **DPDP Act अनुपालन:** Sarvam India के Digital Personal Data Protection (DPDP) Act, 2023 के अनुरूप है [E1]। Axonwise Pr",
+      "checks": {
+        "retrieved_evidence": true,
+        "has_citations": true,
+        "citations_resolve": true,
+        "keyword_coverage": true,
+        "language_respected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "ta-13",
+      "language": "ta-IN",
+      "question": "Sarvam-இன் privacy policy data பற்றி என்ன சொல்கிறது?",
+      "expects_answer": true,
+      "latency_ms": 18106,
+      "http_status": 200,
+      "detected_language": "ta-IN",
+      "response_language": "ta-IN",
+      "provider_used": true,
+      "evidence_count": 6,
+      "sufficient_evidence": true,
+      "query_translated": false,
+      "citations": [
+        {
+          "evidence_id": "E4",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "Axonwise Private Limited\nPrivacy Policy\nUpdated on: July 29, 2026\nThis Privacy Policy (“Privacy Policy” or “Policy”) applies to your use of our website https://www.sarvam.ai/ and https://platform.sarvam.ai/ (collectively, “Platform”) and products and services offered through the Platform (hereinafte"
+        },
+        {
+          "evidence_id": "E2",
+          "url": "https://docs.sarvam.ai/doc-ai/resources/data-retention",
+          "heading": "Data retention > Compliance > SOC 2 > DPDP Act",
+          "snippet": "# DPDP Act\nSarvam is compliant with India's Digital Personal Data Protection (DPDP) Act, 2023.\n\nFor compliance documentation or a security review, reach out to [support@sarvam.ai](mailto:support@sarvam.ai)."
+        },
+        {
+          "evidence_id": "E3",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "| Voice / biometric samples for consent-based voice cloning: The 30-60 second speech sample and derived voice model | To create a custom cloned voice at your request, if the User chooses to use the Content Agents/ voice cloning functionality of Indus | Consent |\n| Model training / service improvemen"
+        },
+        {
+          "evidence_id": "E1",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "- If all or some of the business, stock or assets of Sarvam are acquired or merged with another business entity, we may share all or some of your data with the acquiring/merged entity.\nYour Rights & Preferences as a Data Subject\n- This Privacy Policy is governed by your rights as per applicable law "
+        },
+        {
+          "evidence_id": "E6",
+          "url": "https://www.sarvam.ai/privacy-policy",
+          "heading": null,
+          "snippet": "Email: [email protected] with subject “Data Deletion Request”\n- Timeline: We will delete data within 30 days of request verification, except where:\n- Retention is required by law (e.g., tax records, legal holds)\n- Data is necessary for ongoing legal proceedings\n- Technical limitations prevent deleti"
+        },
+        {
+          "evidence_id": "E5",
+          "url": "https://docs.sarvam.ai/doc-ai/resources/data-retention",
+          "heading": "Data retention > Compliance > SOC 2",
+          "snippet": "# SOC 2\nSarvam is SOC 2 compliant."
+        }
+      ],
+      "answer_excerpt": "Sarvam AI (Axonwise Private Limited) ஆனது India-வின் Digital Personal Data Protection (DPDP) Act, 2023-இன் கீழ் Data Fiduciary ஆக செயல்படுகிறது [E4]. இந்த நிறுவனம் DPDP Act 2023-க்கு இணங்குகிறது [E2], மேலும் ISO 27001:2022 மற்றும் SOC 2 Type II சான்றிதழ்களை கொண்டுள்ளது [E4, E5].\n\nதனிப்பட்ட தரவுகள் சேகரிப்பு: சேவைகளை அணுக, பெயர்கள், மின்னஞ்சல், இருப்பிடம், முகவரி, மொபைல் எண் போன்ற தரவுகள் வெளிப்படையான ஒப்புதலுடன் சேகரிக்கப்படுகின்றன [E4]. தயாரிப்பு பயன்பாட்டின் போது உள்ளீடுகள், கோப்பு பதிவேற்றங்கள், மற்றும் வெளியீடுகளும் சேகரிக்கப்படுகின்றன [E4]. மேலும், IP முகவரி, browser வகை, device மாதிரி, ப",
+      "checks": {
+        "retrieved_evidence": true,
+        "has_citations": true,
+        "citations_resolve": true,
+        "keyword_coverage": true,
+        "language_respected": true
+      },
+      "passed": true
+    },
+    {
+      "id": "pa-12",
+      "language": "pa-IN",
+      "question": "Sarvam AI ਦੇ latest announcements ਕੀ ਹਨ?",
+      "expects_answer": true,
+      "latency_ms": 12298,
+      "http_status": 200,
+      "detected_language": "pa-IN",
+      "response_language": "pa-IN",
+      "provider_used": true,
+      "evidence_count": 6,
+      "sufficient_evidence": true,
+      "query_translated": false,
+      "citations": [
+        {
+          "evidence_id": "E2",
+          "url": "https://docs.sarvam.ai/",
+          "heading": null,
+          "snippet": "Clone a support agent once, then reply to WhatsApp text and voice notes in that voice.\nWhat’s new\nAssamese is generally available for Voice Agents. Add it under Languages allowed in an agent’s Settings.\nRead the changelog →\nCreate now says exactly why a clip was rejected, and quiet or loud clips are"
+        },
+        {
+          "evidence_id": "E6",
+          "url": "https://www.sarvam.ai/announcing-series-b",
+          "heading": null,
+          "snippet": "Announcing Series B\n$300\nMillion\nBENGALURU, India, June 15, 2026: Sarvam, India's full-stack sovereign AI company, today announced that it has raised $234 million in the first close of its $300 million Series B at a post-money valuation of $1.5 billion. HCLTech and Bessemer Venture Partners invested"
+        },
+        {
+          "evidence_id": "E1",
+          "url": "https://www.sarvam.ai/blogs/sarvam-launch",
+          "heading": null,
+          "snippet": "Sarvam product launch\nSarvam Launches Revolutionary Full-Stack Generative AI Platform for India\nBangalore, India: Tuesday, August 13, 2024-Sarvam AI, at the forefront of India's AI revolution, today announced the launch of its groundbreaking full-stack Generative AI (GenAI) platform. Designed to be "
+        },
+        {
+          "evidence_id": "E4",
+          "url": "https://docs.sarvam.ai/changelog/2025/5/1",
+          "heading": "Sarvam-M Released",
+          "snippet": "# Sarvam-M Released\nModel APIs\n\nIntroduced `sarvam-m`, a 24B open-weights hybrid model based on Mistral Small.\n\n* Available now via [API Playground](https://indus.sarvam.ai/api-playground?ref=docs) and detailed in the [technical blog](https://sarvam.ai/blogs/sarvam-m).\n* Benchmarks added to the offi"
+        },
+        {
+          "evidence_id": "E5",
+          "url": "https://www.sarvam.ai/blogs/sarvam-edge",
+          "heading": null,
+          "snippet": "The model is built to handle real-world inputs. It supports normalization of dates and currencies, processes noisy inputs such as spelling errors and chat-style language, and handles complex alphanumeric formatting. Code-mixed and colloquial expressions are supported natively.\nUsers can also control"
+        },
+        {
+          "evidence_id": "E3",
+          "url": "https://www.sarvam.ai/blogs/announcing-series-a",
+          "heading": null,
+          "snippet": "Sarvam AI secures a landmark $41 million in Series A funding\nLed by Lightspeed with support from Peak XV Partners and Khosla Ventures\nSarvam AI Secures a Landmark $41 Million in Series A Funding led by Lightspeed\n7th December 2023; India, Bengaluru- Sarvam AI, an Indian startup in Generative AI foun"
+        }
+      ],
+      "answer_excerpt": "[E2] ਅਨੁਸਾਰ, Sarvam AI ਦੀਆਂ ਸਭ ਤੋਂ ਤਾਜ਼ਾ ਘੋਸ਼ਣਾਵਾਂ ਦਸੰਬਰ 2026 ਦੀਆਂ ਅਪਡੇਟਾਂ ਹਨ: ਵੌਇਸ ਏਜੰਟਾਂ ਲਈ ਅਸਾਮੀ ਭਾਸ਼ਾ ਹੁਣ ਆਮ ਤੌਰ 'ਤੇ ਉਪਲਬਧ ਹੈ, DeepSeek V4.1 Flash 1214 ਹੁਣ ਕਿਸੇ ਵੀ Sarvam API key ਨਾਲ ਕਾਲ ਕੀਤਾ ਜਾ ਸਕਦਾ ਹੈ, ਅਤੇ ਐਕਟਿਵ ਆਊਟਬਾਊਂਡ ਏਜੰਟ ਕੈਂਪੇਨਾਂ ਅਤੇ ਇਨਬਾਊਂਡ ਡਿਪਲਾਇਮੈਂਟਾਂ ਨੂੰ ਬਿਨਾਂ ਰੁਕੇ ਐਡਿਟ ਕਰਨ ਦੀ ਸਹੂਲਤ ਦਿੱਤੀ ਗਈ ਹੈ [E2]।\n\n[E6] ਅਨੁਸਾਰ, 15 ਜੂਨ 2026 ਨੂੰ Sarvam ਨੇ $300 ਮਿਲੀਅਨ Series B ਫੰਡਿੰਗ ਦਾ ਐਲਾਨ ਕੀਤਾ, ਜਿਸ ਦਾ ਪਹਿਲਾ ਪੜਾਅ $234 ਮਿਲੀਅਨ ਸੀ ਅਤੇ ਪੋਸਟ-ਮਨੀ ਵੈਲਯੂਏਸ਼ਨ $1.5 ਬਿਲੀਅਨ ਰਹੀ। HCLTech ਅਤੇ Bessemer Venture Partners ਨੇ ਇਸ ਰਾਊਂਡ ਵਿੱਚ ਨਿਵੇਸ਼ ਕੀਤਾ, ਜਦਕਿ Khosla Ventures ਅਤੇ Peak XV Partners ਵੀ ਜਾਰੀ ਰਹੇ। ਇਸ ਦੌ",
+      "checks": {
+        "retrieved_evidence": true,
+        "has_citations": true,
+        "citations_resolve": true,
+        "keyword_coverage": true,
+        "language_respected": true
+      },
+      "passed": true
+    }
+  ],
+  "note": "Automated structural checks only: retrieval, citations, abstention, response language, latency. Answer correctness, citation appropriateness and language quality are reviewed manually per docs/EVALUATION.md."
+}
