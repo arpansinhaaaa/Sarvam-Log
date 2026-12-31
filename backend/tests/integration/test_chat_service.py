@@ -399,3 +399,83 @@ async def test_empty_knowledge_base_abstains(db_session):
     assert response.retrieval_metadata.sufficient_evidence is False
     assert response.citations == []
     assert response.provider_used is False
+
+
+async def test_model_sentinel_takes_clean_abstention_path(db_session, indexed_doc):
+    document, version = indexed_doc
+    await _seed_chunks(db_session, version)
+    client = SarvamClient(
+        api_key="test",
+        transport=httpx.MockTransport(_script_sarvam(answer="INSUFFICIENT_EVIDENCE")),
+    )
+    service = ChatService(db_session, sarvam_client=client)
+    response = await service.answer(
+        ChatRequest(question="What is Sarvam 105B?", response_language="en-IN")
+    )
+    assert response.retrieval_metadata.sufficient_evidence is False
+    assert response.citations == []
+    assert response.related_documents == []
+    assert response.provider_used is False
+    assert "could not find sufficient information" in response.answer
+
+
+async def test_localized_refusal_takes_clean_abstention_path(db_session, indexed_doc):
+    document, version = indexed_doc
+    await _seed_chunks(db_session, version)
+    refusal = (
+        "प्रदान किए गए साक्ष्य ब्लॉकों में यह जानकारी नहीं है कि Sarvam AI शादी की ड्रेस "
+        "काउंसलिंग प्रदान करता है। [E1]"
+    )
+    client = SarvamClient(
+        api_key="test",
+        transport=httpx.MockTransport(_script_sarvam(answer=refusal)),
+    )
+    service = ChatService(db_session, sarvam_client=client)
+    response = await service.answer(
+        ChatRequest(
+            question="क्या Sarvam AI शादी की ड्रेस काउंसलिंग करता है?",
+            response_language="hi-IN",
+        )
+    )
+    assert response.retrieval_metadata.sufficient_evidence is False
+    assert response.citations == []
+    assert response.provider_used is False
+    assert "पर्याप्त जानकारी नहीं मिली" in response.answer
+
+
+async def test_translation_failure_is_recorded_in_metadata(db_session, indexed_doc):
+    document, version = indexed_doc
+    await _seed_chunks(db_session, version)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/v2/embeddings":
+            body = json.loads(request.content)
+            n = len(body["input"])
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "model": "embeddinggemma-2",
+                    "data": [
+                        {"object": "embedding", "index": i, "embedding": make_embedding(0.4)}
+                        for i in range(n)
+                    ],
+                },
+            )
+        if path == "/translate":
+            return httpx.Response(
+                400,
+                json={"error": {"code": "invalid_request_error", "message": "bad request"}},
+            )
+        if path == "/v2/chat/completions":
+            return chat_response("The Sarvam 105B context window is 128K tokens [E1].")
+        return httpx.Response(404)
+
+    client = SarvamClient(api_key="test", transport=httpx.MockTransport(handler))
+    service = ChatService(db_session, sarvam_client=client)
+    response = await service.answer(
+        ChatRequest(question="सरवम 105B की context window क्या है?", response_language="hi-IN")
+    )
+    assert response.retrieval_metadata.query_translated is False
+    assert response.retrieval_metadata.translation_error is not None

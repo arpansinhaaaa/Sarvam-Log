@@ -1,27 +1,10 @@
 # Next up
 
 The work queue for Sarvam Log. Work top to bottom, tick items off as you go.
-Written 2026-12-24, after the UI/UX + SEO batch and the Sarvam Log rename.
+Updated 2026-12-31, after the kivi design system, latency, eval-quality and
+ingestion-status batch.
 
-## 1. Backend per-request latency (highest impact)
-
-Every API call pays a flat ~2s before any real work. This is the single
-biggest UX problem left: pages sit on skeletons for seconds.
-
-- Measured 2026-12-24: `/api/health` 2.0s; list endpoints 1.6-5.8s
-  (sources 1.9s, models 3.6s, changes 2.4s, updates 5.8s, apis 3.6s).
-- `per_page=1` takes 1.6s vs 3.7s at `per_page=20`, so there is a flat
-  ~1.5-2s per-request overhead plus a per-item cost (possible N+1).
-- Alembic is confirmed at `0002_search_text` (head), so the browse indexes
-  ARE applied — this is not the missing migration.
-- Where to look first: per-request engine/pool handling (connection churn?),
-  middleware that awaits something slow on every request, and per-row
-  subqueries in the list repositories.
-- Done when: `curl -w "%{time_total}s\n" http://localhost:8000/api/health`
-  is in milliseconds, list endpoints drop under ~300ms, and the backend
-  suite still passes 180/180.
-
-## 2. Ship the rename (deployment)
+## 1. Ship the rename and deploy (owner)
 
 - Restart the backend so the renamed API title, the "You are Sarvam Log"
   system prompt and the `SarvamLogBot/0.1` User-Agent actually take effect.
@@ -33,6 +16,21 @@ biggest UX problem left: pages sit on skeletons for seconds.
   canonical/og:url/JSON-LD `@id` in `frontend/index.html`, and
   `frontend/public/sitemap.xml` + `frontend/public/robots.txt`.
 
+## 2. Live verification (owner, needs network + SARVAM_API_KEY)
+
+- Re-run `eval/run_eval.py` against the running backend and archive the
+  results. The 2026-12-23 run had 9 structural failures (5 auth keyword
+  coverage, 4 abstention). The backend now takes a clean abstention path on
+  model refusals and records `translation_error`, and the eval runner's
+  abstention hints are broader. Confirm the live translation path works
+  (`query_translated` was False for all 120 questions in that run).
+- Verify the PostgreSQL/pgvector SQL path against live Neon (the SQLite
+  fallback and the compiled PostgreSQL SQL are tested; live Neon is not).
+- Measure `/api/health` and list endpoints against Neon. The browse queries
+  were reduced to one round trip each and a 30s in-process cache was added;
+  if Neon round trips still dominate, consider a closer region or a
+  connection pooler.
+
 ## 3. Parked (deliberately deferred earlier)
 
 - Portfolio integration.
@@ -41,21 +39,19 @@ biggest UX problem left: pages sit on skeletons for seconds.
 
 ## 4. Nice to have
 
-- Bundle size: the chat view pulls in react-markdown plus the typography
-  plugins and the build warns about the chunk size. Lazy-load the Ask
-  page's markdown rendering to cut initial JS.
-- `og:image`: none was added because no image asset exists (nothing was
-  fabricated). Design one and add `og:image` + `twitter:image` to
-  `frontend/index.html`.
-- Run `eval/run_eval.py` (120-question multilingual benchmark) against the
-  running backend to baseline answer quality, and keep the results in
-  `eval/results/` for comparison after the latency work.
+- Manual review of the 120 benchmark answers (docs/EVALUATION.md).
+- Technical architecture diagram, evaluation report, blog post, demo video
+  (PRD deliverables 10, 11, 13, 14).
 
 ## Reference state at time of writing
 
 - Tests: frontend 45/45 (`npm run test` in `frontend/`),
-  backend 180/180 (`pytest tests/unit tests/integration` in `backend/`).
+  backend 195/195 (`pytest tests/unit tests/integration` in `backend/`).
 - Database: alembic at `0002_search_text` (head).
-- Layout verified clean at 1920 / 1536 / 1440 / 1366 / 1280 / 1024 / 768 /
-  390 / 360 px.
+- Frontend build: main chunk ~401 kB (markdown split into its own 173 kB
+  chunk); no chunk-size warning.
+- Design system: kivi (heykivi.ai) dark-first + light "daylight" theme,
+  Fraunces + Switzer + JetBrains Mono, centered top-nav, aurora + dot grid +
+  original dithered artwork, cream paper cards, Windows 95 Notepad and
+  pastel marker highlights retained.
 - Production origin: https://sarvam-intelligence.pages.dev

@@ -16,6 +16,7 @@ aiosqlite==0.22.1        # local dev + tests
 asyncpg==0.30.0          # production PostgreSQL driver
 pgvector==0.5.1          # 768-dim vector column on PostgreSQL
 alembic==1.20.1          # versioned migrations
+redis>=5.0               # optional shared rate limiter (REDIS_URL)
 
 # Content ingestion
 trafilatura==2.4.0       # main-content HTML extraction

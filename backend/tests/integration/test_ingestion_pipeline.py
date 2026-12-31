@@ -12,7 +12,7 @@ import json
 import httpx
 from sqlalchemy import func, select
 
-from app.db.models import ChangeEvent, Document, DocumentChunk, DocumentVersion, IngestionJob
+from app.db.models import ChangeEvent, Document, DocumentChunk, DocumentVersion, IngestionJob, Source
 from app.ingestion.fetcher import Fetcher
 from app.ingestion.github import GitHubClient
 from app.ingestion.pipeline import run_ingestion
@@ -299,6 +299,43 @@ async def test_hanging_page_times_out_and_run_continues(db_session, monkeypatch)
     assert job.status == "completed_with_errors"
     # The run itself terminated (no infinite wait) and recorded the job.
     assert job.completed_at is not None
+
+
+async def test_one_failed_page_does_not_mark_every_source_failed(db_session):
+    """Regression: a single failed page must only mark its own source, and
+    successful sources must still advance last_successful_sync_at."""
+    await seed_registry()
+    handler, _pages = build_handler(
+        {
+            "https://www.sarvam.ai/": "<html>Sarvam AI home</html>",
+            "https://www.sarvam.ai/api-pricing": PRICING_V1,
+            "https://www.sarvam.ai/terms-of-service": "# Terms\n\nUse responsibly.\n",
+            "https://www.sarvam.ai/privacy-policy": "# Privacy\n\nWe collect little.\n",
+            "https://www.sarvam.ai/blogs/introducing-sarvam-circle": BLOG_BODY,
+            "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b.md": DOCS_MD,
+        },
+        status_overrides={"https://www.sarvam.ai/blogs/introducing-sarvam-circle": 400},
+    )
+    embedding_calls: list = []
+    job = await _run(db_session, handler, embedding_calls)
+    assert job.status == "completed_with_errors"
+
+    sources = (await db_session.execute(select(Source))).scalars().all()
+    # The pipeline maps a URL to the first source with its domain (existing
+    # behaviour), so assert on those owning rows.
+    www = next(s for s in sources if s.url == "https://www.sarvam.ai/")
+    docs = next(s for s in sources if s.url == "https://docs.sarvam.ai/")
+    api_github = next(s for s in sources if s.url == "https://api.github.com/orgs/sarvamai/repos")
+    # The blog page failed on www.sarvam.ai: that source records the failure
+    # (and still advances its success timestamp for the pages that worked).
+    assert www.last_failure_at is not None
+    assert "400" in (www.last_failure_reason or "")
+    assert www.last_successful_sync_at is not None
+    # The docs source had no failures: no failure timestamp, success advanced.
+    assert docs.last_failure_at is None
+    assert docs.last_successful_sync_at is not None
+    # A source with no pages this run is not marked failed either.
+    assert api_github.last_failure_at is None
 
 
 async def test_robots_disallowed_paths_are_never_fetched(db_session):

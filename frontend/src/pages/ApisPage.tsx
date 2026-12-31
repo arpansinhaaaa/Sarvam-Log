@@ -75,16 +75,16 @@ export function ApisPage() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
-                  duration: 0.28,
-                  ease: [0.22, 1, 0.36, 1],
-                  delay: Math.min(index * 0.04, 0.32),
+                  duration: 0.15,
+                  ease: [0.16, 1, 0.3, 1],
+                  delay: Math.min(index * 0.02, 0.16),
                 }}
-                className="rounded-lg border border-line bg-surface px-5 py-4"
+                className="rounded-xl border border-line bg-surface px-5 py-4 shadow-soft"
               >
                 <div className="flex flex-wrap items-baseline gap-2">
                   <ExternalLink
                     href={doc.url}
-                    className="font-display font-semibold text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-200 ease-smooth hover:decoration-ink"
+                    className="font-display font-[460] text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
                   >
                     {doc.title}
                   </ExternalLink>

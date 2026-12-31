@@ -38,10 +38,14 @@ def _reset_settings():
     settings.admin_api_token = ""
     settings.chat_rate_limit_per_minute = 10
     settings.feedback_rate_limit_per_minute = 5
+    settings.redis_url = ""
+    settings.alert_webhook_url = ""
     yield
     settings.admin_api_token = ""
     settings.chat_rate_limit_per_minute = 10
     settings.feedback_rate_limit_per_minute = 5
+    settings.redis_url = ""
+    settings.alert_webhook_url = ""
 
 
 @pytest.fixture(autouse=True)
@@ -52,6 +56,19 @@ def _clear_query_embedding_cache():
     clear_query_cache()
     yield
     clear_query_cache()
+
+
+@pytest.fixture(autouse=True)
+def _clear_caches():
+    """Browse cache and rate-limit buckets must never leak between tests."""
+    from app.core.cache import clear_cache
+    from app.core.rate_limit import clear_rate_limits
+
+    clear_cache()
+    clear_rate_limits()
+    yield
+    clear_cache()
+    clear_rate_limits()
 
 
 @pytest_asyncio.fixture

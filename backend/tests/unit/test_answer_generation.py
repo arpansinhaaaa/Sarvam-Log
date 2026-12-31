@@ -8,6 +8,7 @@ from app.db.repositories.chunks import RetrievedChunk
 from app.services.answer_generation import (
     AnswerGenerationService,
     build_evidence,
+    is_insufficient_answer,
     system_prompt,
     used_markers,
 )
@@ -106,6 +107,23 @@ class TestUsedMarkers:
 
     def test_ignores_non_evidence_brackets(self):
         assert used_markers("See [1] and [source].") == []
+
+
+class TestInsufficientAnswer:
+    def test_sentinel_is_detected(self):
+        assert is_insufficient_answer("INSUFFICIENT_EVIDENCE") is True
+        assert is_insufficient_answer("`INSUFFICIENT_EVIDENCE`") is True
+
+    def test_localized_refusal_is_detected(self):
+        assert is_insufficient_answer(
+            "प्रदान किए गए साक्ष्य ब्लॉकों में यह जानकारी नहीं है कि Sarvam AI शादी की ड्रेस काउंसलिंग प्रदान करता है।"
+        ) is True
+        assert is_insufficient_answer(
+            "கொடுக்கப்பட்ட ஆதாரங்கள் எந்தத் தகவலையும் கொண்டிருக்கவில்லை."
+        ) is True
+
+    def test_normal_answer_is_not_flagged(self):
+        assert is_insufficient_answer("Sarvam 105B has a 128K context window [E1].") is False
 
 
 class TestGenerate:

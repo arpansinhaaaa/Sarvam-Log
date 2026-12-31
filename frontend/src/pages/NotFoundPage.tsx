@@ -14,8 +14,8 @@ export function NotFoundPage() {
 
   return (
     <div className="flex flex-col items-center py-24 text-center">
-      <Wordmark className="text-lg" />
-      <h1 className="mt-5 font-display text-2xl font-semibold lowercase tracking-tight text-ink">
+      <Wordmark size="lg" />
+      <h1 className="mt-5 font-display text-4xl font-[460] lowercase tracking-tight text-ink sm:text-5xl">
         Page not found
       </h1>
       <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
@@ -23,7 +23,7 @@ export function NotFoundPage() {
       </p>
       <Link
         to="/"
-        className="mt-6 rounded-lg bg-ink px-5 py-2.5 text-sm font-semibold lowercase text-white transition-opacity duration-200 ease-smooth hover:opacity-80"
+        className="btn-primary mt-6"
       >
         Back to Ask
       </Link>

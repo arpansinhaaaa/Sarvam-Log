@@ -17,7 +17,7 @@ export function CitationCard({ citation }: CitationCardProps) {
   return (
     <li
       id={`citation-${citation.evidence_id}`}
-      className="scroll-mt-24 rounded-lg border border-line bg-surface p-4 sm:p-5"
+      className="paper scroll-mt-24 rounded-xl border border-paper-line p-4 shadow-soft sm:p-5"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="hl hl-yellow inline font-mono text-xs font-semibold leading-4">
@@ -25,7 +25,7 @@ export function CitationCard({ citation }: CitationCardProps) {
         </span>
         <ExternalLink
           href={citation.url}
-          className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-200 ease-smooth hover:decoration-ink"
+          className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-ink"
         >
           {citation.source_title}
         </ExternalLink>

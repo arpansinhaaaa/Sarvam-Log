@@ -106,6 +106,8 @@ See [.env.example](.env.example) for the full list and defaults. Key variables:
 | `ADMIN_API_TOKEN` | Strong token protecting `/api/admin/*` |
 | `FRONTEND_URL` | Allowed CORS origins |
 | `SCHEDULER_ENABLED` | Optional in-process ingestion scheduler |
+| `ALERT_WEBHOOK_URL` | Optional webhook POSTed when an ingestion run finishes with errors or fails |
+| `REDIS_URL` | Optional Redis URL for a shared rate-limit window across workers |
 
 ## API endpoints
 

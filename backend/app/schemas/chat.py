@@ -39,6 +39,7 @@ class RetrievalMetadata(BaseModel):
     detected_language: str | None = None
     query_translated: bool = False
     translated_query: str | None = None
+    translation_error: str | None = None
     candidate_count: int = 0
     evidence_count: int = 0
     sufficient_evidence: bool = True

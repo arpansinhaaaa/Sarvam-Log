@@ -27,7 +27,7 @@ function nodeText(node: ReactNode): string {
 }
 
 const LINK_CLASS =
-  "font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-200 ease-smooth hover:decoration-ink";
+  "font-medium text-accent-text underline decoration-accent/40 underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent";
 
 /**
  * Links keep their tab semantics by destination: external http(s) opens in a
@@ -81,13 +81,13 @@ const COMPONENTS: Components = {
   ),
   // Headings are capped (Rules.md §13: no oversized display type inside answers).
   h1: ({ children }) => (
-    <h1 className="font-display text-xl font-semibold tracking-tight text-ink">{children}</h1>
+    <h1 className="font-display text-xl font-[460] tracking-tight text-ink">{children}</h1>
   ),
   h2: ({ children }) => (
-    <h2 className="font-display text-lg font-semibold tracking-tight text-ink">{children}</h2>
+    <h2 className="font-display text-lg font-[460] tracking-tight text-ink">{children}</h2>
   ),
   h3: ({ children }) => (
-    <h3 className="font-display text-base font-semibold tracking-tight text-ink">{children}</h3>
+    <h3 className="font-display text-base font-[460] tracking-tight text-ink">{children}</h3>
   ),
   h4: ({ children }) => (
     <h4 className="text-sm font-semibold text-ink">{children}</h4>

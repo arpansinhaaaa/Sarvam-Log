@@ -1,10 +1,11 @@
 /* Self-hosted variable fonts: no CDN, no external requests at runtime.
-   Inter (the reference site's type system) plus Noto Sans families for the
-   four Indic scripts used by the six answer languages. Bare package
-   specifiers are resolved by Vite at build time. */
+   Fraunces (display, OFL via @fontsource-variable) and Switzer (UI, Fontshare
+   free license, self-hosted from /public/fonts) are the kivi type system;
+   Noto Sans families cover the four Indic scripts used by the six answer
+   languages. Bare package specifiers are resolved by Vite at build time. */
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces";
 @import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource-variable/noto-sans-devanagari";
 @import "@fontsource-variable/noto-sans-bengali";
@@ -12,7 +13,15 @@
 @import "@fontsource-variable/noto-sans-gurmukhi";
 @import "./tokens.css";
 
-/* Calm base: white canvas, ink text, no decoration. */
+@font-face {
+  font-family: "Switzer";
+  src: url("/fonts/switzer-variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* kivi base: dark stage, warm cream ink, no decoration beyond the stage. */
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -22,7 +31,203 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Marker highlights — the reference's signature emphasis. Flat pastel blocks
+/* --- kivi stage: aurora glows + dithered artwork layer ---
+   Fixed behind all content. The glows drift slowly (24-36s) and pause for
+   reduced-motion users. The artwork itself is an original SVG component
+   (DitheredArt.tsx), not copied from heykivi.ai. */
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -20;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.aurora::before,
+.aurora::after,
+.aurora-blue {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.55;
+}
+
+.aurora::before {
+  width: 62vw;
+  height: 62vw;
+  right: -12vw;
+  bottom: -14vw;
+  background: radial-gradient(circle, var(--glow-green), transparent 65%);
+  animation: aurora-drift-green 28s ease-in-out infinite alternate;
+}
+
+.aurora::after {
+  width: 52vw;
+  height: 52vw;
+  right: 6vw;
+  bottom: -4vw;
+  background: radial-gradient(circle, var(--glow-gold), transparent 65%);
+  animation: aurora-drift-gold 36s ease-in-out infinite alternate;
+}
+
+.aurora-blue {
+  display: block;
+  width: 46vw;
+  height: 46vw;
+  left: -14vw;
+  top: -16vw;
+  background: radial-gradient(circle, var(--glow-blue), transparent 65%);
+  animation: aurora-drift-blue 32s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift-blue {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3vw, 2vw, 0) scale(1.08);
+  }
+}
+
+@keyframes aurora-drift-green {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-4vw, -3vw, 0) scale(1.08);
+  }
+}
+
+@keyframes aurora-drift-gold {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-3vw, -2vw, 0) scale(1.1);
+  }
+}
+
+[data-theme="light"] .aurora::before,
+[data-theme="light"] .aurora::after,
+[data-theme="light"] .aurora-blue {
+  opacity: 0.4;
+}
+
+/* Subtle dot grid across the stage (kivi's dithered texture). */
+.dot-grid {
+  position: fixed;
+  inset: 0;
+  z-index: -15;
+  pointer-events: none;
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%);
+  mask-image: radial-gradient(ellipse at center, black 25%, transparent 78%);
+}
+
+.dither-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  pointer-events: none;
+  color: var(--color-accent);
+  opacity: 0.16;
+}
+
+[data-theme="light"] .dither-layer {
+  opacity: 0.2;
+}
+
+/* Kivi "sheet": large rounded panel for major content blocks. */
+.sheet {
+  border-radius: clamp(28px, 4vw, 44px);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-window);
+  background: var(--color-surface);
+}
+
+/* --- kivi "paper" card: cream inverse surface ---
+   Scoping the palette variables on the card makes every child utility
+   (text-ink, text-muted, border-line, bg-surface-2, ...) resolve to the
+   daylight palette, so Markdown and citation content stays readable on the
+   cream card in both themes. */
+.paper {
+  --color-canvas: #f6f4ec;
+  --color-surface: #fffdf7;
+  --color-surface-2: #efece0;
+  --color-surface-3: #e6e2d4;
+  --color-ink: #1b1d18;
+  --color-muted: #5c5a52;
+  --color-faint: #8a8c80;
+  --color-line: rgba(27, 29, 24, 0.12);
+  --color-line-strong: rgba(27, 29, 24, 0.22);
+  --color-accent-text: #256b2f;
+  --color-ok: #256b2f;
+  --color-ok-soft: #e4f2e8;
+  --color-warn: #96660d;
+  --color-warn-soft: #f7eeda;
+  --color-bad: #c92a2a;
+  --color-bad-soft: #f9e9e6;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+/* --- kivi buttons and inputs --- */
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-[20px] border border-accent bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-all duration-150 ease-smooth;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #24684a;
+  border-color: #24684a;
+  color: #f4f1e6;
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.16),
+    0 0 0 3px rgba(31, 90, 63, 0.35);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink transition-all duration-150 ease-smooth;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  @apply border-line-strong bg-surface-2;
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.input-field {
+  @apply w-full rounded border border-line bg-surface-2 px-3 py-2.5 text-sm text-ink transition-colors duration-150 ease-smooth placeholder:text-faint;
+}
+
+.input-field:hover {
+  @apply border-line-strong;
+}
+
+.input-field:focus {
+  @apply border-accent outline-none;
+  box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.12);
+}
+
+/* Marker highlights — kept from the previous system. Flat pastel blocks
    hugging the text, intensifying on hover. Used for key words in headings and
    prose, and as the marker link treatment (Rules.md §13: functional, calm). */
 .hl {
@@ -50,8 +255,7 @@ body {
   background: var(--color-hl-yellow);
 }
 
-/* Marker link: a link that reads as a highlighter swipe (reference
-   .highlight-link). */
+/* Marker link: a link that reads as a highlighter swipe. */
 .hl-link {
   color: var(--color-ink);
   text-decoration: none;
@@ -88,13 +292,13 @@ body {
 }
 
 ::selection {
-  background-color: var(--color-hl-yellow);
-  color: var(--color-ink);
+  background-color: var(--color-accent);
+  color: var(--color-accent-ink);
 }
 
-/* Visible, consistent keyboard focus without heavy decoration. */
+/* Visible, consistent keyboard focus: kivi's amber focus ring. */
 :where(a, button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--color-amber);
   outline-offset: 2px;
 }
 
@@ -106,10 +310,9 @@ body {
   transform: translateY(0);
 }
 
-/* --- The ask notepad: the reference's Windows 95 Notepad guestbook ---
-   Copied from shraddha-kulkarni.com (styles.css). Deliberately
-   skeuomorphic and theme-independent: a Notepad window is always a
-   Notepad window, in light and dark alike. */
+/* --- The ask notepad: the Windows 95 Notepad composer (kept) ---
+   Deliberately skeuomorphic and theme-independent: a Notepad window is
+   always a Notepad window, in light and dark alike. */
 .notepad {
   width: 100%;
   background: #c0c0c0;
@@ -231,7 +434,8 @@ body {
   }
 }
 
-/* Users who prefer reduced motion get stillness everywhere. */
+/* Users who prefer reduced motion get stillness everywhere, including the
+   aurora drift. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -240,5 +444,10 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .aurora::before,
+  .aurora::after,
+  .aurora-blue {
+    animation: none !important;
   }
 }

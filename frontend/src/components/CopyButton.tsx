@@ -78,7 +78,7 @@ export function CopyButton({ text, label }: CopyButtonProps) {
       type="button"
       onClick={handleCopy}
       aria-live="polite"
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-200 ease-smooth ${toneClass}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 ease-smooth ${toneClass}`}
     >
       {state === "copied" ? <CheckIcon /> : state === "failed" ? <FailIcon /> : <CopyIcon />}
       <span>{state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : label}</span>

@@ -90,7 +90,7 @@ export function ChangesPage() {
         />
       ) : (
         <>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface shadow-soft">
             {list.items.map((item, index) => {
               const row = rows[item.id];
               return (
@@ -99,16 +99,16 @@ export function ChangesPage() {
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
-                    duration: 0.28,
-                    ease: [0.22, 1, 0.36, 1],
-                    delay: Math.min(index * 0.04, 0.32),
+                    duration: 0.15,
+                    ease: [0.16, 1, 0.3, 1],
+                    delay: Math.min(index * 0.02, 0.16),
                   }}
                   className="px-5 py-4"
                 >
                   <div className="flex flex-wrap items-baseline gap-2">
                     <ExternalLink
                       href={item.url}
-                      className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-200 ease-smooth hover:decoration-ink"
+                      className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
                     >
                       {item.document_title}
                     </ExternalLink>
@@ -155,7 +155,7 @@ export function ChangesPage() {
                       type="button"
                       aria-expanded={Boolean(row?.open)}
                       onClick={() => toggleDetail(item)}
-                      className="rounded-lg border border-line bg-surface px-2.5 py-1 font-medium text-ink transition-colors duration-200 ease-smooth hover:border-line-strong hover:bg-surface-2"
+                      className="rounded-lg border border-line bg-surface px-2.5 py-1 font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
                     >
                       {row?.open ? "Hide excerpt" : "View excerpt"}
                     </button>

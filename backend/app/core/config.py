@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     # --- Admin ---
     admin_api_token: str = ""
 
+    # --- Operations ---
+    # Optional webhook POSTed when an ingestion run finishes with errors or fails.
+    alert_webhook_url: str = ""
+    # Optional Redis URL for a shared rate-limit window across multiple workers.
+    # Empty keeps the in-process limiter (single-worker deployments).
+    redis_url: str = ""
+    # Short TTL for the browse list-endpoint cache (seconds; 0 disables).
+    browse_cache_ttl_seconds: int = 30
+
     # --- CORS ---
     frontend_url: str = "http://localhost:5173"
 

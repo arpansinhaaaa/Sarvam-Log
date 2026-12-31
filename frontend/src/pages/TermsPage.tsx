@@ -25,7 +25,7 @@ export function TermsPage() {
 
       <div className="space-y-8">
         <section>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             An independent project
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -37,7 +37,7 @@ export function TermsPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Attribution
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -49,7 +49,7 @@ export function TermsPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Accuracy and freshness
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -61,7 +61,7 @@ export function TermsPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             No warranty
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -71,7 +71,7 @@ export function TermsPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-lg font-semibold tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Crawling
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -82,7 +82,7 @@ export function TermsPage() {
         </section>
       </div>
 
-      <div className="mt-10 rounded-lg border border-line bg-surface-2 p-5">
+      <div className="mt-10 rounded-[28px] border border-line bg-surface-2 p-6 shadow-soft">
         <p className="text-sm leading-relaxed text-muted">
           Curious how answers are produced, cited, and kept fresh? The{" "}
           <Link

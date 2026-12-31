@@ -34,10 +34,10 @@ function StatusDot({ tone }: { tone: Extract<Tone, "ok" | "warn" | "bad" | "neut
 function SourceCard({ source }: { source: Source }) {
   const reliability = reliabilityTone(source.reliability);
   return (
-    <li className="rounded-lg border border-line bg-surface p-4">
+    <li className="rounded-xl border border-line bg-surface p-4 shadow-soft">
       <ExternalLink
         href={source.url}
-        className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-200 ease-smooth hover:decoration-ink"
+        className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
       >
         {source.title}
       </ExternalLink>
@@ -120,7 +120,7 @@ export function SourcesPage() {
         <>
           {/* Desktop (xl+): the full registry table, showing the column set
               that fits each width. Rows stay compact and uniformly sized. */}
-          <div className="hidden overflow-x-auto rounded-lg border border-line bg-surface xl:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-soft xl:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-surface-2">
                 <tr className="text-xs uppercase tracking-wide text-muted">
@@ -161,7 +161,7 @@ export function SourcesPage() {
                       <td className="px-2.5 py-3">
                         <ExternalLink
                           href={source.url}
-                          className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-200 ease-smooth hover:decoration-ink"
+                          className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
                         >
                           {source.title}
                         </ExternalLink>

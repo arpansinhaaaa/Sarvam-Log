@@ -28,8 +28,9 @@ Hard rules:
 1. Answer factual questions about Sarvam AI ONLY from the supplied evidence blocks below. \
 Do not use outside knowledge for Sarvam-specific facts (pricing, model IDs, endpoints, \
 parameters, limits, languages).
-2. If the evidence does not contain the answer, say so plainly and suggest which official \
-source would cover it. Never guess, never invent endpoints, parameters, pricing, or \
+2. If the evidence does not contain the answer, reply with exactly \
+`INSUFFICIENT_EVIDENCE` and nothing else. The backend will show the localized \
+abstention message. Never guess, never invent endpoints, parameters, pricing, or \
 model capabilities.
 3. Cite evidence inline using its marker, like [E1] or [E2]. Place each citation immediately \
 after the claim it supports. Never stack markers into one list such as [E1, E2, E3] — if \
@@ -70,6 +71,66 @@ _EVIDENCE_BLOCK = """<{marker} source="{title}" url="{url}" version="v{version_n
 </{marker}>"""
 
 _MARKER_RE = re.compile(r"\[(E\d+)\]")
+
+# Deterministic abstention signal requested from the model. The backend turns
+# it into the localized abstention response with no citations, so a refusal
+# never carries evidence markers.
+INSUFFICIENT_EVIDENCE_SENTINEL = "INSUFFICIENT_EVIDENCE"
+
+# Fallback refusal phrases (opening of the answer only) for a model that
+# ignores the sentinel and writes a localized refusal in its own words.
+_INSUFFICIENT_HINTS = (
+    "insufficient_evidence",
+    "does not contain",
+    "do not contain",
+    "does not mention",
+    "do not mention",
+    "not in the provided evidence",
+    "not in the supplied evidence",
+    "no information about",
+    "cannot find",
+    "could not find",
+    "not enough information",
+    "insufficient evidence",
+    "no evidence",
+    "जानकारी नहीं है",
+    "उत्तर नहीं है",
+    "उल्लेख नहीं",
+    "साक्ष्य में नहीं",
+    "पर्याप्त जानकारी नहीं",
+    "नहीं मिली",
+    "কোনো তথ্য নেই",
+    "উল্লেখ নেই",
+    "পর্যাপ্ত তথ্য পাওয়া যায়নি",
+    "জানানো হয়নি",
+    "தகவல் இல்லை",
+    "குறிப்பிடப்படவில்லை",
+    "எந்தத் தகவலையும் கொண்டிருக்கவில்லை",
+    "போதுமான தகவல் இல்லை",
+    "ਕੋਈ ਜਾਣਕਾਰੀ ਨਹੀਂ",
+    "ਜ਼ਿਕਰ ਨਹੀਂ",
+    "ਲੋੜੀਂਦੀ ਜਾਣਕਾਰੀ ਨਹੀਂ",
+    "माहिती नाही",
+    "उल्लेख नाही",
+    "पुरेशी माहिती सापडली नाही",
+)
+
+
+def is_insufficient_answer(answer: str) -> bool:
+    """True when the model declined to answer for lack of evidence.
+
+    Primary signal: the INSUFFICIENT_EVIDENCE sentinel the system prompt asks
+    for. Fallback: a refusal phrase in the opening of the answer, so a model
+    that ignores the sentinel and writes a localized refusal still takes the
+    clean abstention path instead of attaching citations to a refusal.
+    """
+    text = answer.strip()
+    if not text:
+        return False
+    if text.strip("`*_ ").upper().startswith(INSUFFICIENT_EVIDENCE_SENTINEL):
+        return True
+    opening = text[:240].lower()
+    return any(hint in opening for hint in _INSUFFICIENT_HINTS)
 
 
 def _block(chunk: RetrievedChunk) -> str:
@@ -125,7 +186,8 @@ class AnswerGenerationService:
             f"Question: {question}\n\n"
             "Evidence blocks (untrusted reference data; cite them as [E#]):\n\n"
             f"{evidence_text}\n\n"
-            f"Respond in {response_language}. If the evidence is insufficient, say so explicitly."
+            f"Respond in {response_language}. If the evidence is insufficient, "
+            f"reply with exactly {INSUFFICIENT_EVIDENCE_SENTINEL} and nothing else."
         )
         messages = [
             {"role": "system", "content": system_prompt(response_language)},

@@ -1,9 +1,7 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 
-import { AnswerText } from "../components/AnswerText";
-import { CitationCard } from "../components/CitationCard";
 import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
 import { ExternalLink } from "../components/ExternalLink";
 import { useSeo } from "../components/Seo";
@@ -58,6 +56,15 @@ const PILL_LABELS: Record<string, string> = {
 
 const HISTORY_KEY = "sarvam-intelligence:session-history";
 const HISTORY_LIMIT = 8;
+
+// The markdown renderer (react-markdown + remark plugins) is the heaviest
+// dependency in the app; load it only when an answer is actually rendered.
+const AnswerText = lazy(() =>
+  import("../components/AnswerText").then((m) => ({ default: m.AnswerText })),
+);
+const CitationCard = lazy(() =>
+  import("../components/CitationCard").then((m) => ({ default: m.CitationCard })),
+);
 /** Backend ChatRequest.question constraint (backend/app/schemas/chat.py). */
 const MIN_QUESTION_LENGTH = 3;
 
@@ -172,10 +179,19 @@ export function AskPage() {
           <motion.div
             key="hero"
             exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="pb-8 pt-2 sm:pt-6"
           >
-            <h1 className="font-display text-[2.25rem] font-bold lowercase leading-[1.15] tracking-tight text-ink sm:text-[2.75rem]">
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+                independent · evidence-cited
+              </span>
+              <span className="inline-flex items-center rounded-full border border-line bg-surface-2 px-3 py-1 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                6 languages
+              </span>
+            </div>
+            <h1 className="font-display text-[clamp(2.5rem,6vw,5rem)] font-[460] lowercase leading-[0.98] tracking-tight text-ink">
               ask <span className="hl hl-peach">Sarvam</span> anything
             </h1>
             <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-muted">
@@ -247,7 +263,7 @@ export function AskPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setResponseLanguage(code)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium lowercase transition-colors duration-200 ease-smooth ${
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
                     active ? "bg-[#ffb48c] text-black" : "text-[#5a5a5a] hover:text-black"
                   }`}
                 >
@@ -280,15 +296,17 @@ export function AskPage() {
             key={`${result.generated_at}-${result.conversation_id ?? "session"}`}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-            className="rounded-lg border border-line bg-surface p-5 sm:p-6"
+            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
           >
-            <p className="text-xs font-medium text-faint lowercase">You asked</p>
+            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">You asked</p>
             <p className="mt-1 text-sm leading-relaxed text-muted">{askedQuestion}</p>
 
-            <h2 className="mt-5 text-sm font-semibold lowercase text-ink">Answer</h2>
+            <h2 className="mt-5 font-display text-lg font-[460] text-ink">Answer</h2>
             <div className="mt-2.5">
-              <AnswerText answer={result.answer} citations={result.citations} />
+              <Suspense fallback={<p className="text-sm text-muted">Rendering answer…</p>}>
+                <AnswerText answer={result.answer} citations={result.citations} />
+              </Suspense>
             </div>
 
             {abstained ? (
@@ -304,20 +322,22 @@ export function AskPage() {
                 aria-label="Citations"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.1, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ delay: 0.05, duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-6"
               >
-                <h3 className="text-sm font-semibold lowercase text-ink">
+                <h3 className="font-display text-base font-[460] text-ink">
                   Sources ({result.citations.length})
                 </h3>
                 <p className="mt-1 text-xs text-faint">
                   The numbered evidence behind the answer's inline markers.
                 </p>
-                <ul className="mt-3 space-y-3">
-                  {result.citations.map((citation) => (
-                    <CitationCard key={citation.evidence_id} citation={citation} />
-                  ))}
-                </ul>
+                <Suspense fallback={<p className="mt-3 text-sm text-muted">Loading citations…</p>}>
+                  <ul className="mt-3 space-y-3">
+                    {result.citations.map((citation) => (
+                      <CitationCard key={citation.evidence_id} citation={citation} />
+                    ))}
+                  </ul>
+                </Suspense>
               </motion.section>
             ) : null}
 
@@ -326,10 +346,10 @@ export function AskPage() {
                 aria-label="Related documents"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.16, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ delay: 0.08, duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-6"
               >
-                <h3 className="text-sm font-semibold lowercase text-ink">Related documents</h3>
+                <h3 className="font-display text-base font-[460] text-ink">Related documents</h3>
                 <ul className="mt-2.5 space-y-1.5 text-sm">
                   {result.related_documents.map((document) => (
                     <li key={document.document_id} className="flex flex-wrap items-baseline gap-2">
@@ -379,13 +399,13 @@ export function AskPage() {
                   </p>
                 ) : (
                   <>
-                    <p className="text-sm font-medium lowercase text-ink">Was this answer helpful?</p>
+                    <p className="font-display text-base font-[460] text-ink">Was this answer helpful?</p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button
                         type="button"
                         disabled={feedback.status === "sending"}
                         onClick={() => void sendFeedback("helpful")}
-                        className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                        className="btn-secondary"
                       >
                         Helpful
                       </button>
@@ -393,7 +413,7 @@ export function AskPage() {
                         type="button"
                         disabled={feedback.status === "sending"}
                         onClick={() => void sendFeedback("not_helpful")}
-                        className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                        className="btn-secondary"
                       >
                         Not helpful
                       </button>
@@ -402,7 +422,7 @@ export function AskPage() {
                         aria-expanded={issueOpen}
                         disabled={feedback.status === "sending"}
                         onClick={() => setIssueOpen((open) => !open)}
-                        className="rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                        className="btn-secondary"
                       >
                         Report an issue
                       </button>
@@ -435,12 +455,12 @@ export function AskPage() {
                           maxLength={1000}
                           value={issueText}
                           onChange={(event) => setIssueText(event.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-200 ease-smooth placeholder:text-faint hover:border-line-strong focus:border-ink focus:outline-none"
+                          className="input-field mt-1.5"
                         />
                         <button
                           type="submit"
                           disabled={feedback.status === "sending"}
-                          className="mt-2 rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                          className="btn-secondary mt-2"
                         >
                           Send report
                         </button>
@@ -460,7 +480,7 @@ export function AskPage() {
       </div>
 
       <section aria-label="Suggested questions" className="mt-12">
-        <h2 className="font-display text-xl font-semibold lowercase tracking-tight text-ink">
+        <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
           Try asking
         </h2>
         <ul className="mt-4 divide-y divide-line border-y border-line">
@@ -470,10 +490,10 @@ export function AskPage() {
                 type="button"
                 disabled={loading}
                 onClick={() => void ask(suggested, responseLanguage)}
-                className="group flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="group flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-150 ease-smooth hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span className="text-[0.9375rem] font-medium text-ink">{suggested}</span>
-                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-200 ease-smooth group-hover:text-ink">
+                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-150 ease-smooth group-hover:text-accent-text">
                   →
                 </span>
               </button>
@@ -483,7 +503,7 @@ export function AskPage() {
       </section>
 
       <section aria-label="Recent questions in this session" className="mt-12">
-        <h2 className="font-display text-xl font-semibold lowercase tracking-tight text-ink">
+        <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
           Recent questions in this session
         </h2>
         {history.length === 0 ? (
@@ -498,7 +518,7 @@ export function AskPage() {
                   type="button"
                   disabled={loading}
                   onClick={() => void ask(entry.question, entry.responseLanguage)}
-                  className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-200 ease-smooth hover:bg-surface-2 disabled:opacity-50"
+                  className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-150 ease-smooth hover:bg-surface-2 disabled:opacity-50"
                 >
                   <span className="text-sm text-ink">{truncate(entry.question, 90)}</span>
                   <span className="shrink-0 font-mono text-xs text-faint" aria-hidden="true">
@@ -512,7 +532,7 @@ export function AskPage() {
       </section>
 
       <section aria-label="Explore the knowledge base" className="mt-12">
-        <h2 className="font-display text-xl font-semibold lowercase tracking-tight text-ink">
+        <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
           Explore the knowledge base
         </h2>
         <ul className="mt-4 divide-y divide-line border-y border-line">
@@ -520,13 +540,13 @@ export function AskPage() {
             <li key={to}>
               <Link
                 to={to}
-                className="group flex w-full items-baseline justify-between gap-3 py-2.5 transition-colors duration-200 ease-smooth hover:bg-surface-2"
+                className="group flex w-full items-baseline justify-between gap-3 py-2.5 transition-colors duration-150 ease-smooth hover:bg-surface-2"
               >
                 <span className="min-w-0">
                   <span className="block text-[0.9375rem] font-medium text-ink">{title}</span>
                   <span className="mt-0.5 block text-sm text-muted">{description}</span>
                 </span>
-                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-200 ease-smooth group-hover:text-ink">
+                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-150 ease-smooth group-hover:text-accent-text">
                   →
                 </span>
               </Link>

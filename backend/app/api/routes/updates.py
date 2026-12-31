@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cached
+from app.core.config import settings
 from app.db.repositories import browse
 from app.db.repositories.browse import UPDATE_FILTERS
 from app.db.session import get_db
@@ -22,7 +24,11 @@ async def updates(
 ) -> UpdatePage:
     if category not in UPDATE_FILTERS:
         raise HTTPException(status_code=422, detail=f"Unknown category filter: {category}")
-    return await browse.list_updates(db, page, per_page, category)
+    return await cached(
+        f"updates:{page}:{per_page}:{category}",
+        settings.browse_cache_ttl_seconds,
+        lambda: browse.list_updates(db, page, per_page, category),
+    )
 
 
 @router.get("/updates/{update_id}", response_model=UpdateOut)

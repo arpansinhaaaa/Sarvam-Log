@@ -1,15 +1,30 @@
+import { lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "./layouts/AppLayout";
-import { AboutPage } from "./pages/AboutPage";
-import { ApisPage } from "./pages/ApisPage";
 import { AskPage } from "./pages/AskPage";
-import { ChangesPage } from "./pages/ChangesPage";
-import { ModelsPage } from "./pages/ModelsPage";
-import { NotFoundPage } from "./pages/NotFoundPage";
-import { SourcesPage } from "./pages/SourcesPage";
-import { TermsPage } from "./pages/TermsPage";
-import { UpdatesPage } from "./pages/UpdatesPage";
+
+// The landing route (Ask) stays in the initial bundle; every other page is
+// split into its own chunk so the first paint does not pay for the markdown
+// renderer and list views. AppLayout wraps <Outlet /> in a Suspense boundary.
+const UpdatesPage = lazy(() =>
+  import("./pages/UpdatesPage").then((m) => ({ default: m.UpdatesPage })),
+);
+const ModelsPage = lazy(() =>
+  import("./pages/ModelsPage").then((m) => ({ default: m.ModelsPage })),
+);
+const ApisPage = lazy(() => import("./pages/ApisPage").then((m) => ({ default: m.ApisPage })));
+const ChangesPage = lazy(() =>
+  import("./pages/ChangesPage").then((m) => ({ default: m.ChangesPage })),
+);
+const SourcesPage = lazy(() =>
+  import("./pages/SourcesPage").then((m) => ({ default: m.SourcesPage })),
+);
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
+const TermsPage = lazy(() => import("./pages/TermsPage").then((m) => ({ default: m.TermsPage })));
+const NotFoundPage = lazy(() =>
+  import("./pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
+);
 
 export default function App() {
   return (

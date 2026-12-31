@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from fastapi import APIRouter, Depends
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,4 +66,7 @@ async def sync_status(
     """Operational status: recent jobs, per-source sync timestamps, document count."""
     summary = await ingestion_summary(db)
     summary["running"] = _running
-    return JSONResponse(content=summary)
+    # ingestion_summary returns native datetimes; JSONResponse uses plain
+    # json.dumps, which cannot encode them. jsonable_encoder converts them to
+    # ISO strings (the same shape Pydantic response models produce).
+    return JSONResponse(content=jsonable_encoder(summary))

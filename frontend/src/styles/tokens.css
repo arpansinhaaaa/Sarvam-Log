@@ -1,107 +1,153 @@
 /*
- * Sarvam Intelligence design tokens (Tailwind CSS v4, CSS-first).
+ * Sarvam Log design tokens (Tailwind CSS v4, CSS-first).
  *
- * Design system: the shraddha-kulkarni.com reference — a near-monochrome
- * page where all colour comes from four pastel marker highlights, set in
- * Inter with bold lowercase headings (Rules.md §13 still applies: calm,
- * readable, no gradients, no decorative noise).
+ * Design system: the kivi (heykivi.ai) reference — a dark-first "dusk"
+ * stage with a warm cream ink, a single lime accent for interactive
+ * moments, Fraunces display type over Switzer UI type, soft-technical
+ * radii, hairline borders and layered shadows. The light theme is the
+ * kivi "daylight" inverse palette.
  *
- * Dark theme: utilities reference these custom properties, so overriding the
- * variables under [data-theme="dark"] re-themes every component without
- * dark: variants anywhere. This block is unlayered on purpose so it wins over
- * the @theme layer.
+ * Dark is the primary look and the default. Utilities reference these
+ * custom properties, so overriding the variables under
+ * [data-theme="light"] re-themes every component without light: variants
+ * anywhere. This block is unlayered on purpose so it wins over the @theme
+ * layer.
+ *
+ * Kept from the previous system: the four pastel marker highlights and
+ * the Windows 95 Notepad composer (both are intentional signature
+ * elements, see Rules.md §13).
  */
 
 @theme {
-  /* Surfaces and text: the reference's neutral scale */
-  --color-canvas: #ffffff;
-  --color-surface: #ffffff;
-  --color-surface-2: #fafafa;
-  --color-ink: #1a1a1a;
-  /* Muted clears AA contrast (4.5:1) for secondary text; faint stays for
-     decorative tertiary text only (timestamps, sublabels). */
-  --color-muted: #6e6e6e;
-  --color-faint: #9a9a9a;
-  --color-line: #e8e8e8;
-  --color-line-strong: #d4d4d4;
+  /* --- kivi dusk (dark, primary) --- */
+  --color-canvas: #0b0e0a;
+  --color-surface: #121710;
+  --color-surface-2: #1a2016;
+  --color-surface-3: #2b241a;
+  --color-ink: #f4f1e6;
+  --color-muted: #b9b6a8;
+  --color-faint: #7d7b6f;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
 
-  /* Marker highlights — the reference's only colour (kept at its values).
-     Solid variants back timeline dots and small marks. */
+  /* --- kivi accents --- */
+  --color-accent: #a8e063;
+  --color-accent-ink: #1b1d18;
+  --color-accent-text: #a8e063;
+  --color-amber: #e8892b;
+  --color-blue: #b3d7ff;
+
+  /* --- cream "paper" cards (kivi inverse surface) --- */
+  --color-paper: #f6f4ec;
+  --color-paper-ink: #1b1d18;
+  --color-paper-muted: #5c5a52;
+  --color-paper-line: rgba(27, 29, 24, 0.12);
+
+  /* --- stage artwork (dithered shapes + glows + dot grid) --- */
+  --dither-primary: #a8e063;
+  --dither-secondary: #e8892b;
+  --dither-tertiary: #f4f1e6;
+  --glow-green: rgba(168, 224, 99, 0.3);
+  --glow-gold: rgba(232, 137, 43, 0.2);
+  --glow-blue: rgba(10, 102, 255, 0.14);
+  --dot-color: rgba(244, 241, 230, 0.14);
+
+  /* --- marker highlights (kept from the previous system) --- */
   --color-peach: #ff9e66;
   --color-sky: #8cbeff;
   --color-lilac: #c8a0ff;
   --color-lemon: #ffd782;
 
-  /* Soft marker fills for inline highlights and links */
+  --color-hl-peach: rgba(255, 180, 140, 0.55);
+  --color-hl-blue: rgba(140, 190, 255, 0.55);
+  --color-hl-lavender: rgba(200, 160, 255, 0.55);
+  --color-hl-yellow: rgba(255, 235, 120, 0.65);
+
+  /* --- semantic status colours (functional only) --- */
+  --color-ok: #a8e063;
+  --color-ok-soft: #1a2a12;
+  --color-warn: #e8892b;
+  --color-warn-soft: #2e2410;
+  --color-bad: #ff6b6b;
+  --color-bad-soft: #351b16;
+
+  /* --- elevation (kivi layered shadows) --- */
+  --shadow-soft: 0 2px 4px rgba(10, 12, 8, 0.12);
+  --shadow-lift: 0 4px 24px rgba(10, 12, 8, 0.16);
+  --shadow-window:
+    0 0 0 1px rgba(255, 255, 255, 0.1), 0 24px 64px -16px rgba(10, 12, 8, 0.35);
+
+  /* --- type: Fraunces display, Switzer UI, JetBrains Mono labels.
+         Noto Indic families stay as graceful fallbacks for the six
+         answer languages. --- */
+  --font-sans:
+    "Switzer", "Noto Sans Devanagari Variable", "Noto Sans Bengali Variable",
+    "Noto Sans Tamil Variable", "Noto Sans Gurmukhi Variable", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display:
+    "Fraunces Variable", "Noto Sans Devanagari Variable", "Noto Sans Bengali Variable",
+    "Noto Sans Tamil Variable", "Noto Sans Gurmukhi Variable", Georgia, "Times New Roman",
+    serif;
+  --font-mono:
+    "JetBrains Mono Variable", ui-monospace, "Lucida Console", "Courier New", SFMono-Regular,
+    Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* --- motion: kivi micro transitions --- */
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* --- kivi daylight (light theme overrides) --- */
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --color-canvas: #f6f4ec;
+  --color-surface: #fffdf7;
+  --color-surface-2: #efece0;
+  --color-surface-3: #e6e2d4;
+  --color-ink: #1b1d18;
+  --color-muted: #5c5a52;
+  --color-faint: #8a8c80;
+  --color-line: rgba(27, 29, 24, 0.12);
+  --color-line-strong: rgba(27, 29, 24, 0.22);
+
+  --color-accent: #a8e063;
+  --color-accent-ink: #1b1d18;
+  --color-accent-text: #256b2f;
+  --color-amber: #c77e28;
+  --color-blue: #0a66ff;
+
+  --color-paper: #fffdf7;
+  --color-paper-ink: #1b1d18;
+  --color-paper-muted: #5c5a52;
+  --color-paper-line: rgba(27, 29, 24, 0.12);
+
+  --dither-primary: #256b2f;
+  --dither-secondary: #c77e28;
+  --dither-tertiary: #0a66ff;
+  --glow-green: rgba(168, 224, 99, 0.45);
+  --glow-gold: rgba(232, 137, 43, 0.3);
+  --glow-blue: rgba(10, 102, 255, 0.18);
+  --dot-color: rgba(27, 29, 24, 0.12);
+
   --color-hl-peach: rgba(255, 180, 140, 0.6);
   --color-hl-blue: rgba(140, 190, 255, 0.6);
   --color-hl-lavender: rgba(200, 160, 255, 0.6);
   --color-hl-yellow: rgba(255, 235, 120, 0.7);
 
-  /* Semantic status colours (used sparingly, functional only) */
-  --color-ok: #1e7b47;
+  --color-ok: #256b2f;
   --color-ok-soft: #e4f2e8;
   --color-warn: #96660d;
   --color-warn-soft: #f7eeda;
-  --color-bad: #b3392c;
+  --color-bad: #c92a2a;
   --color-bad-soft: #f9e9e6;
 
-  /* The reference carries no shadows; keep the tokens as no-ops so
-     existing utilities stay valid and visibly flat. */
-  --shadow-soft: none;
-  --shadow-lift: none;
-
-  /* Type: Inter for everything (the reference's system), Latin first with
-     Noto Indic scripts as graceful fallbacks for the six answer languages;
-     mono for the notepad and metadata. */
-  --font-sans:
-    "Inter Variable", "Noto Sans Devanagari Variable", "Noto Sans Bengali Variable",
-    "Noto Sans Tamil Variable", "Noto Sans Gurmukhi Variable", ui-sans-serif, system-ui,
-    -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display:
-    "Inter Variable", "Noto Sans Devanagari Variable", "Noto Sans Bengali Variable",
-    "Noto Sans Tamil Variable", "Noto Sans Gurmukhi Variable", ui-sans-serif, system-ui,
-    -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono:
-    "JetBrains Mono Variable", ui-monospace, "Lucida Console", "Courier New", SFMono-Regular,
-    Menlo, Consolas, "Liberation Mono", monospace;
-
-  /* Motion */
-  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* --- Dark theme overrides --- */
-
-[data-theme="dark"] {
-  color-scheme: dark;
-
-  --color-canvas: #161618;
-  --color-surface: #1d1d20;
-  --color-surface-2: #242428;
-  --color-ink: #ececec;
-  --color-muted: #a8a8a8;
-  --color-faint: #7f7f7f;
-  --color-line: #2e2e32;
-  --color-line-strong: #3d3d42;
-
-  --color-peach: #b9744d;
-  --color-sky: #5f87bd;
-  --color-lilac: #8f72c4;
-  --color-lemon: #b99a4e;
-
-  --color-hl-peach: rgba(255, 180, 140, 0.45);
-  --color-hl-blue: rgba(140, 190, 255, 0.45);
-  --color-hl-lavender: rgba(200, 160, 255, 0.45);
-  --color-hl-yellow: rgba(255, 235, 120, 0.5);
-
-  --color-ok: #5cc289;
-  --color-ok-soft: #12291b;
-  --color-warn: #e0b254;
-  --color-warn-soft: #2e2410;
-  --color-bad: #e9776a;
-  --color-bad-soft: #351b16;
+  --shadow-soft: 0 2px 4px rgba(10, 12, 8, 0.08);
+  --shadow-lift: 0 4px 24px rgba(10, 12, 8, 0.12);
+  --shadow-window:
+    0 0 0 1px rgba(27, 29, 24, 0.1), 0 24px 64px -16px rgba(10, 12, 8, 0.18);
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 }

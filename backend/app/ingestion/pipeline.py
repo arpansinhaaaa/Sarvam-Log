@@ -24,6 +24,8 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.alerts import send_alert
+from app.core.cache import clear_cache
 from app.core.config import settings
 from app.db.models import Document, IngestionJob, Source
 from app.db.session import get_session_factory
@@ -51,6 +53,15 @@ class IngestionRunStats:
         self.pages_failed = 0
         self.skipped_unchanged = 0
         self.errors: list[str] = []
+        # Per-source outcome tracking: a failure on one page must not mark
+        # every source as failed, and successful sources must still advance
+        # their last_successful_sync_at.
+        self.source_success: set[str] = set()
+        self.source_failures: dict[str, list[str]] = {}
+
+    def record_failure(self, source_id: str | None, message: str) -> None:
+        if source_id:
+            self.source_failures.setdefault(source_id, []).append(message)
 
     def to_metadata(self) -> dict:
         return {
@@ -58,6 +69,24 @@ class IngestionRunStats:
             "skipped_unchanged": self.skipped_unchanged,
             "errors": self.errors[:20],
         }
+
+
+def _source_for_url(sources: list[Source], url: str) -> Source | None:
+    """Find the owning source row for a URL (domain match, then sarvam.ai fallback)."""
+    from urllib.parse import urlparse
+
+    domain = urlparse(url).netloc.lower()
+    source = next((s for s in sources if s.domain == domain), None)
+    if source is None:
+        # Allow a same-organisation fallback so discovery can reach all seeded domains.
+        source = next((s for s in sources if domain.endswith("sarvam.ai")), None)
+    return source
+
+
+async def _load_active_sources(db: AsyncSession) -> list[Source]:
+    """Load active sources fresh; called again after a rollback expires ORM objects."""
+    result = await db.execute(select(Source).where(Source.is_active.is_(True)))
+    return list(result.scalars().all())
 
 
 async def run_ingestion(
@@ -74,12 +103,12 @@ async def run_ingestion(
     # Persist the running job immediately so the run is visible (and its
     # partial work durable via the per-25-page commits below).
     await db.commit()
+    job_id = job.id
 
     stats = IngestionRunStats()
     started = time.monotonic()
 
-    result = await db.execute(select(Source).where(Source.is_active.is_(True)))
-    sources: list[Source] = list(result.scalars().all())
+    sources: list[Source] = await _load_active_sources(db)
 
     # GitHub pages: repositories (README is the repo page content) and releases.
     github_pages: list[dict] = []
@@ -165,7 +194,11 @@ async def run_ingestion(
                 if not result_fetch.ok:
                     stats.pages_failed += 1
                     if result_fetch.status not in (403, 404):
-                        stats.errors.append(f"{url}: HTTP {result_fetch.status}")
+                        message = f"{url}: HTTP {result_fetch.status}"
+                        stats.errors.append(message)
+                        owner = _source_for_url(sources, url)
+                        if owner is not None:
+                            stats.record_failure(owner.id, message)
                     return
                 if "pdf" in result_fetch.content_type:
                     extracted = extract_pdf(url, result_fetch.content.encode("utf-8", errors="replace"))
@@ -187,14 +220,26 @@ async def run_ingestion(
             # A hung network call, database query or extractor must never stall
             # the whole run: drop this page's partial work and continue.
             stats.pages_failed += 1
-            stats.errors.append(f"{url}: timed out after {page_timeout:.0f}s")
+            message = f"{url}: timed out after {page_timeout:.0f}s"
+            stats.errors.append(message)
+            owner = _source_for_url(sources, url)
+            if owner is not None:
+                stats.record_failure(owner.id, message)
             logger.warning("Page timed out after %.0fs, skipping: %s", page_timeout, url)
             await db.rollback()
+            sources = await _load_active_sources(db)
+            job = await db.get(IngestionJob, job_id)
         except Exception as exc:  # noqa: BLE001 - one page must never kill the run
             stats.pages_failed += 1
-            stats.errors.append(f"{url}: {exc}")
+            message = f"{url}: {exc}"
+            stats.errors.append(message)
+            owner = _source_for_url(sources, url)
+            if owner is not None:
+                stats.record_failure(owner.id, message)
             logger.warning("Page failed (%s): %s", type(exc).__name__, url)
             await db.rollback()
+            sources = await _load_active_sources(db)
+            job = await db.get(IngestionJob, job_id)
 
         if stats.pages_processed % 25 == 0:
             # Commit progress so a stop or crash never loses the whole run.
@@ -210,14 +255,34 @@ async def run_ingestion(
     job.metadata_json = stats.to_metadata()
     job.status = "completed_with_errors" if stats.errors else "completed"
 
+    now = datetime.now(timezone.utc)
     for source in sources:
-        source.last_checked_at = datetime.now(timezone.utc)
-        if stats.errors:
-            # Record run-level failure context without failing the whole source.
-            source.last_failure_at = datetime.now(timezone.utc)
-        else:
-            source.last_successful_sync_at = datetime.now(timezone.utc)
-            source.last_failure_reason = None
+        source.last_checked_at = now
+        failures = stats.source_failures.get(source.id, [])
+        if failures:
+            source.last_failure_at = now
+            source.last_failure_reason = failures[0][:1024]
+        if source.id in stats.source_success:
+            source.last_successful_sync_at = now
+            if not failures:
+                source.last_failure_reason = None
+
+    if stats.errors or job.status != "completed":
+        await send_alert(
+            {
+                "event": "ingestion_run",
+                "job_id": job.id,
+                "status": job.status,
+                "trigger": trigger,
+                "pages_processed": stats.pages_processed,
+                "pages_changed": stats.pages_changed,
+                "pages_failed": stats.pages_failed,
+                "errors": stats.errors[:20],
+                "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            }
+        )
+
+    clear_cache()
 
     logger.info(
         "Ingestion run finished in %.1fs: %s processed, %s changed, %s failed",
@@ -237,13 +302,7 @@ async def _store(
     indexer,
 ) -> VersioningResult | None:
     """Find the owning source row, version the content, index when changed."""
-    from urllib.parse import urlparse
-
-    domain = urlparse(canonical_url).netloc.lower()
-    source = next((s for s in sources if s.domain == domain), None)
-    if source is None:
-        # Allow a same-organisation fallback so discovery can reach all seeded domains.
-        source = next((s for s in sources if domain.endswith("sarvam.ai")), None)
+    source = _source_for_url(sources, canonical_url)
     if source is None:
         return None
     if not extracted.content.strip():
@@ -264,16 +323,21 @@ async def _store(
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("Versioning failed for %s: %s", canonical_url, exc)
-        stats.errors.append(f"{canonical_url}: {exc}")
+        message = f"{canonical_url}: {exc}"
+        stats.errors.append(message)
+        stats.record_failure(source.id, message)
         return None
 
+    stats.source_success.add(source.id)
     if result.needs_indexing:
         stats.pages_changed += 1
         try:
             await indexer.index_version(result.document.id, result.version, extracted.title)
         except SarvamError as exc:
             logger.warning("Indexing failed for %s (%s)", canonical_url, exc.code)
-            stats.errors.append(f"{canonical_url}: indexing {exc.code}")
+            message = f"{canonical_url}: indexing {exc.code}"
+            stats.errors.append(message)
+            stats.record_failure(source.id, message)
     else:
         stats.skipped_unchanged += 1
     return result

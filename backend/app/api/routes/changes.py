@@ -5,6 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cached
+from app.core.config import settings
 from app.db.repositories import browse
 from app.db.session import get_db
 from app.schemas.browse import ChangeDetail, ChangeOut, ChangePage
@@ -18,7 +20,11 @@ async def changes(
     per_page: int = Query(default=20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ) -> ChangePage:
-    return await browse.list_changes(db, page, per_page)
+    return await cached(
+        f"changes:{page}:{per_page}",
+        settings.browse_cache_ttl_seconds,
+        lambda: browse.list_changes(db, page, per_page),
+    )
 
 
 @router.get("/changes/{change_id}", response_model=ChangeOut)

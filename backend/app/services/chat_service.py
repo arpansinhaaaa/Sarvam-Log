@@ -29,7 +29,7 @@ from app.schemas.chat import (
     RelatedDocument,
     RetrievalMetadata,
 )
-from app.services.answer_generation import AnswerGenerationService
+from app.services.answer_generation import AnswerGenerationService, is_insufficient_answer
 from app.services.citation_builder import build_citations
 from app.services.embeddings import EmbeddingService
 from app.services.language import detect_language, needs_translation
@@ -124,6 +124,7 @@ class ChatService:
         entity_terms: list[str] = []
         translation_result = None
         translated_query = None
+        translation_error: str | None = None
         vector_top: float | None = None
 
         if self.client.configured:
@@ -157,6 +158,8 @@ class ChatService:
                 timings["translate"] = time.perf_counter() - t_translate
             if translation_result and translation_result.used and translation_result.translated:
                 translated_query = translation_result.translated
+            if translation_result and translation_result.error:
+                translation_error = translation_result.error
 
             # Entity-aware retrieval (Rules.md §7): a comparison question
             # must surface evidence for every entity it names, so run one
@@ -237,6 +240,7 @@ class ChatService:
             detected_language=detected_language,
             query_translated=bool(translated_query),
             translated_query=translated_query,
+            translation_error=translation_error,
             candidate_count=len(candidates),
             evidence_count=0,
             sufficient_evidence=sufficient,
@@ -294,6 +298,27 @@ class ChatService:
             raise
         finally:
             timings["generate"] = time.perf_counter() - t_generate
+
+        # The model declined for lack of evidence (sentinel or localized
+        # refusal): take the clean abstention path with no citations rather
+        # than attaching evidence markers to a refusal.
+        if is_insufficient_answer(answer):
+            related_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await related_task
+            metadata.sufficient_evidence = False
+            _log_timings(timings, t_total, question)
+            return ChatResponse(
+                answer=_ABSTENTION_TEXT.get(response_language, _ABSTENTION_TEXT["en-IN"]),
+                detected_language=detected_language,
+                response_language=response_language,
+                citations=[],
+                related_documents=[],
+                retrieval_metadata=metadata,
+                conversation_id=request.conversation_id,
+                generated_at=datetime.now(timezone.utc),
+                provider_used=False,
+            )
 
         citations = build_citations(answer, evidence)
         related = await related_task

@@ -12,7 +12,7 @@ export function Pagination({ page, perPage, total, onPageChange }: PaginationPro
   const to = Math.min(page * perPage, total);
 
   const buttonClass =
-    "rounded-lg border border-line bg-surface px-3.5 py-1.5 font-medium text-ink transition-colors duration-200 ease-smooth hover:border-line-strong hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface";
+    "rounded-lg border border-line bg-surface px-3.5 py-1.5 font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface";
 
   return (
     <nav

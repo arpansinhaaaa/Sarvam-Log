@@ -10,6 +10,7 @@ from datetime import datetime
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.db.models import ChangeEvent, Document, DocumentVersion, Feedback, Source
 from app.schemas.browse import (
@@ -64,23 +65,37 @@ async def _page_meta(db: AsyncSession, table, page: int, per_page: int, count: i
 
 
 async def list_sources(db: AsyncSession, page: int, per_page: int, q: str | None = None) -> SourcePage:
-    stmt = select(Source).order_by(Source.category, Source.url)
+    # One query: the page rows, each source's document count (grouped
+    # subquery) and the filtered total (window count). Previously three
+    # round trips per request.
+    doc_counts = (
+        select(Document.source_id, func.count().label("doc_count"))
+        .group_by(Document.source_id)
+        .subquery()
+    )
+    stmt = (
+        select(
+            Source,
+            func.coalesce(doc_counts.c.doc_count, 0).label("doc_count"),
+            func.count().over().label("total"),
+        )
+        .outerjoin(doc_counts, doc_counts.c.source_id == Source.id)
+        .order_by(Source.category, Source.url)
+    )
     if q:
         stmt = stmt.where(or_(Source.title.ilike(f"%{q}%"), Source.url.ilike(f"%{q}%")))
-    count_stmt = select(func.count()).select_from(Source)
-    if q:
-        count_stmt = count_stmt.where(or_(Source.title.ilike(f"%{q}%"), Source.url.ilike(f"%{q}%")))
-    total = (await db.execute(count_stmt)).scalar() or 0
-    rows = (await db.execute(stmt.offset((page - 1) * per_page).limit(per_page))).scalars().all()
+    rows = (await db.execute(stmt.offset((page - 1) * per_page).limit(per_page))).all()
+    total = rows[0].total if rows else 0
+    if not rows and page > 1:
+        count_stmt = select(func.count()).select_from(Source)
+        if q:
+            count_stmt = count_stmt.where(or_(Source.title.ilike(f"%{q}%"), Source.url.ilike(f"%{q}%")))
+        total = (await db.execute(count_stmt)).scalar() or 0
 
-    # One grouped count instead of a query per source.
-    counts = dict(
-        (await db.execute(select(Document.source_id, func.count()).group_by(Document.source_id))).all()
-    )
-
-    items = []
-    for source in rows:
-        items.append(SourceOut(document_count=counts.get(source.id, 0), **_source_kwargs(source)))
+    items = [
+        SourceOut(document_count=doc_count, **_source_kwargs(source))
+        for source, doc_count, _total in rows
+    ]
     return SourcePage(items=items, meta=PageMeta(page=page, per_page=per_page, total=total))
 
 
@@ -135,7 +150,7 @@ async def get_source(db: AsyncSession, source_id: str) -> SourceDetail | None:
 async def list_updates(db: AsyncSession, page: int, per_page: int, category: str | None) -> UpdatePage:
     """Feed of newly published documents and detected changes (PRD §7.2)."""
     base = (
-        select(DocumentVersion, Document, Source)
+        select(DocumentVersion, Document, Source, func.count().over().label("total"))
         .join(Document, Document.id == DocumentVersion.document_id)
         .join(Source, Source.id == Document.source_id)
         .where(Document.current_version_id == DocumentVersion.id)
@@ -144,23 +159,24 @@ async def list_updates(db: AsyncSession, page: int, per_page: int, category: str
     if category and category != "all":
         base = base.where(Document.category == category)
 
-    count_stmt = select(func.count()).select_from(Document).where(
-        Document.current_version_id.isnot(None)
-    )
-    if category and category != "all":
-        count_stmt = count_stmt.where(Document.category == category)
-    count = (await db.execute(count_stmt)).scalar() or 0
-
     rows = (
         await db.execute(base.offset((page - 1) * per_page).limit(per_page))
     ).all()
+    total = rows[0].total if rows else 0
+    if not rows and page > 1:
+        count_stmt = select(func.count()).select_from(Document).where(
+            Document.current_version_id.isnot(None)
+        )
+        if category and category != "all":
+            count_stmt = count_stmt.where(Document.category == category)
+        total = (await db.execute(count_stmt)).scalar() or 0
 
     # Change events for the same documents, newest first, to mark kind=changed.
     change_map: dict[str, ChangeEvent] = {}
-    for version, document, source in rows:
+    for version, document, source, _total in rows:
         change_map[document.id] = None  # type: ignore[assignment]
     if rows:
-        doc_ids = [document.id for _v, document, _s in rows]
+        doc_ids = [document.id for _v, document, _s, _t in rows]
         events = (
             await db.execute(
                 select(ChangeEvent)
@@ -175,7 +191,7 @@ async def list_updates(db: AsyncSession, page: int, per_page: int, category: str
                 seen.add(event.document_id)
 
     items: list[UpdateOut] = []
-    for version, document, source in rows:
+    for version, document, source, _total in rows:
         event = change_map.get(document.id)
         is_changed = event is not None and event.new_version_id == version.id and version.version_number > 1
         items.append(
@@ -195,7 +211,7 @@ async def list_updates(db: AsyncSession, page: int, per_page: int, category: str
                 change_event_id=event.id if is_changed and event else None,
             )
         )
-    return UpdatePage(items=items, meta=PageMeta(page=page, per_page=per_page, total=count))
+    return UpdatePage(items=items, meta=PageMeta(page=page, per_page=per_page, total=total))
 
 
 async def get_update(db: AsyncSession, update_id: str) -> UpdateOut | None:
@@ -246,32 +262,34 @@ async def get_update(db: AsyncSession, update_id: str) -> UpdateOut | None:
 
 
 async def list_changes(db: AsyncSession, page: int, per_page: int) -> ChangePage:
+    # One query: the page rows, both versions (aliased outer/inner joins) and
+    # the total (window count). Previously three round trips per request.
+    old_version = aliased(DocumentVersion)
+    new_version = aliased(DocumentVersion)
     stmt = (
-        select(ChangeEvent, Document, Source)
+        select(
+            ChangeEvent,
+            Document,
+            Source,
+            old_version,
+            new_version,
+            func.count().over().label("total"),
+        )
         .join(Document, Document.id == ChangeEvent.document_id)
         .join(Source, Source.id == Document.source_id)
+        .outerjoin(old_version, old_version.id == ChangeEvent.old_version_id)
+        .join(new_version, new_version.id == ChangeEvent.new_version_id)
         .order_by(ChangeEvent.detected_at.desc())
     )
-    total = (await db.execute(select(func.count()).select_from(ChangeEvent))).scalar() or 0
     rows = (await db.execute(stmt.offset((page - 1) * per_page).limit(per_page))).all()
-
-    # Old/new versions in two batched queries instead of a fetch per row.
-    old_ids = {event.old_version_id for event, _doc, _source in rows if event.old_version_id}
-    new_ids = {event.new_version_id for event, _doc, _source in rows}
-    versions: dict[str, DocumentVersion] = {}
-    if old_ids or new_ids:
-        wanted = list(old_ids | new_ids)
-        for version in (
-            await db.execute(select(DocumentVersion).where(DocumentVersion.id.in_(wanted)))
-        ).scalars():
-            versions[version.id] = version
+    total = rows[0].total if rows else 0
+    if not rows and page > 1:
+        total = (await db.execute(select(func.count()).select_from(ChangeEvent))).scalar() or 0
 
     items: list[ChangeOut] = []
-    for event, document, source in rows:
-        old_version = versions.get(event.old_version_id) if event.old_version_id else None
-        new_version = versions.get(event.new_version_id)
+    for event, document, source, old_v, new_v, _total in rows:
         added_headings, removed_headings = _heading_diff(
-            old_version.content if old_version else "", new_version.content if new_version else ""
+            old_v.content if old_v else "", new_v.content if new_v else ""
         )
         items.append(
             ChangeOut(
@@ -282,15 +300,15 @@ async def list_changes(db: AsyncSession, page: int, per_page: int) -> ChangePage
                 category=document.category,
                 old_version_id=event.old_version_id,
                 new_version_id=event.new_version_id,
-                old_version_number=old_version.version_number if old_version else None,
-                new_version_number=new_version.version_number if new_version else 0,
+                old_version_number=old_v.version_number if old_v else None,
+                new_version_number=new_v.version_number if new_v else 0,
                 change_summary=event.change_summary,
                 summary_kind=event.summary_kind,
                 detected_at=event.detected_at,
                 added_headings=added_headings,
                 removed_headings=removed_headings,
-                added_lines=_line_sample(new_version.content if new_version else ""),
-                removed_lines=_line_sample(old_version.content if old_version else ""),
+                added_lines=_line_sample(new_v.content if new_v else ""),
+                removed_lines=_line_sample(old_v.content if old_v else ""),
             )
         )
     return ChangePage(items=items, meta=PageMeta(page=page, per_page=per_page, total=total))
@@ -369,12 +387,9 @@ async def list_models(db: AsyncSession, page: int, per_page: int, q: str | None 
         joined = DocumentVersion.__table__.join(
             Document.__table__, Document.id == DocumentVersion.document_id
         )
-        total = (
-            await db.execute(select(func.count()).select_from(joined).where(*conditions))
-        ).scalar() or 0
         rows = (
             await db.execute(
-                select(DocumentVersion, Document)
+                select(DocumentVersion, Document, func.count().over().label("total"))
                 .join(Document, Document.id == DocumentVersion.document_id)
                 .where(*conditions)
                 .order_by(Document.updated_at.desc())
@@ -382,8 +397,13 @@ async def list_models(db: AsyncSession, page: int, per_page: int, q: str | None 
                 .limit(per_page)
             )
         ).all()
+        total = rows[0].total if rows else 0
+        if not rows and page > 1:
+            total = (
+                await db.execute(select(func.count()).select_from(joined).where(*conditions))
+            ).scalar() or 0
         items = []
-        for version, document in rows:
+        for version, document, _total in rows:
             model_id = None
             for pattern in _MODEL_URL_PATTERNS:
                 match = pattern.search(document.canonical_url)
@@ -465,12 +485,9 @@ async def list_apis(db: AsyncSession, page: int, per_page: int, q: str | None = 
         joined = DocumentVersion.__table__.join(
             Document.__table__, Document.id == DocumentVersion.document_id
         )
-        total = (
-            await db.execute(select(func.count()).select_from(joined).where(*conditions))
-        ).scalar() or 0
         rows = (
             await db.execute(
-                select(DocumentVersion, Document)
+                select(DocumentVersion, Document, func.count().over().label("total"))
                 .join(Document, Document.id == DocumentVersion.document_id)
                 .where(*conditions)
                 .order_by(Document.updated_at.desc())
@@ -478,8 +495,13 @@ async def list_apis(db: AsyncSession, page: int, per_page: int, q: str | None = 
                 .limit(per_page)
             )
         ).all()
+        total = rows[0].total if rows else 0
+        if not rows and page > 1:
+            total = (
+                await db.execute(select(func.count()).select_from(joined).where(*conditions))
+            ).scalar() or 0
         items: list[ApiEndpointDoc] = []
-        for version, document in rows:
+        for version, document, _total in rows:
             items.append(
                 ApiEndpointDoc(
                     id=document.id,

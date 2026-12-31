@@ -35,7 +35,7 @@ export function LanguageSelect({ id, value, onChange }: LanguageSelectProps) {
           name="response_language"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="cursor-pointer appearance-none rounded-lg border border-line bg-surface py-1.5 pl-3 pr-8 font-sans text-sm text-ink transition-colors duration-200 ease-smooth hover:border-line-strong"
+          className="cursor-pointer appearance-none rounded border border-line bg-surface-2 py-1.5 pl-3 pr-8 font-sans text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none"
         >
           {LANGUAGE_CODES.map((code) => (
             <option key={code} value={code}>

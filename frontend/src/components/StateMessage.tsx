@@ -15,7 +15,7 @@ interface StateMessageProps {
 function Shell({ children, className }: StateMessageProps) {
   return (
     <div
-      className={`rounded-lg border border-line bg-surface px-5 py-10 text-center ${className ?? ""}`}
+      className={`rounded-xl border border-line bg-surface px-5 py-10 text-center shadow-soft ${className ?? ""}`}
     >
       {children}
     </div>
@@ -47,7 +47,7 @@ export function ErrorMessage({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-5 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors duration-200 ease-smooth hover:border-line-strong hover:bg-surface-2"
+          className="btn-secondary mt-5"
         >
           Try again
         </button>
@@ -65,7 +65,7 @@ export function EmptyMessage({
 }) {
   return (
     <Shell>
-      <p className="font-display text-base font-semibold text-ink">{title}</p>
+      <p className="font-display text-base font-[460] text-ink">{title}</p>
       {hint ? <p className="mt-1.5 text-sm text-muted">{hint}</p> : null}
     </Shell>
   );
@@ -90,7 +90,7 @@ export function ListSkeleton({
       <div
         aria-hidden="true"
         data-testid="list-skeleton"
-        className={`rounded-lg border border-line bg-surface ${className ?? ""}`}
+        className={`rounded-xl border border-line bg-surface shadow-soft ${className ?? ""}`}
       >
         <div className="flex gap-4 border-b border-line bg-surface-2 px-4 py-3">
           {Array.from({ length: columns }, (_, index) => (

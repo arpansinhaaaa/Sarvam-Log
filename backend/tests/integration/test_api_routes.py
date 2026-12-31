@@ -18,6 +18,7 @@ from app.db.models import (
     Document,
     DocumentVersion,
     Feedback,
+    IngestionJob,
     Source,
 )
 from app.db.session import get_session_factory
@@ -235,3 +236,34 @@ def test_admin_disabled_when_no_token_configured(client, seeded):
     settings.admin_api_token = ""
     response = client.post("/api/admin/sync")
     assert response.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_admin_sync_status_serializes_timestamps(client, seeded, db_session):
+    """Regression: jobs/sources with real timestamps must serialize as ISO
+    strings, not raise TypeError inside JSONResponse (500 internal_error)."""
+    settings.admin_api_token = "secret-admin-token"
+    started = datetime(2026, 12, 22, 16, 49, 55, tzinfo=timezone.utc)
+    source = (await db_session.execute(select(Source).limit(1))).scalar_one()
+    source.last_checked_at = started
+    source.last_successful_sync_at = started
+    db_session.add(
+        IngestionJob(
+            status="completed",
+            trigger="manual",
+            started_at=started,
+            completed_at=started,
+            pages_processed=3,
+            pages_changed=1,
+        )
+    )
+    await db_session.commit()
+
+    response = client.get(
+        "/api/admin/sync/status", headers={"X-Admin-Token": "secret-admin-token"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["recent_jobs"][0]["started_at"].startswith("2026-12-22T16:49:55")
+    returned = next(s for s in body["sources"] if s["id"] == source.id)
+    assert returned["last_checked_at"].startswith("2026-12-22T16:49:55")
