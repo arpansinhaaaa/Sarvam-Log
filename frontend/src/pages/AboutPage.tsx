@@ -9,9 +9,9 @@ import { useSeo } from "../components/Seo";
  */
 export function AboutPage() {
   useSeo({
-    title: "About Sarvam Log — Independent Sarvam AI Knowledge Base",
+    title: "About Sarvam Log — Developer Intelligence and Discovery Platform for Sarvam AI",
     description:
-      "How an independent, community-built knowledge base indexes public Sarvam AI documentation, answers in six Indian languages with citations, and stays fresh through automated crawling.",
+      "How Sarvam Log, a developer intelligence and discovery platform for Sarvam AI, indexes public documentation, answers in six Indian languages with citations, and stays fresh through automated crawling.",
     path: "/about",
   });
 
@@ -20,7 +20,7 @@ export function AboutPage() {
       <PageHeader
         eyebrow="Mission"
         title="About Sarvam Log"
-        description="An independent developer knowledge platform about Sarvam AI, built by the community."
+        description="A developer intelligence and discovery platform for Sarvam AI, built independently by the community."
       />
 
       <div className="space-y-10">
@@ -30,8 +30,9 @@ export function AboutPage() {
           </h2>
           <div className="mt-3 space-y-3 text-[0.9375rem] leading-relaxed text-ink">
             <p>
-              Sarvam Log is an <strong>independent, community-built</strong> knowledge
-              platform created and owned by Arpan Sinha. It helps developers explore{" "}
+              Sarvam Log is an <strong>independent, community-built</strong> developer
+              intelligence and discovery platform for Sarvam AI, created and owned by Arpan Sinha.
+              It helps developers explore{" "}
               <strong>publicly available information about Sarvam AI</strong> — models, APIs,
               announcements, pricing pages and documentation — through a continuously updated,
               multilingual knowledge base.

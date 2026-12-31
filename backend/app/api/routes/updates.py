@@ -20,14 +20,15 @@ async def updates(
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
     category: str = Query(default="all", max_length=32),
+    q: str | None = Query(default=None, max_length=200),
     db: AsyncSession = Depends(get_db),
 ) -> UpdatePage:
     if category not in UPDATE_FILTERS:
         raise HTTPException(status_code=422, detail=f"Unknown category filter: {category}")
     return await cached(
-        f"updates:{page}:{per_page}:{category}",
+        f"updates:{page}:{per_page}:{category}:{q or ''}",
         settings.browse_cache_ttl_seconds,
-        lambda: browse.list_updates(db, page, per_page, category),
+        lambda: browse.list_updates(db, page, per_page, category, q),
     )
 
 

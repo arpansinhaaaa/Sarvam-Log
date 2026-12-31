@@ -147,28 +147,56 @@ async def get_source(db: AsyncSession, source_id: str) -> SourceDetail | None:
     )
 
 
-async def list_updates(db: AsyncSession, page: int, per_page: int, category: str | None) -> UpdatePage:
+async def list_updates(
+    db: AsyncSession,
+    page: int,
+    per_page: int,
+    category: str | None,
+    q: str | None = None,
+) -> UpdatePage:
     """Feed of newly published documents and detected changes (PRD §7.2)."""
+    filters = []
+    if category and category != "all":
+        filters.append(Document.category == category)
+    if q and q.strip():
+        term = q.strip()
+        like = f"%{term}%"
+        # Category values are snake_case and sometimes singular ("model_doc")
+        # while people search the plural label ("model docs").
+        category_term = term[:-1] if term.endswith("s") and len(term) > 3 else term
+        category_like = f"%{category_term}%"
+        filters.append(
+            or_(
+                Document.title.ilike(like),
+                DocumentVersion.summary.ilike(like),
+                Document.category.ilike(like),
+                func.replace(Document.category, "_", " ").ilike(category_like),
+                Source.title.ilike(like),
+            )
+        )
+
     base = (
         select(DocumentVersion, Document, Source, func.count().over().label("total"))
         .join(Document, Document.id == DocumentVersion.document_id)
         .join(Source, Source.id == Document.source_id)
-        .where(Document.current_version_id == DocumentVersion.id)
+        .where(Document.current_version_id == DocumentVersion.id, *filters)
         .order_by(DocumentVersion.last_changed_at.desc())
     )
-    if category and category != "all":
-        base = base.where(Document.category == category)
 
     rows = (
         await db.execute(base.offset((page - 1) * per_page).limit(per_page))
     ).all()
     total = rows[0].total if rows else 0
     if not rows and page > 1:
-        count_stmt = select(func.count()).select_from(Document).where(
-            Document.current_version_id.isnot(None)
+        # One current version per document and one source per document, so the
+        # joins cannot duplicate rows and the count matches the feed query.
+        count_stmt = (
+            select(func.count())
+            .select_from(Document)
+            .join(DocumentVersion, DocumentVersion.id == Document.current_version_id)
+            .join(Source, Source.id == Document.source_id)
+            .where(*filters)
         )
-        if category and category != "all":
-            count_stmt = count_stmt.where(Document.category == category)
         total = (await db.execute(count_stmt)).scalar() or 0
 
     # Change events for the same documents, newest first, to mark kind=changed.

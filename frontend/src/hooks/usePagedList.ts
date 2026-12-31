@@ -52,6 +52,17 @@ export function usePagedList<T>(
   const fetchPageRef = useRef(fetchPage);
   fetchPageRef.current = fetchPage;
 
+  // A filter or search change starts a new result set, so go back to page 1
+  // before the fetch effect runs (no wasted request for the old page).
+  const [prevDeps, setPrevDeps] = useState<readonly unknown[]>(deps);
+  const depsChanged =
+    deps.length !== prevDeps.length ||
+    deps.some((value, index) => !Object.is(value, prevDeps[index]));
+  if (depsChanged) {
+    setPrevDeps(deps);
+    setRequestedPage(1);
+  }
+
   useEffect(() => {
     const requestId = ++requestIdRef.current;
     const key = cacheKey ? listCacheKey(cacheKey, deps, requestedPage) : undefined;

@@ -16,6 +16,29 @@ export function formatUtc(value: string | null | undefined): string {
   );
 }
 
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** Format an ISO timestamp as a UTC calendar date, e.g. "22 December 2026". Returns "" for null/invalid values. */
+export function formatUtcDate(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+}
+
 /** Truncate long text for previews, appending an ellipsis when cut. */
 export function truncate(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;

@@ -148,6 +148,65 @@ def test_updates_feed_and_filters(client, seeded):
     assert detail.json()["id"] == ids[0]
 
 
+def test_updates_search_matches_title_summary_category_and_source(client, seeded):
+    by_title = client.get("/api/updates", params={"q": "Sarvam-105B"})
+    assert by_title.status_code == 200
+    assert [item["title"] for item in by_title.json()["items"]] == ["Sarvam-105B"]
+
+    by_summary = client.get("/api/updates", params={"q": "api-subscription-key"})
+    assert by_summary.status_code == 200
+    assert [item["title"] for item in by_summary.json()["items"]] == ["Authentication"]
+
+    # Category values are snake_case in the DB ("model_doc"); the plural label
+    # "model docs" must still match.
+    by_category = client.get("/api/updates", params={"q": "model docs"})
+    assert by_category.status_code == 200
+    assert [item["title"] for item in by_category.json()["items"]] == ["Sarvam-105B"]
+
+    by_source = client.get("/api/updates", params={"q": seeded["source"].title})
+    assert by_source.status_code == 200
+    assert by_source.json()["meta"]["total"] >= 2
+
+    combined = client.get(
+        "/api/updates", params={"q": "api-subscription-key", "category": "api_reference"}
+    )
+    assert combined.status_code == 200
+    assert [item["title"] for item in combined.json()["items"]] == ["Authentication"]
+
+    none = client.get(
+        "/api/updates", params={"q": "api-subscription-key", "category": "model_doc"}
+    )
+    assert none.status_code == 200
+    assert none.json()["items"] == []
+    assert none.json()["meta"]["total"] == 0
+
+    # Different q values are cached separately.
+    first = client.get("/api/updates", params={"q": "Sarvam-105B"})
+    second = client.get("/api/updates", params={"q": "Authentication"})
+    assert [item["title"] for item in first.json()["items"]] == ["Sarvam-105B"]
+    assert [item["title"] for item in second.json()["items"]] == ["Authentication"]
+
+
+def test_updates_search_pagination_has_no_duplicates(client, seeded):
+    page1 = client.get("/api/updates", params={"q": "Sarvam", "per_page": 1, "page": 1})
+    page2 = client.get("/api/updates", params={"q": "Sarvam", "per_page": 1, "page": 2})
+    assert page1.status_code == 200
+    assert page2.status_code == 200
+    assert page1.json()["meta"]["total"] == 2
+    assert page2.json()["meta"]["total"] == 2
+    ids1 = [item["id"] for item in page1.json()["items"]]
+    ids2 = [item["id"] for item in page2.json()["items"]]
+    assert len(ids1) == 1
+    assert len(ids2) == 1
+    assert ids1 != ids2
+
+    # Beyond the last page: the fallback count query still applies the search.
+    page3 = client.get("/api/updates", params={"q": "Sarvam", "per_page": 1, "page": 3})
+    assert page3.status_code == 200
+    assert page3.json()["items"] == []
+    assert page3.json()["meta"]["total"] == 2
+
+
 def test_changes_feed_and_detail(client, seeded):
     response = client.get("/api/changes")
     assert response.status_code == 200

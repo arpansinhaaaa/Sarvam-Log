@@ -190,8 +190,8 @@ export function AppLayout() {
               <div className="max-w-sm">
                 <Wordmark />
                 <p className="mt-3 text-sm leading-relaxed text-muted lowercase">
-                  A multilingual, evidence-cited knowledge base for Sarvam AI's public
-                  ecosystem, continuously updated through automated documentation indexing.
+                  A developer intelligence and discovery platform for Sarvam AI. Independent,
+                  evidence-cited and continuously updated through automated documentation indexing.
                 </p>
               </div>
 
@@ -234,11 +234,25 @@ export function AppLayout() {
               </nav>
             </div>
 
-            <div className="mt-10 flex flex-col gap-2 border-t border-line pt-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
-              <p>
-                &copy; {new Date().getFullYear()} Sarvam Log. All rights reserved.
+            <div className="mt-10 border-t border-line pt-5">
+              <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                Building in India. Building for India. Building by Indians.
+                <img
+                  src="/india-flag.gif"
+                  alt=""
+                  aria-hidden="true"
+                  width={30}
+                  height={20}
+                  loading="lazy"
+                  className="inline-block h-5 w-auto rounded-[2px]"
+                />
               </p>
-              <KnowledgeFreshness />
+              <div className="mt-4 flex flex-col gap-2 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  &copy; {new Date().getFullYear()} Sarvam Log. All rights reserved.
+                </p>
+                <KnowledgeFreshness />
+              </div>
             </div>
           </div>
         </footer>

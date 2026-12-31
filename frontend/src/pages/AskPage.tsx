@@ -91,9 +91,9 @@ interface FeedbackState {
 /** POST /api/chat — the multilingual, evidence-first assistant. */
 export function AskPage() {
   useSeo({
-    title: "Sarvam Log — Sarvam AI Developer Knowledge Base",
+    title: "Sarvam Log — Developer Intelligence and Discovery Platform for Sarvam AI",
     description:
-      "Ask questions about Sarvam AI models, APIs, documentation and integrations, and get evidence-backed answers with citations from an independent, community-built knowledge base.",
+      "Sarvam Log is a developer intelligence and discovery platform for Sarvam AI. Ask questions about models, APIs, documentation and integrations, and get evidence-backed answers with citations.",
     path: "/",
   });
 
@@ -195,10 +195,10 @@ export function AskPage() {
               ask <span className="hl hl-peach">Sarvam</span> anything
             </h1>
             <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-muted">
-              Your one-stop knowledge hub for{" "}
-              <span className="hl hl-peach">everything Sarvam AI</span>. Explore models, APIs,
-              documentation, blogs, changelogs, integrations, and troubleshooting — or simply ask
-              a question and get clear,{" "}
+              Sarvam Log is a{" "}
+              <span className="hl hl-peach">developer intelligence and discovery platform</span> for
+              Sarvam AI. Explore models, APIs, documentation, blogs, changelogs, integrations, and
+              troubleshooting — or simply ask a question and get clear,{" "}
               <span className="hl hl-blue">evidence-backed answers</span>.
             </p>
           </motion.div>

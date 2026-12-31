@@ -48,3 +48,13 @@ async def test_list_apis_postgres_branch_compiles_window_count():
     assert page.meta.total == 0
     sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
     assert "count(*) OVER ()" in sql
+
+
+async def test_list_updates_postgres_search_compiles():
+    db = _FakeSession()
+    page = await browse.list_updates(db, 1, 20, "all", "model docs")
+    assert page.items == []
+    assert page.meta.total == 0
+    sql = str(db.statements[0].compile(dialect=postgresql.dialect()))
+    assert "count(*) OVER ()" in sql
+    assert "replace(" in sql.lower()

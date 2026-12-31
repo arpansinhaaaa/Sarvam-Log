@@ -1,17 +1,19 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { motion } from "motion/react";
 
-import { Badge } from "../components/Badge";
+import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
 import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
+import { SearchInput } from "../components/SearchInput";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
 import { getUpdates } from "../services/api";
-import { summaryKindLabel } from "../utils/format";
+import { formatUtc, formatUtcDate, summaryKindLabel } from "../utils/format";
 import { UPDATE_CATEGORIES, type UpdateCategory, type UpdateItem } from "../types";
 
 const PER_PAGE = 20;
@@ -29,6 +31,44 @@ const CATEGORY_LABELS: Record<UpdateCategory, string> = {
   changelog: "Changelog",
 };
 
+/** Status derived from the fields the crawler actually records. */
+function updateStatus(item: UpdateItem): { label: string; tone: Tone } {
+  if (item.kind === "changed") return { label: "updated", tone: "neutral" };
+  if (item.category === "github_release") return { label: "release", tone: "ok" };
+  return { label: "new", tone: "accent" };
+}
+
+function categoryLabel(category: string): string {
+  return CATEGORY_LABELS[category as UpdateCategory] ?? category;
+}
+
+interface UpdateGroup {
+  key: string;
+  label: string;
+  items: UpdateItem[];
+}
+
+/** Group updates by UTC detection date, preserving the API's newest-first order. */
+function groupByDetectedDate(items: UpdateItem[]): UpdateGroup[] {
+  const groups: UpdateGroup[] = [];
+  const index = new Map<string, UpdateGroup>();
+  for (const item of items) {
+    const key = formatUtc(item.detected_at).slice(0, 10) || "unknown";
+    let group = index.get(key);
+    if (!group) {
+      group = {
+        key,
+        label: key === "unknown" ? "Unknown date" : formatUtcDate(item.detected_at),
+        items: [],
+      };
+      index.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
 /** GET /api/updates — chronological feed of newly indexed and changed documents. */
 export function UpdatesPage() {
   useSeo({
@@ -39,39 +79,57 @@ export function UpdatesPage() {
   });
 
   const [category, setCategory] = useState<UpdateCategory>("all");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
+  const query = debouncedSearch.trim();
 
   const fetchPage = useCallback(
-    ({ page }: { page: number }) => getUpdates({ page, perPage: PER_PAGE, category }),
-    [category],
+    ({ page }: { page: number }) =>
+      getUpdates({ page, perPage: PER_PAGE, category, q: query || undefined }),
+    [category, query],
   );
-  const list = usePagedList<UpdateItem>(fetchPage, [category], "updates");
+  const list = usePagedList<UpdateItem>(fetchPage, [category, query], "updates");
+  const groups = useMemo(() => groupByDetectedDate(list.items), [list.items]);
 
   return (
-    <div>
+    <div className="mx-auto max-w-4xl">
       <PageHeader
         eyebrow="Timeline"
         title="What's New"
         description="Newly discovered and recently changed Sarvam AI content, detected by the knowledge crawler. Summaries are labelled by how they were produced."
       >
-        <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-2">
-          {UPDATE_CATEGORIES.map((value) => {
-            const active = category === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCategory(value)}
-                className={`rounded-full px-3 py-1 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
-                  active
-                    ? "bg-accent text-accent-ink"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                {CATEGORY_LABELS[value]}
-              </button>
-            );
-          })}
+        <div className="space-y-4">
+          <SearchInput
+            id="updates-search"
+            label="Search updates"
+            placeholder="Search updates, models, APIs, documentation..."
+            value={search}
+            onChange={setSearch}
+          />
+          <div
+            role="group"
+            aria-label="Filter by category"
+            className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible"
+          >
+            {UPDATE_CATEGORIES.map((value) => {
+              const active = category === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCategory(value)}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
+                    active
+                      ? "bg-accent font-semibold text-accent-ink"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {CATEGORY_LABELS[value]}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </PageHeader>
 
@@ -82,70 +140,97 @@ export function UpdatesPage() {
       ) : list.items.length === 0 ? (
         <EmptyMessage
           title={
-            category === "all"
-              ? "No updates have been detected yet."
-              : `No ${CATEGORY_LABELS[category]} updates have been detected yet.`
+            query
+              ? `No updates match “${query}”.`
+              : category === "all"
+                ? "No updates have been detected yet."
+                : `No ${CATEGORY_LABELS[category]} updates have been detected yet.`
           }
-          hint="The crawler has not recorded new or changed content in this category. Nothing is shown here until a real update is indexed."
+          hint={
+            query
+              ? "Try a different search term or category. Only indexed updates are shown."
+              : "The crawler has not recorded new or changed content in this category. Nothing is shown here until a real update is indexed."
+          }
         />
       ) : (
         <>
-          {/* Timeline: saffron dots mark newly indexed pages, indigo dots mark changes. */}
-          <ul className="relative space-y-7 border-l border-line pl-6">
-            {list.items.map((item, index) => (
-              <motion.li
-                key={item.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.15,
-                  ease: [0.16, 1, 0.3, 1],
-                  delay: Math.min(index * 0.02, 0.16),
-                }}
-                className="relative"
-              >
-                <span
-                  aria-hidden="true"
-                  className={`absolute -left-[31px] top-[0.15rem] h-3.5 w-3.5 rounded-full border-[3px] border-canvas ${
-                    item.kind === "new" ? "bg-accent" : "bg-blue"
-                  }`}
-                />
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <ExternalLink
-                    href={item.url}
-                    className="font-medium text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
-                  >
-                    {item.title}
-                  </ExternalLink>
-                  <Badge tone={item.kind === "new" ? "accent" : "neutral"}>
-                    {item.kind === "new" ? "new" : "changed"}
-                  </Badge>
-                  <Badge>{item.category}</Badge>
-                </div>
+          {/* Timeline: lime dots mark newly indexed pages, blue dots mark changes. */}
+          <div className="relative border-l border-line pl-6">
+            {groups.map((group) => (
+              <section key={group.key} className="mt-10 first:mt-0">
+                <h2 className="mb-4 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                  {group.label}
+                </h2>
+                <ul className="divide-y divide-line">
+                  {group.items.map((item, index) => {
+                    const status = updateStatus(item);
+                    return (
+                      <motion.li
+                        key={item.id}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{
+                          duration: 0.15,
+                          ease: [0.16, 1, 0.3, 1],
+                          delay: Math.min(index * 0.02, 0.16),
+                        }}
+                        className="relative py-6 first:pt-0 last:pb-0"
+                      >
+                        <div className="relative">
+                          <span
+                            aria-hidden="true"
+                            className={`absolute -left-[31px] top-[0.15rem] h-3.5 w-3.5 rounded-full border-[3px] border-canvas ${
+                              item.kind === "new" ? "bg-accent" : "bg-blue"
+                            }`}
+                          />
+                          <ExternalLink
+                            href={item.url}
+                            className="font-display text-lg font-[460] tracking-tight text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
+                          >
+                            {item.title}
+                          </ExternalLink>
 
-                {item.summary ? (
-                  <div className="mt-2 text-sm leading-relaxed text-ink">
-                    <span className="text-[0.8125rem] font-semibold lowercase text-ink">
-                      {summaryKindLabel(item.summary_kind)}:
-                    </span>{" "}
-                    <MarkdownText text={item.summary} />
-                  </div>
-                ) : null}
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Badge tone={status.tone}>{status.label}</Badge>
+                            <Badge>{categoryLabel(item.category)}</Badge>
+                          </div>
 
-                <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
-                  <span>Source: {item.source_title}</span>
-                  <span>
-                    Detected: <Timestamp value={item.detected_at} />
-                  </span>
-                  {item.publication_date ? (
-                    <span>
-                      Published: <Timestamp value={item.publication_date} />
-                    </span>
-                  ) : null}
-                </p>
-              </motion.li>
+                          {item.summary ? (
+                            <div className="mt-3 text-[0.9375rem] leading-relaxed text-ink">
+                              {item.summary_kind && item.summary_kind !== "excerpt" ? (
+                                <span className="mr-1.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-faint">
+                                  {summaryKindLabel(item.summary_kind)}:
+                                </span>
+                              ) : null}
+                              <MarkdownText text={item.summary} />
+                            </div>
+                          ) : null}
+
+                          <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted">
+                            <span>Source: {item.source_title}</span>
+                            <span>
+                              Detected: <Timestamp value={item.detected_at} />
+                            </span>
+                            {item.publication_date ? (
+                              <span>
+                                Published: <Timestamp value={item.publication_date} />
+                              </span>
+                            ) : null}
+                            <ExternalLink
+                              href={item.url}
+                              className="font-medium text-accent-text underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
+                            >
+                              View original source
+                            </ExternalLink>
+                          </p>
+                        </div>
+                      </motion.li>
+                    );
+                  })}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
           <Pagination
             page={list.page}
             perPage={PER_PAGE}

@@ -138,11 +138,12 @@ export function sendChat(payload: ChatRequest): Promise<ChatResponse> {
 
 export interface UpdatesParams extends ListParams {
   category?: string;
+  q?: string;
 }
 
 export function getUpdates(params: UpdatesParams = {}): Promise<Paged<UpdateItem>> {
   return request<Paged<UpdateItem>>("/updates", {
-    query: { page: params.page, per_page: params.perPage, category: params.category },
+    query: { page: params.page, per_page: params.perPage, category: params.category, q: params.q },
   });
 }
 

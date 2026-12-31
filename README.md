@@ -1,7 +1,8 @@
 # Sarvam Log
 
-An independent, continuously updated, multilingual knowledge assistant that makes Sarvam AI's
-public technical ecosystem easier to explore, understand and build with.
+A developer intelligence and discovery platform for Sarvam AI. Independent, continuously
+updated and multilingual, it makes Sarvam AI's public technical ecosystem easier to explore,
+understand and build with.
 
 **This is an independent, community-built project created by Arpan Sinha. It is not an official
 Sarvam AI product and is not endorsed by or affiliated with Sarvam AI. It works exclusively

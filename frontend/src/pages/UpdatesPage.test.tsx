@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { UpdatesPage } from "./UpdatesPage";
 import type { Paged, UpdateItem } from "../types";
@@ -76,18 +76,29 @@ it("shows the loading state, then renders the updates feed from the API", async 
   );
   expect(screen.getByText("Sarvam 105B model documentation").closest("a")).toBe(first);
 
-  // Kind, category and source metadata are shown.
+  // Status and category badges: status is derived from the actual kind/category,
+  // and the category badge uses the human-readable label, not the raw value.
   expect(screen.getByText("new")).toBeInTheDocument();
-  expect(screen.getByText("changed")).toBeInTheDocument();
+  expect(screen.getByText("updated")).toBeInTheDocument();
+  expect(screen.queryByText("model_doc")).not.toBeInTheDocument();
+
+  // Source metadata and an explicit link to the original source.
   expect(screen.getAllByText("Source: Sarvam AI docs")).toHaveLength(2);
+  const sourceLinks = screen.getAllByRole("link", { name: "View original source" });
+  expect(sourceLinks).toHaveLength(2);
+  expect(sourceLinks[0]).toHaveAttribute(
+    "href",
+    "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+  );
 
   // Summaries are labelled by how they were produced.
   expect(screen.getByText("Generated summary:")).toBeInTheDocument();
   expect(screen.getByText("Diff summary:")).toBeInTheDocument();
 
-  // Timestamps in UTC.
+  // Timestamps in UTC and a date group heading.
   expect(screen.getAllByText("2026-12-21 08:00 UTC").length).toBeGreaterThan(0);
   expect(screen.getByText("2026-12-01 10:00 UTC")).toBeInTheDocument();
+  expect(screen.getByText("21 December 2026")).toBeInTheDocument();
 
   // Pagination totals from meta.
   expect(screen.getByText("Showing 1–2 of 2")).toBeInTheDocument();
@@ -138,4 +149,105 @@ it("filters the feed by category using the backend's category parameter", async 
   await screen.findByText("No Pricing updates have been detected yet.");
   const [url] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
   expect(url).toBe("/api/updates?page=1&per_page=20&category=pricing");
+});
+
+it("removes the excerpt label and shows a release status for GitHub releases", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse(
+      updatesPage([
+        updateItem({
+          id: "v:rel-1",
+          title: "v1.2.0",
+          category: "github_release",
+          summary: "Raw source excerpt from the release notes.",
+          summary_kind: "excerpt",
+        }),
+      ]),
+    ),
+  );
+
+  render(<UpdatesPage />);
+
+  expect(await screen.findByRole("link", { name: "v1.2.0" })).toBeInTheDocument();
+  expect(screen.getByText("release")).toBeInTheDocument();
+  expect(screen.queryByText(/Excerpt from the source/i)).not.toBeInTheDocument();
+  expect(screen.getByText("Raw source excerpt from the release notes.")).toBeInTheDocument();
+});
+
+it("searches updates, combines the query with the category filter, and restores results when cleared", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([updateItem()])));
+
+  render(<UpdatesPage />);
+  await screen.findByRole("link", { name: "Sarvam 105B model documentation" });
+
+  const search = screen.getByLabelText("Search updates");
+  fireEvent.change(search, { target: { value: "sarvam" } });
+  fireEvent.click(screen.getByRole("button", { name: "Pricing" }));
+
+  await waitFor(
+    () => {
+      const urls = fetchMock.mock.calls.map(([url]) => url);
+      expect(urls).toContain("/api/updates?page=1&per_page=20&category=pricing&q=sarvam");
+    },
+    { timeout: 1500 },
+  );
+
+  // Clearing the search keeps the selected category.
+  fireEvent.change(search, { target: { value: "" } });
+
+  await waitFor(
+    () => {
+      const urls = fetchMock.mock.calls.map(([url]) => url);
+      expect(urls).toContain("/api/updates?page=1&per_page=20&category=pricing");
+    },
+    { timeout: 1500 },
+  );
+});
+
+it("groups updates by UTC detection date without repeating a date heading", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse(
+      updatesPage([
+        updateItem({ id: "v:a", title: "Newest item", detected_at: "2026-12-21T08:00:00Z" }),
+        updateItem({ id: "v:b", title: "Older item", detected_at: "2026-12-20T09:00:00Z" }),
+        updateItem({ id: "v:c", title: "Same day item", detected_at: "2026-12-21T01:00:00Z" }),
+      ]),
+    ),
+  );
+
+  render(<UpdatesPage />);
+  await screen.findByRole("link", { name: "Newest item" });
+
+  const headings = screen.getAllByRole("heading", { level: 2 });
+  expect(headings.map((heading) => heading.textContent)).toEqual([
+    "21 December 2026",
+    "20 December 2026",
+  ]);
+});
+
+it("resets to page 1 when the category filter changes", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([updateItem()], 40)));
+
+  render(<UpdatesPage />);
+  await screen.findByRole("link", { name: "Sarvam 105B model documentation" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain("/api/updates?page=2&per_page=20&category=all");
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Pricing" }));
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain("/api/updates?page=1&per_page=20&category=pricing");
+  });
 });

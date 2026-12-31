@@ -11,7 +11,7 @@ export function TermsPage() {
   useSeo({
     title: "Terms & Attribution | Sarvam Log",
     description:
-      "The independent status of Sarvam Log, attribution of Sarvam AI trademarks, and accuracy and freshness notes for an automatically indexed knowledge base.",
+      "The independent status of Sarvam Log, a developer intelligence and discovery platform for Sarvam AI, attribution of Sarvam AI trademarks, and accuracy and freshness notes for an automatically indexed knowledge base.",
     path: "/terms",
   });
 
@@ -29,10 +29,11 @@ export function TermsPage() {
             An independent project
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Sarvam Log is an independent, community-built project by Arpan Sinha. It is not
-            an official Sarvam AI product, service, or website, and it is not maintained by,
-            affiliated with, or endorsed by Sarvam AI. All information here is drawn from publicly
-            available Sarvam AI material.
+            Sarvam Log is an independent, community-built developer intelligence and discovery
+            platform for Sarvam AI, created and owned by Arpan Sinha. It is not an official Sarvam
+            AI product, service, or website, and it is not maintained by, affiliated with, or
+            endorsed by Sarvam AI. All information here is drawn from publicly available Sarvam AI
+            material.
           </p>
         </section>
 
