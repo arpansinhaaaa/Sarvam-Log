@@ -38,12 +38,14 @@ def _reset_settings():
     settings.admin_api_token = ""
     settings.chat_rate_limit_per_minute = 10
     settings.feedback_rate_limit_per_minute = 5
+    settings.transcribe_rate_limit_per_minute = 10
     settings.redis_url = ""
     settings.alert_webhook_url = ""
     yield
     settings.admin_api_token = ""
     settings.chat_rate_limit_per_minute = 10
     settings.feedback_rate_limit_per_minute = 5
+    settings.transcribe_rate_limit_per_minute = 10
     settings.redis_url = ""
     settings.alert_webhook_url = ""
 
@@ -135,6 +137,13 @@ def chat_response(content: str, model: str = "sarvam-105b") -> Response:
 
 def translate_response(text: str) -> Response:
     return Response(200, json={"translated_text": text})
+
+
+def transcribe_response(transcript: str, language_code: str = "en-IN") -> Response:
+    return Response(
+        200,
+        json={"request_id": "test", "transcript": transcript, "language_code": language_code},
+    )
 
 
 @pytest.fixture

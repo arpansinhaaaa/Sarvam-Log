@@ -6,6 +6,7 @@ fastapi==0.168.4
 uvicorn[standard]==0.58.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
+python-multipart==0.0.20  # multipart form parsing for voice transcription uploads
 
 # HTTP client (Sarvam API, crawler, GitHub)
 httpx==0.29.0

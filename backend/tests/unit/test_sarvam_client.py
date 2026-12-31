@@ -19,7 +19,13 @@ from app.services.sarvam_client import (
     SarvamError,
     SarvamNotConfigured,
 )
-from tests.conftest import chat_response, embedding_response, make_embedding, translate_response
+from tests.conftest import (
+    chat_response,
+    embedding_response,
+    make_embedding,
+    transcribe_response,
+    translate_response,
+)
 
 
 def error_body(code: str, message: str = "error") -> dict:
@@ -187,3 +193,66 @@ class TestTranslate:
     async def test_empty_text_short_circuits(self):
         client = SarvamClient(api_key="k1")
         assert await client.translate("   ") == "   "
+
+
+class TestSpeechToText:
+    async def test_success_sends_multipart_and_returns_transcript(self):
+        captured: dict = {}
+
+        def handler(request):
+            captured["path"] = request.url.path
+            captured["headers"] = dict(request.headers)
+            captured["content_type"] = request.headers.get("content-type", "")
+            captured["body"] = request.content
+            return transcribe_response("What is Sarvam 105B?", "en-IN")
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        result = await client.speech_to_text(
+            audio=b"fake-audio", filename="question.webm", content_type="audio/webm"
+        )
+        assert result == {"transcript": "What is Sarvam 105B?", "language_code": "en-IN"}
+        assert captured["path"] == "/speech-to-text"
+        assert captured["headers"]["api-subscription-key"] == "k1"
+        assert captured["content_type"].startswith("multipart/form-data")
+        assert b'name="model"' in captured["body"]
+        assert b"saaras:v4" in captured["body"]
+        assert b'name="mode"' in captured["body"]
+        assert b"transcribe" in captured["body"]
+        assert b'name="language_code"' in captured["body"]
+        assert b"unknown" in captured["body"]
+        assert b'name="file"' in captured["body"]
+        assert b"fake-audio" in captured["body"]
+
+    async def test_empty_transcript_is_returned(self):
+        client = SarvamClient(
+            api_key="k1",
+            transport=MockTransport(lambda req: transcribe_response("", "unknown")),
+        )
+        result = await client.speech_to_text(
+            audio=b"x", filename="a.webm", content_type="audio/webm"
+        )
+        assert result["transcript"] == ""
+
+    async def test_missing_transcript_raises(self):
+        client = SarvamClient(
+            api_key="k1",
+            transport=MockTransport(lambda req: Response(200, json={"language_code": "en-IN"})),
+        )
+        with pytest.raises(SarvamError, match="no transcript"):
+            await client.speech_to_text(
+                audio=b"x", filename="a.webm", content_type="audio/webm"
+            )
+
+    async def test_missing_key_raises_not_configured(self):
+        client = SarvamClient(api_key="")
+        with pytest.raises(SarvamNotConfigured):
+            await client.speech_to_text(
+                audio=b"x", filename="a.webm", content_type="audio/webm"
+            )
+
+    async def test_empty_audio_raises(self):
+        client = SarvamClient(api_key="k1")
+        with pytest.raises(SarvamError, match="empty"):
+            await client.speech_to_text(
+                audio=b"", filename="a.webm", content_type="audio/webm"
+            )

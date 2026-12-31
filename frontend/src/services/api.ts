@@ -23,6 +23,7 @@ import type {
   Paged,
   Source,
   SourceDetail,
+  TranscribeResponse,
   UpdateItem,
 } from "../types";
 
@@ -58,6 +59,8 @@ interface RequestOptions {
   method?: "GET" | "POST";
   query?: Record<string, QueryValue>;
   body?: unknown;
+  /** Multipart body (e.g. an audio upload); sent as-is without a JSON header. */
+  formData?: FormData;
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -94,13 +97,18 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const hasBody = options.body !== undefined;
+  const hasJsonBody = options.body !== undefined;
+  const hasFormData = options.formData !== undefined;
   let response: Response;
   try {
     response = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",
-      headers: hasBody ? { "Content-Type": "application/json" } : undefined,
-      body: hasBody ? JSON.stringify(options.body) : undefined,
+      headers: hasJsonBody ? { "Content-Type": "application/json" } : undefined,
+      body: hasFormData
+        ? options.formData
+        : hasJsonBody
+          ? JSON.stringify(options.body)
+          : undefined,
     });
   } catch {
     throw new ApiError(
@@ -132,6 +140,25 @@ export function getHealth(): Promise<HealthResponse> {
 
 export function sendChat(payload: ChatRequest): Promise<ChatResponse> {
   return request<ChatResponse>("/chat", { method: "POST", body: payload });
+}
+
+// --- POST /api/transcribe ---
+
+function audioFilename(blob: Blob): string {
+  const type = blob.type.split(";")[0].trim().toLowerCase();
+  if (type === "audio/mp4" || type === "audio/m4a" || type === "audio/x-m4a") return "question.m4a";
+  if (type === "audio/ogg") return "question.ogg";
+  if (type === "audio/wav" || type === "audio/x-wav") return "question.wav";
+  if (type === "audio/mpeg") return "question.mp3";
+  return "question.webm";
+}
+
+/** Send a short voice clip to the backend for Sarvam speech-to-text. */
+export function transcribeAudio(blob: Blob, languageCode = "unknown"): Promise<TranscribeResponse> {
+  const formData = new FormData();
+  formData.append("file", blob, audioFilename(blob));
+  formData.append("language_code", languageCode);
+  return request<TranscribeResponse>("/transcribe", { method: "POST", formData });
 }
 
 // --- GET /api/updates ---

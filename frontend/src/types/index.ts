@@ -108,6 +108,13 @@ export interface ChatResponse {
   provider_used: boolean;
 }
 
+// --- transcribe.py ---
+
+export interface TranscribeResponse {
+  transcript: string;
+  language_code: string | null;
+}
+
 // --- browse.py: sources ---
 
 export interface Source {

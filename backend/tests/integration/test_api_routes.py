@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import MockTransport
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -24,6 +25,7 @@ from app.db.models import (
 from app.db.session import get_session_factory
 from app.ingestion.registry import seed_registry
 from app.main import create_app
+from tests.conftest import transcribe_response
 
 
 @pytest.fixture
@@ -326,3 +328,85 @@ async def test_admin_sync_status_serializes_timestamps(client, seeded, db_sessio
     assert body["recent_jobs"][0]["started_at"].startswith("2026-12-22T16:49:55")
     returned = next(s for s in body["sources"] if s["id"] == source.id)
     assert returned["last_checked_at"].startswith("2026-12-22T16:49:55")
+
+
+def _stub_transcribe_client(monkeypatch, handler):
+    from app.api.routes import transcribe as transcribe_route
+    from app.services.sarvam_client import SarvamClient
+
+    monkeypatch.setattr(
+        transcribe_route,
+        "SarvamClient",
+        lambda: SarvamClient(api_key="test-key", transport=MockTransport(handler)),
+    )
+
+
+def test_transcribe_returns_transcript(client, monkeypatch):
+    captured: dict = {}
+
+    def handler(request):
+        captured["path"] = request.url.path
+        captured["body"] = request.content
+        return transcribe_response("What is Sarvam 105B?", "en-IN")
+
+    _stub_transcribe_client(monkeypatch, handler)
+    response = client.post(
+        "/api/transcribe",
+        files={"file": ("question.webm", b"fake-audio", "audio/webm")},
+        data={"language_code": "unknown"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["transcript"] == "What is Sarvam 105B?"
+    assert body["language_code"] == "en-IN"
+    assert captured["path"] == "/speech-to-text"
+    assert b"fake-audio" in captured["body"]
+
+
+def test_transcribe_missing_key_returns_503(client, monkeypatch):
+    from app.api.routes import transcribe as transcribe_route
+    from app.services.sarvam_client import SarvamClient
+
+    monkeypatch.setattr(transcribe_route, "SarvamClient", lambda: SarvamClient(api_key=""))
+    response = client.post(
+        "/api/transcribe",
+        files={"file": ("question.webm", b"fake-audio", "audio/webm")},
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "provider_not_configured"
+
+
+def test_transcribe_rejects_unsupported_audio(client):
+    response = client.post(
+        "/api/transcribe",
+        files={"file": ("notes.txt", b"hello", "text/plain")},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "unsupported_audio"
+
+
+def test_transcribe_rejects_empty_audio(client):
+    response = client.post(
+        "/api/transcribe",
+        files={"file": ("question.webm", b"", "audio/webm")},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "empty_audio"
+
+
+def test_transcribe_rate_limited(client, monkeypatch):
+    settings.transcribe_rate_limit_per_minute = 1
+    _stub_transcribe_client(
+        monkeypatch, lambda request: transcribe_response("hello", "en-IN")
+    )
+    first = client.post(
+        "/api/transcribe",
+        files={"file": ("question.webm", b"fake-audio", "audio/webm")},
+    )
+    assert first.status_code == 200
+    second = client.post(
+        "/api/transcribe",
+        files={"file": ("question.webm", b"fake-audio", "audio/webm")},
+    )
+    assert second.status_code == 429
+    assert second.json()["error"]["code"] == "rate_limited"

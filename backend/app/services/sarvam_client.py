@@ -65,8 +65,11 @@ class SarvamNotConfigured(SarvamError):
         )
 
 
-def _headers(api_key: str) -> dict[str, str]:
-    return {"api-subscription-key": api_key, "Content-Type": "application/json"}
+def _headers(api_key: str, *, json_content: bool = True) -> dict[str, str]:
+    headers = {"api-subscription-key": api_key}
+    if json_content:
+        headers["Content-Type"] = "application/json"
+    return headers
 
 
 def _parse_error_body(body: str) -> tuple[str, str]:
@@ -123,19 +126,29 @@ class SarvamClient:
         self,
         method: str,
         path: str,
-        payload: dict[str, Any],
+        payload: dict[str, Any] | None,
         capability: str,
+        *,
+        files: dict[str, Any] | None = None,
+        data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """POST JSON with bounded retries; map provider errors to typed exceptions."""
+        """POST JSON or multipart with bounded retries; map provider errors to typed exceptions."""
         api_key = self._require_key(capability)
         attempt = 0
+        is_multipart = files is not None or data is not None
+        headers = _headers(api_key, json_content=not is_multipart)
         async with self._client() as client:
             while True:
                 attempt += 1
                 try:
-                    response = await client.request(
-                        method, path, headers=_headers(api_key), json=payload
-                    )
+                    if is_multipart:
+                        response = await client.request(
+                            method, path, headers=headers, data=data, files=files
+                        )
+                    else:
+                        response = await client.request(
+                            method, path, headers=headers, json=payload
+                        )
                 except httpx.TimeoutException as exc:
                     if attempt > self._max_retries:
                         raise SarvamError("provider_timeout", f"Provider request timed out: {exc}") from exc
@@ -264,3 +277,48 @@ class SarvamClient:
         if not isinstance(translated, str) or not translated.strip():
             raise SarvamError("provider_error", "Provider translation response was empty.")
         return translated
+
+    # --- Speech to text (Saaras) ---
+
+    async def speech_to_text(
+        self,
+        audio: bytes,
+        filename: str,
+        content_type: str,
+        language_code: str = "unknown",
+        model: str | None = None,
+        mode: str = "transcribe",
+    ) -> dict[str, Any]:
+        """Transcribe a short clip (REST limit: 30 seconds) with Saaras.
+
+        Returns the transcript and the detected language code. An empty
+        transcript is returned as-is (silence is not a provider error); the
+        caller decides how to present it.
+        """
+        if not audio:
+            raise SarvamError("invalid_audio", "The audio clip was empty.")
+        form = {
+            "model": model or settings.sarvam_speech_model,
+            "mode": mode,
+            "language_code": language_code or "unknown",
+        }
+        files = {
+            "file": (
+                filename or "question.webm",
+                audio,
+                content_type or "application/octet-stream",
+            )
+        }
+        data = await self._request(
+            "POST", "/speech-to-text", None, "speech-to-text", files=files, data=form
+        )
+        transcript = data.get("transcript")
+        if not isinstance(transcript, str):
+            raise SarvamError(
+                "provider_error", "Provider speech-to-text response had no transcript."
+            )
+        detected = data.get("language_code")
+        return {
+            "transcript": transcript.strip(),
+            "language_code": detected if isinstance(detected, str) else None,
+        }

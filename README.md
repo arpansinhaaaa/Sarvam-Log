@@ -14,6 +14,7 @@ repositories), maintains a versioned knowledge base in PostgreSQL with pgvector,
 developer questions with evidence-grounded responses and citations in six languages.
 
 - Ask a question in English, Hindi, Bengali, Tamil, Punjabi or Marathi.
+- Ask by voice: record a short clip and review the transcript before asking. Audio is processed by Sarvam AI and is not stored by Sarvam Log.
 - Get an answer grounded in retrieved evidence, with citations linking to the original sources.
 - Explore Sarvam models, APIs, recent announcements and documentation changes.
 - Watch the knowledge base update itself as public sources change.
@@ -103,6 +104,7 @@ See [.env.example](.env.example) for the full list and defaults. Key variables:
 | Variable | Purpose |
 |---|---|
 | `SARVAM_API_KEY` | Sarvam AI key (server-side only; never in the frontend) |
+| `SARVAM_SPEECH_MODEL` | Speech-to-text model for voice questions (default `saaras:v4`) |
 | `DATABASE_URL` | `postgresql+asyncpg://...` in production; SQLite locally |
 | `ADMIN_API_TOKEN` | Strong token protecting `/api/admin/*` |
 | `FRONTEND_URL` | Allowed CORS origins |
@@ -116,6 +118,7 @@ See [.env.example](.env.example) for the full list and defaults. Key variables:
 |---|---|---|
 | GET | `/api/health` | Public |
 | POST | `/api/chat` | Public, rate-limited |
+| POST | `/api/transcribe` | Public, rate-limited |
 | GET | `/api/models` | Public |
 | GET | `/api/updates` | Public |
 | GET | `/api/updates/{id}` | Public |

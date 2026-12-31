@@ -1,9 +1,10 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 
 import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
 import { ExternalLink } from "../components/ExternalLink";
+import { VoiceInput } from "../components/VoiceInput";
 import { useSeo } from "../components/Seo";
 import { Timestamp } from "../components/Timestamp";
 import { useLocalStorage } from "../hooks/useLocalStorage";
@@ -98,6 +99,8 @@ export function AskPage() {
   });
 
   const [question, setQuestion] = useState("");
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const questionInputRef = useRef<HTMLTextAreaElement>(null);
   const [responseLanguage, setResponseLanguage] = useState(DEFAULT_LANGUAGE);
   const [conversationId] = useState(newConversationId);
   const [result, setResult] = useState<ChatResponse | null>(null);
@@ -111,6 +114,16 @@ export function AskPage() {
 
   const trimmed = question.trim();
   const canAsk = trimmed.length >= MIN_QUESTION_LENGTH && !loading;
+
+  /** Voice transcript goes into the question box for review; never auto-submits. */
+  function handleTranscript(text: string) {
+    setQuestion((current) => {
+      const existing = current.trimEnd();
+      return existing ? `${existing} ${text}` : text;
+    });
+    setVoiceError(null);
+    questionInputRef.current?.focus();
+  }
 
   async function ask(questionText: string, language: string) {
     const text = questionText.trim();
@@ -240,6 +253,7 @@ export function AskPage() {
           <textarea
             id="question-input"
             name="question"
+            ref={questionInputRef}
             rows={3}
             maxLength={2000}
             value={question}
@@ -272,16 +286,30 @@ export function AskPage() {
               );
             })}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <span className="notepad-charcount" aria-live="off">
               {question.length}/2000
             </span>
+            <VoiceInput
+              onTranscript={handleTranscript}
+              onError={setVoiceError}
+              disabled={loading}
+            />
             <button type="submit" disabled={!canAsk} className="notepad-btn">
               {loading ? "Asking…" : "Ask"}
             </button>
           </div>
         </div>
       </form>
+
+      {voiceError ? (
+        <p role="alert" className="mt-2 text-xs text-bad">
+          {voiceError}
+        </p>
+      ) : null}
+      <p className="mt-2 text-xs text-muted">
+        Audio is processed by Sarvam AI and is not stored by Sarvam Log.
+      </p>
 
       <div aria-live="polite" className="mt-8">
         {loading ? (

@@ -14,7 +14,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import admin_sync, changes, chat, feedback, health, models, sources, updates
+from app.api.routes import (
+    admin_sync,
+    changes,
+    chat,
+    feedback,
+    health,
+    models,
+    sources,
+    transcribe,
+    updates,
+)
 from app.core.config import settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
@@ -22,9 +32,9 @@ from app.core.logging import configure_logging
 logger = logging.getLogger("sarvam_intelligence.app")
 
 DESCRIPTION = (
-    "Sarvam Log — an independent, community-built multilingual knowledge "
-    "assistant for publicly available Sarvam AI information. Not an official "
-    "Sarvam AI product."
+    "Sarvam Log — a developer intelligence and discovery platform for Sarvam AI. "
+    "An independent, community-built project for publicly available Sarvam AI "
+    "information. Not an official Sarvam AI product."
 )
 
 
@@ -76,7 +86,7 @@ def create_app() -> FastAPI:
 
     install_error_handlers(app)
 
-    public_modules = (health, chat, models, updates, sources, changes, feedback)
+    public_modules = (health, chat, transcribe, models, updates, sources, changes, feedback)
     for module in public_modules:
         app.include_router(module.router, prefix="/api")
 

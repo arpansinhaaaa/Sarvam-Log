@@ -417,6 +417,63 @@ body {
   }
 }
 
+/* Voice input: same grey bevel button as Ask, with a compact icon and the
+   recording/transcribing states kept inside the Notepad palette. */
+.notepad-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  line-height: 1.2;
+}
+
+.notepad-voice-icon {
+  flex-shrink: 0;
+}
+
+.notepad-voice-recording {
+  color: #a00;
+}
+
+.notepad-voice-recording .notepad-voice-icon {
+  color: #c00;
+}
+
+.notepad-rec-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c00;
+  animation: notepad-rec-pulse 1s steps(2, start) infinite;
+}
+
+.notepad-voice-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.notepad-spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #808080;
+  border-top-color: #000;
+  border-radius: 50%;
+  animation: notepad-spin 0.8s linear infinite;
+}
+
+@keyframes notepad-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes notepad-rec-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 /* Structure-honest loading placeholders (Rules.md §13: skeletons must
    mirror the real layout, never obscure it). */
 .skeleton-line {

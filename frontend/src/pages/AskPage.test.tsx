@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
@@ -98,6 +98,48 @@ async function askQuestion(question: string) {
   });
   fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 }
+
+const stopTrack = vi.fn();
+
+class FakeMediaRecorder {
+  static isTypeSupported = vi.fn(() => true);
+  state = "inactive";
+  mimeType: string;
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(_stream: MediaStream, options?: { mimeType?: string }) {
+    this.mimeType = options?.mimeType ?? "audio/webm";
+  }
+
+  start() {
+    this.state = "recording";
+  }
+
+  stop() {
+    this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["audio-bytes"], { type: this.mimeType }) });
+    this.onstop?.();
+  }
+}
+
+function stubVoiceRecorder() {
+  Object.defineProperty(navigator, "mediaDevices", {
+    value: {
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] }),
+    },
+    configurable: true,
+  });
+  vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+}
+
+afterEach(() => {
+  Object.defineProperty(navigator, "mediaDevices", {
+    value: undefined,
+    configurable: true,
+  });
+});
 
 it("renders the empty state before any question is asked", () => {
   const fetchMock = vi.fn();
@@ -281,4 +323,31 @@ it("shows the honest no-evidence state when the backend abstains", async () => {
   ).toBeInTheDocument();
   // No citations section is invented for an abstained answer.
   expect(screen.queryByRole("heading", { name: /Citations/ })).not.toBeInTheDocument();
+});
+
+it("fills the question box with a voice transcript for review without auto-submitting", async () => {
+  stubVoiceRecorder();
+  const fetchMock = vi.fn().mockImplementation(async (input: string) => {
+    if (input === "/api/transcribe") {
+      return jsonResponse({ transcript: "What is Sarvam 105B?", language_code: "en-IN" });
+    }
+    return jsonResponse({ status: "recorded" });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Ask by voice" }));
+  const stopButton = await screen.findByRole("button", { name: "Stop recording" });
+  fireEvent.click(stopButton);
+
+  await waitFor(() =>
+    expect(screen.getByLabelText("Your question")).toHaveValue("What is Sarvam 105B?"),
+  );
+  // The transcript is for review; the chat endpoint is not called automatically.
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/chat")).toBe(false);
 });
