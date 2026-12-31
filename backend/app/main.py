@@ -23,6 +23,7 @@ from app.api.routes import (
     models,
     sources,
     transcribe,
+    tts,
     updates,
 )
 from app.core.config import settings
@@ -86,7 +87,7 @@ def create_app() -> FastAPI:
 
     install_error_handlers(app)
 
-    public_modules = (health, chat, transcribe, models, updates, sources, changes, feedback)
+    public_modules = (health, chat, transcribe, tts, models, updates, sources, changes, feedback)
     for module in public_modules:
         app.include_router(module.router, prefix="/api")
 

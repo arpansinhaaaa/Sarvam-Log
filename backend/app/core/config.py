@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     sarvam_embedding_model: str = "embeddinggemma-2"
     sarvam_translation_model: str = "sarvam-translate:v1"
     sarvam_speech_model: str = "saaras:v4"
+    sarvam_tts_model: str = "bulbul:v4-flash"
+    # Empty keeps the provider's default speaker for the chosen model.
+    sarvam_tts_speaker: str = ""
+    sarvam_tts_sample_rate: int = 22050
     sarvam_timeout_seconds: float = 60.0
     sarvam_max_retries: int = 3
 
@@ -115,6 +119,7 @@ class Settings(BaseSettings):
     chat_rate_limit_per_minute: int = 10
     feedback_rate_limit_per_minute: int = 5
     transcribe_rate_limit_per_minute: int = 10
+    tts_rate_limit_per_minute: int = 10
 
     # --- Request limits ---
     max_question_length: int = 2000
@@ -122,6 +127,8 @@ class Settings(BaseSettings):
     # Voice clips are capped at 30 seconds by the Sarvam REST API; this is a
     # defensive upload ceiling (bytes), not a duration check.
     transcribe_max_bytes: int = 10_000_000
+    # Defensive ceiling for answer text sent to text-to-speech.
+    tts_max_chars: int = 12_000
 
     @property
     def frontend_origins(self) -> list[str]:

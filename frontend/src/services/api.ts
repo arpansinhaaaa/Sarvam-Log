@@ -24,6 +24,8 @@ import type {
   Source,
   SourceDetail,
   TranscribeResponse,
+  TtsRequest,
+  TtsResponse,
   UpdateItem,
 } from "../types";
 
@@ -159,6 +161,14 @@ export function transcribeAudio(blob: Blob, languageCode = "unknown"): Promise<T
   formData.append("file", blob, audioFilename(blob));
   formData.append("language_code", languageCode);
   return request<TranscribeResponse>("/transcribe", { method: "POST", formData });
+}
+
+// --- POST /api/tts ---
+
+/** Synthesize an answer with Sarvam text-to-speech; returns base64 WAV audio. */
+export function generateSpeech(text: string, languageCode: string): Promise<TtsResponse> {
+  const body: TtsRequest = { text, language_code: languageCode };
+  return request<TtsResponse>("/tts", { method: "POST", body });
 }
 
 // --- GET /api/updates ---

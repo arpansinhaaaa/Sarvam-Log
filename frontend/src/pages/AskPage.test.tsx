@@ -174,6 +174,13 @@ it("asks the backend, renders the answer with citation chips, citations and rela
   expect(chip).toHaveAttribute("href", "#citation-E1");
 
   // Citation card: title, openable URL, heading, indexed timestamp.
+  // Sources start collapsed; expand them from the header.
+  const sourcesToggle = screen.getByRole("button", { name: "Sources (1)" });
+  expect(sourcesToggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("link", { name: "Sarvam AI documentation" })).not.toBeInTheDocument();
+  fireEvent.click(sourcesToggle);
+  expect(sourcesToggle).toHaveAttribute("aria-expanded", "true");
+
   const citationLink = screen.getByRole("link", { name: "Sarvam AI documentation" });
   expect(citationLink).toHaveAttribute("href", "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b");
   expect(
@@ -323,6 +330,110 @@ it("shows the honest no-evidence state when the backend abstains", async () => {
   ).toBeInTheDocument();
   // No citations section is invented for an abstained answer.
   expect(screen.queryByRole("heading", { name: /Citations/ })).not.toBeInTheDocument();
+});
+
+it("collapses sources by default and expands them when an inline citation is clicked", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(fetchMock, chatResponse());
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+  const toggle = screen.getByRole("button", { name: "Sources (1)" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).toHaveAttribute("aria-controls", "sources-panel");
+  expect(screen.queryByRole("link", { name: "Sarvam AI documentation" })).not.toBeInTheDocument();
+
+  // Clicking the inline [E1] marker expands the sources panel.
+  fireEvent.click(screen.getByRole("link", { name: "E1" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("link", { name: "Sarvam AI documentation" })).toBeInTheDocument();
+
+  // Clicking the header again collapses it.
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("link", { name: "Sarvam AI documentation" })).not.toBeInTheDocument();
+});
+
+class FakeAudio {
+  static instances: FakeAudio[] = [];
+  paused = true;
+  playbackRate = 1;
+  currentTime = 0;
+  duration = 10;
+  onloadedmetadata: (() => void) | null = null;
+  ontimeupdate: (() => void) | null = null;
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onplay: (() => void) | null = null;
+  onpause: (() => void) | null = null;
+  play = vi.fn(async () => {
+    this.paused = false;
+    this.onplay?.();
+  });
+  pause = vi.fn(() => {
+    this.paused = true;
+    this.onpause?.();
+  });
+
+  constructor(public src: string) {
+    FakeAudio.instances.push(this);
+  }
+}
+
+it("generates answer audio only when Listen is clicked", async () => {
+  FakeAudio.instances = [];
+  vi.stubGlobal("Audio", FakeAudio);
+  const createObjectURL = vi.fn(() => "blob:answer-audio");
+  const revokeObjectURL = vi.fn();
+  Object.defineProperty(URL, "createObjectURL", { value: createObjectURL, configurable: true, writable: true });
+  Object.defineProperty(URL, "revokeObjectURL", { value: revokeObjectURL, configurable: true, writable: true });
+
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(fetchMock, chatResponse());
+  const chatImpl = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    if (input === "/api/tts") {
+      return jsonResponse({ audio_base64: "UklGRg==", mime_type: "audio/wav", language_code: "en-IN" });
+    }
+    return chatImpl(input, init);
+  });
+
+  try {
+    render(
+      <MemoryRouter>
+        <AskPage />
+      </MemoryRouter>,
+    );
+    await askQuestion("What is Sarvam 105B?");
+    expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+    // No audio is requested or played until the user presses Listen.
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/tts")).toBe(false);
+    expect(FakeAudio.instances).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Listen to answer" }));
+    await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
+    await waitFor(() => expect(FakeAudio.instances[0].play).toHaveBeenCalled());
+
+    const ttsCall = fetchMock.mock.calls.find(([url]) => url === "/api/tts") as unknown as [string, RequestInit];
+    expect(JSON.parse(ttsCall[1].body as string)).toEqual({
+      text: chatResponse().answer,
+      language_code: "en-IN",
+    });
+  } finally {
+    // @ts-expect-error -- jsdom does not define these by default
+    delete URL.createObjectURL;
+    // @ts-expect-error -- jsdom does not define these by default
+    delete URL.revokeObjectURL;
+  }
 });
 
 it("fills the question box with a voice transcript for review without auto-submitting", async () => {

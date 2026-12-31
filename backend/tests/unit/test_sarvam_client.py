@@ -23,8 +23,10 @@ from tests.conftest import (
     chat_response,
     embedding_response,
     make_embedding,
+    make_wav_bytes,
     transcribe_response,
     translate_response,
+    tts_response,
 )
 
 
@@ -256,3 +258,61 @@ class TestSpeechToText:
             await client.speech_to_text(
                 audio=b"", filename="a.webm", content_type="audio/webm"
             )
+
+
+class TestTextToSpeech:
+    async def test_success_sends_expected_payload_and_decodes_audio(self):
+        captured: dict = {}
+        audio = make_wav_bytes()
+
+        def handler(request):
+            captured["path"] = request.url.path
+            captured["headers"] = dict(request.headers)
+            captured["body"] = json.loads(request.content)
+            return tts_response(audio)
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        segments = await client.text_to_speech(
+            "Hello", language_code="hi-IN", speech_sample_rate=22050
+        )
+        assert segments == [audio]
+        assert captured["path"] == "/text-to-speech"
+        assert captured["headers"]["api-subscription-key"] == "k1"
+        assert captured["body"]["text"] == "Hello"
+        assert captured["body"]["language_code"] == "hi-IN"
+        assert captured["body"]["model"] == "bulbul:v4-flash"
+        assert captured["body"]["output_audio_codec"] == "wav"
+        assert captured["body"]["speech_sample_rate"] == 22050
+        assert "speaker" not in captured["body"]
+
+    async def test_speaker_and_pace_are_sent_when_given(self):
+        captured: dict = {}
+
+        def handler(request):
+            captured["body"] = json.loads(request.content)
+            return tts_response()
+
+        client = SarvamClient(api_key="k1", transport=MockTransport(handler))
+        await client.text_to_speech("Hello", speaker="shubh", pace=1.25)
+        assert captured["body"]["speaker"] == "shubh"
+        assert captured["body"]["pace"] == 1.25
+
+    async def test_missing_audio_raises(self):
+        client = SarvamClient(
+            api_key="k1",
+            transport=MockTransport(
+                lambda req: Response(200, json={"request_id": "x", "audios": []})
+            ),
+        )
+        with pytest.raises(SarvamError, match="no audio"):
+            await client.text_to_speech("Hello")
+
+    async def test_missing_key_raises_not_configured(self):
+        client = SarvamClient(api_key="")
+        with pytest.raises(SarvamNotConfigured):
+            await client.text_to_speech("Hello")
+
+    async def test_empty_text_raises(self):
+        client = SarvamClient(api_key="k1")
+        with pytest.raises(SarvamError, match="empty"):
+            await client.text_to_speech("   ")

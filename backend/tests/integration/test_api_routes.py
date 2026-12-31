@@ -6,6 +6,8 @@ rate limits and admin endpoint protection.
 
 from __future__ import annotations
 
+import base64
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -25,7 +27,7 @@ from app.db.models import (
 from app.db.session import get_session_factory
 from app.ingestion.registry import seed_registry
 from app.main import create_app
-from tests.conftest import transcribe_response
+from tests.conftest import make_wav_bytes, transcribe_response, tts_response
 
 
 @pytest.fixture
@@ -408,5 +410,68 @@ def test_transcribe_rate_limited(client, monkeypatch):
         "/api/transcribe",
         files={"file": ("question.webm", b"fake-audio", "audio/webm")},
     )
+    assert second.status_code == 429
+    assert second.json()["error"]["code"] == "rate_limited"
+
+
+def _stub_tts_client(monkeypatch, handler):
+    from app.api.routes import tts as tts_route
+    from app.services.sarvam_client import SarvamClient
+
+    monkeypatch.setattr(
+        tts_route,
+        "SarvamClient",
+        lambda: SarvamClient(api_key="test-key", transport=MockTransport(handler)),
+    )
+
+
+def test_tts_returns_wav_audio(client, monkeypatch):
+    audio = make_wav_bytes()
+    captured: dict = {}
+
+    def handler(request):
+        captured["path"] = request.url.path
+        captured["body"] = json.loads(request.content)
+        return tts_response(audio)
+
+    _stub_tts_client(monkeypatch, handler)
+    response = client.post(
+        "/api/tts",
+        json={"text": "Sarvam 105B is a model [E1].", "language_code": "en-IN"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mime_type"] == "audio/wav"
+    assert body["language_code"] == "en-IN"
+    assert base64.b64decode(body["audio_base64"]) == audio
+    assert captured["path"] == "/text-to-speech"
+    assert "[E1]" not in captured["body"]["text"]
+
+
+def test_tts_missing_key_returns_503(client, monkeypatch):
+    from app.api.routes import tts as tts_route
+    from app.services.sarvam_client import SarvamClient
+
+    monkeypatch.setattr(tts_route, "SarvamClient", lambda: SarvamClient(api_key=""))
+    response = client.post("/api/tts", json={"text": "Hello", "language_code": "en-IN"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "provider_not_configured"
+
+
+def test_tts_rejects_empty_speakable_text(client):
+    response = client.post(
+        "/api/tts",
+        json={"text": "```python\nprint('x')\n```", "language_code": "en-IN"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "empty_text"
+
+
+def test_tts_rate_limited(client, monkeypatch):
+    settings.tts_rate_limit_per_minute = 1
+    _stub_tts_client(monkeypatch, lambda request: tts_response())
+    first = client.post("/api/tts", json={"text": "Hello", "language_code": "en-IN"})
+    assert first.status_code == 200
+    second = client.post("/api/tts", json={"text": "Hello", "language_code": "en-IN"})
     assert second.status_code == 429
     assert second.json()["error"]["code"] == "rate_limited"

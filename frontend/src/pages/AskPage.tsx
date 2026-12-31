@@ -1,9 +1,10 @@
-import { Suspense, lazy, useRef, useState } from "react";
+import { Suspense, lazy, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 
 import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
 import { ExternalLink } from "../components/ExternalLink";
+import { ListenControl } from "../components/ListenControl";
 import { VoiceInput } from "../components/VoiceInput";
 import { useSeo } from "../components/Seo";
 import { Timestamp } from "../components/Timestamp";
@@ -100,6 +101,7 @@ export function AskPage() {
 
   const [question, setQuestion] = useState("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
   const questionInputRef = useRef<HTMLTextAreaElement>(null);
   const [responseLanguage, setResponseLanguage] = useState(DEFAULT_LANGUAGE);
   const [conversationId] = useState(newConversationId);
@@ -125,6 +127,23 @@ export function AskPage() {
     questionInputRef.current?.focus();
   }
 
+  /** Inline [E#] links expand the sources panel before scrolling to the card. */
+  function handleAnswerClick(event: MouseEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement | null;
+    const link = target?.closest<HTMLAnchorElement>('a[href^="#citation-"]');
+    if (!link) return;
+    event.preventDefault();
+    setSourcesOpen(true);
+    const id = link.getAttribute("href")?.slice(1);
+    if (!id) return;
+    window.setTimeout(() => {
+      const element = document.getElementById(id);
+      if (element && typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 160);
+  }
+
   async function ask(questionText: string, language: string) {
     const text = questionText.trim();
     if (text.length < MIN_QUESTION_LENGTH) return;
@@ -141,6 +160,7 @@ export function AskPage() {
       });
       setResult(response);
       setAskedQuestion(text);
+      setSourcesOpen(false);
       setHistory((prev) => {
         if (prev.length > 0 && prev[0].question === text && prev[0].responseLanguage === language) {
           return prev;
@@ -331,7 +351,8 @@ export function AskPage() {
             <p className="mt-1 text-sm leading-relaxed text-muted">{askedQuestion}</p>
 
             <h2 className="mt-5 font-display text-lg font-[460] text-ink">Answer</h2>
-            <div className="mt-2.5">
+            <ListenControl text={result.answer} languageCode={result.response_language} />
+            <div className="mt-2.5" onClick={handleAnswerClick}>
               <Suspense fallback={<p className="text-sm text-muted">Rendering answer…</p>}>
                 <AnswerText answer={result.answer} citations={result.citations} />
               </Suspense>
@@ -347,25 +368,60 @@ export function AskPage() {
 
             {result.citations.length > 0 ? (
               <motion.section
-                aria-label="Citations"
+                aria-label="Sources"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.05, duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-6"
               >
                 <h3 className="font-display text-base font-[460] text-ink">
-                  Sources ({result.citations.length})
+                  <button
+                    type="button"
+                    aria-expanded={sourcesOpen}
+                    aria-controls="sources-panel"
+                    onClick={() => setSourcesOpen((open) => !open)}
+                    className="flex w-full items-center justify-between gap-3 rounded-lg py-1 text-left transition-colors duration-150 ease-smooth hover:text-accent-text"
+                  >
+                    <span>Sources ({result.citations.length})</span>
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      className={`shrink-0 text-muted transition-transform duration-150 ease-smooth ${
+                        sourcesOpen ? "rotate-180" : ""
+                      }`}
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
                 </h3>
-                <p className="mt-1 text-xs text-faint">
-                  The numbered evidence behind the answer's inline markers.
-                </p>
-                <Suspense fallback={<p className="mt-3 text-sm text-muted">Loading citations…</p>}>
-                  <ul className="mt-3 space-y-3">
-                    {result.citations.map((citation) => (
-                      <CitationCard key={citation.evidence_id} citation={citation} />
-                    ))}
-                  </ul>
-                </Suspense>
+                <div
+                  id="sources-panel"
+                  aria-hidden={!sourcesOpen}
+                  inert={!sourcesOpen}
+                  className={`grid transition-[grid-template-rows] duration-150 ease-smooth ${
+                    sourcesOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <p className="mt-1 text-xs text-faint">
+                      The numbered evidence behind the answer's inline markers.
+                    </p>
+                    <Suspense fallback={<p className="mt-3 text-sm text-muted">Loading citations…</p>}>
+                      <ul className="mt-3 space-y-3">
+                        {result.citations.map((citation) => (
+                          <CitationCard key={citation.evidence_id} citation={citation} />
+                        ))}
+                      </ul>
+                    </Suspense>
+                  </div>
+                </div>
               </motion.section>
             ) : null}
 

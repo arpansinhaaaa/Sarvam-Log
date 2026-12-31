@@ -27,6 +27,7 @@ without any network access or credit spend.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 from typing import Any
@@ -322,3 +323,54 @@ class SarvamClient:
             "transcript": transcript.strip(),
             "language_code": detected if isinstance(detected, str) else None,
         }
+
+    # --- Text to speech (Bulbul) ---
+
+    async def text_to_speech(
+        self,
+        text: str,
+        language_code: str = "en-IN",
+        model: str | None = None,
+        speaker: str | None = None,
+        pace: float | None = None,
+        output_audio_codec: str = "wav",
+        speech_sample_rate: int | None = None,
+    ) -> list[bytes]:
+        """Convert text to speech with Bulbul; returns decoded audio segments.
+
+        The REST endpoint accepts up to 2,500 characters per request and
+        returns base64-encoded audio items. Callers chunk longer text and
+        assemble the segments.
+        """
+        if not text.strip():
+            raise SarvamError("invalid_text", "The text to speak was empty.")
+        payload: dict[str, Any] = {
+            "text": text,
+            "language_code": language_code,
+            "model": model or settings.sarvam_tts_model,
+            "output_audio_codec": output_audio_codec,
+        }
+        chosen_speaker = speaker if speaker is not None else settings.sarvam_tts_speaker
+        if chosen_speaker:
+            payload["speaker"] = chosen_speaker
+        if pace is not None:
+            payload["pace"] = pace
+        if speech_sample_rate is not None:
+            payload["speech_sample_rate"] = speech_sample_rate
+        data = await self._request("POST", "/text-to-speech", payload, "text-to-speech")
+        audios = data.get("audios")
+        if not isinstance(audios, list) or not audios:
+            raise SarvamError("provider_error", "Provider text-to-speech response had no audio.")
+        segments: list[bytes] = []
+        for item in audios:
+            if not isinstance(item, str) or not item:
+                raise SarvamError(
+                    "provider_error", "Provider text-to-speech returned an empty audio item."
+                )
+            try:
+                segments.append(base64.b64decode(item))
+            except Exception as exc:  # noqa: BLE001 - malformed provider payload
+                raise SarvamError(
+                    "provider_error", "Provider text-to-speech returned invalid audio."
+                ) from exc
+        return segments

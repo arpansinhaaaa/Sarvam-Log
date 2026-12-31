@@ -39,6 +39,7 @@ def _reset_settings():
     settings.chat_rate_limit_per_minute = 10
     settings.feedback_rate_limit_per_minute = 5
     settings.transcribe_rate_limit_per_minute = 10
+    settings.tts_rate_limit_per_minute = 10
     settings.redis_url = ""
     settings.alert_webhook_url = ""
     yield
@@ -46,6 +47,7 @@ def _reset_settings():
     settings.chat_rate_limit_per_minute = 10
     settings.feedback_rate_limit_per_minute = 5
     settings.transcribe_rate_limit_per_minute = 10
+    settings.tts_rate_limit_per_minute = 10
     settings.redis_url = ""
     settings.alert_webhook_url = ""
 
@@ -143,6 +145,29 @@ def transcribe_response(transcript: str, language_code: str = "en-IN") -> Respon
     return Response(
         200,
         json={"request_id": "test", "transcript": transcript, "language_code": language_code},
+    )
+
+
+def make_wav_bytes(frames: bytes = b"\x00\x00" * 100, sample_rate: int = 22050) -> bytes:
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(frames)
+    return buffer.getvalue()
+
+
+def tts_response(audio: bytes | None = None) -> Response:
+    import base64
+
+    payload = audio if audio is not None else make_wav_bytes()
+    return Response(
+        200,
+        json={"request_id": "test", "audios": [base64.b64encode(payload).decode("ascii")]},
     )
 
 

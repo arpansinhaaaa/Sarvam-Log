@@ -15,6 +15,7 @@ developer questions with evidence-grounded responses and citations in six langua
 
 - Ask a question in English, Hindi, Bengali, Tamil, Punjabi or Marathi.
 - Ask by voice: record a short clip and review the transcript before asking. Audio is processed by Sarvam AI and is not stored by Sarvam Log.
+- Listen to answers: Sarvam text-to-speech with play, pause, stop, progress, elapsed time and 1x/1.25x/1.5x/2x speed. Audio is generated on demand and reused for the current answer.
 - Get an answer grounded in retrieved evidence, with citations linking to the original sources.
 - Explore Sarvam models, APIs, recent announcements and documentation changes.
 - Watch the knowledge base update itself as public sources change.
@@ -105,6 +106,9 @@ See [.env.example](.env.example) for the full list and defaults. Key variables:
 |---|---|
 | `SARVAM_API_KEY` | Sarvam AI key (server-side only; never in the frontend) |
 | `SARVAM_SPEECH_MODEL` | Speech-to-text model for voice questions (default `saaras:v4`) |
+| `SARVAM_TTS_MODEL` | Text-to-speech model for Listen (default `bulbul:v4-flash`) |
+| `SARVAM_TTS_SPEAKER` | Optional text-to-speech speaker override (empty uses the model default) |
+| `SARVAM_TTS_SAMPLE_RATE` | Text-to-speech sample rate in Hz (default `22050`) |
 | `DATABASE_URL` | `postgresql+asyncpg://...` in production; SQLite locally |
 | `ADMIN_API_TOKEN` | Strong token protecting `/api/admin/*` |
 | `FRONTEND_URL` | Allowed CORS origins |
@@ -119,6 +123,7 @@ See [.env.example](.env.example) for the full list and defaults. Key variables:
 | GET | `/api/health` | Public |
 | POST | `/api/chat` | Public, rate-limited |
 | POST | `/api/transcribe` | Public, rate-limited |
+| POST | `/api/tts` | Public, rate-limited |
 | GET | `/api/models` | Public |
 | GET | `/api/updates` | Public |
 | GET | `/api/updates/{id}` | Public |
