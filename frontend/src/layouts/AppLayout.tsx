@@ -48,9 +48,8 @@ function MenuIcon() {
 
 /** Shared nav link treatment: muted at rest, ink on hover, lime when active. */
 function navLinkClassName({ isActive }: { isActive: boolean }) {
-  return `relative inline-block whitespace-nowrap py-1 text-lg lowercase transition-colors duration-150 ease-smooth ${
-    isActive ? "text-accent-text" : "text-muted hover:text-ink"
-  }`;
+  return `relative inline-block whitespace-nowrap py-1 text-lg lowercase transition-colors duration-150 ease-smooth ${isActive ? "text-accent-text" : "text-muted hover:text-ink"
+    }`;
 }
 
 /** App shell: kivi's centered top-nav layout (1160px column, 32px gutter),
@@ -145,10 +144,9 @@ export function AppLayout() {
                         to={item.to}
                         end={item.end}
                         className={({ isActive }) =>
-                          `block whitespace-nowrap rounded-lg px-3 py-2.5 text-lg lowercase transition-colors duration-150 ease-smooth ${
-                            isActive
-                              ? "bg-surface-2 font-semibold text-accent-text"
-                              : "text-muted hover:bg-surface-2 hover:text-ink"
+                          `block whitespace-nowrap rounded-lg px-3 py-2.5 text-lg lowercase transition-colors duration-150 ease-smooth ${isActive
+                            ? "bg-surface-2 font-semibold text-accent-text"
+                            : "text-muted hover:bg-surface-2 hover:text-ink"
                           }`
                         }
                       >
@@ -236,7 +234,7 @@ export function AppLayout() {
 
             <div className="mt-10 border-t border-line pt-5">
               <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-                Building in India. Building for India. Building by Indians.
+                Building in India. Building for India. Building with Indians.
                 <img
                   src="/india-flag.gif"
                   alt=""
