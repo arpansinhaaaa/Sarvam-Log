@@ -76,13 +76,21 @@ def _split_ssl_arg(url: str) -> tuple[str, dict]:
 def create_engine(database_url: str | None = None) -> AsyncEngine:
     url = database_url or settings.database_url
     url, postgres_ssl_args = _split_ssl_arg(url)
-    connect_args: dict = {"timeout": 15} if url.startswith("sqlite") else postgres_ssl_args
-    engine = create_async_engine(
-        url,
-        echo=settings.db_echo,
-        pool_pre_ping=True,
-        connect_args=connect_args,
-    )
+    is_sqlite = url.startswith("sqlite")
+    connect_args: dict = {"timeout": 15} if is_sqlite else postgres_ssl_args
+    engine_kwargs: dict = {
+        "echo": settings.db_echo,
+        "pool_pre_ping": True,
+        "connect_args": connect_args,
+    }
+    if not is_sqlite:
+        # Serverless (Vercel Fluid compute): keep the per-instance pool small so
+        # many warm instances do not exhaust Neon's connection limit, while
+        # still allowing two concurrent requests on one instance. The direct
+        # Neon URL is used; no PgBouncer pooler is required.
+        engine_kwargs["pool_size"] = 2
+        engine_kwargs["max_overflow"] = 0
+    engine = create_async_engine(url, **engine_kwargs)
     if url.startswith("sqlite"):
         # Fast writes for dev/test; production is PostgreSQL.
         @event.listens_for(engine.sync_engine, "connect")

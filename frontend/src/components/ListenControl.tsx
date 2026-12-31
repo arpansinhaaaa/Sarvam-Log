@@ -21,13 +21,6 @@ function formatTime(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-function base64ToBlob(base64: string, mimeType: string): Blob {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return new Blob([bytes], { type: mimeType });
-}
-
 function PlayIcon() {
   return (
     <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -109,8 +102,7 @@ export function ListenControl({ text, languageCode }: ListenControlProps) {
     setStatus("loading");
     setError(null);
     try {
-      const result = await generateSpeech(text, languageCode);
-      const blob = base64ToBlob(result.audio_base64, result.mime_type || "audio/wav");
+      const blob = await generateSpeech(text, languageCode);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       const audio = new window.Audio(url);

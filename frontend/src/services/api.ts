@@ -25,7 +25,6 @@ import type {
   SourceDetail,
   TranscribeResponse,
   TtsRequest,
-  TtsResponse,
   UpdateItem,
 } from "../types";
 
@@ -165,10 +164,28 @@ export function transcribeAudio(blob: Blob, languageCode = "unknown"): Promise<T
 
 // --- POST /api/tts ---
 
-/** Synthesize an answer with Sarvam text-to-speech; returns base64 WAV audio. */
-export function generateSpeech(text: string, languageCode: string): Promise<TtsResponse> {
+/** Synthesize an answer with Sarvam text-to-speech; returns WAV audio as a Blob. */
+export async function generateSpeech(text: string, languageCode: string): Promise<Blob> {
   const body: TtsRequest = { text, language_code: languageCode };
-  return request<TtsResponse>("/tts", { method: "POST", body });
+  let response: Response;
+  try {
+    response = await fetch(buildUrl("/tts"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "network_error",
+      "Could not reach the Sarvam Log server. Check your connection and try again.",
+    );
+  }
+
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return response.blob();
 }
 
 // --- GET /api/updates ---

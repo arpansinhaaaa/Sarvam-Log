@@ -19,6 +19,16 @@ function jsonResponse(
   } as unknown as Response;
 }
 
+function blobResponse(blob: Blob): Response {
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    blob: async () => blob,
+    json: async () => ({}),
+  } as unknown as Response;
+}
+
 function chatResponse(overrides?: Partial<ChatResponse>): ChatResponse {
   return {
     answer:
@@ -401,7 +411,7 @@ it("generates answer audio only when Listen is clicked", async () => {
   const chatImpl = fetchMock.getMockImplementation()!;
   fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
     if (input === "/api/tts") {
-      return jsonResponse({ audio_base64: "UklGRg==", mime_type: "audio/wav", language_code: "en-IN" });
+      return blobResponse(new Blob(["RIFF"], { type: "audio/wav" }));
     }
     return chatImpl(input, init);
   });

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://sarvam-intelligence.pages.dev/</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/updates</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/models</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/apis</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/changes</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/sources</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/about</loc></url>
-  <url><loc>https://sarvam-intelligence.pages.dev/terms</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/updates</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/models</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/apis</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/changes</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/sources</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/about</loc></url>
+  <url><loc>https://sarvam-log.vercel.app/terms</loc></url>
 </urlset>

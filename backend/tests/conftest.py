@@ -40,6 +40,9 @@ def _reset_settings():
     settings.feedback_rate_limit_per_minute = 5
     settings.transcribe_rate_limit_per_minute = 10
     settings.tts_rate_limit_per_minute = 10
+    settings.transcribe_max_bytes = 4 * 1024 * 1024
+    settings.chat_timeout_seconds = 240.0
+    settings.sarvam_max_retries = 2
     settings.redis_url = ""
     settings.alert_webhook_url = ""
     yield
@@ -48,6 +51,9 @@ def _reset_settings():
     settings.feedback_rate_limit_per_minute = 5
     settings.transcribe_rate_limit_per_minute = 10
     settings.tts_rate_limit_per_minute = 10
+    settings.transcribe_max_bytes = 4 * 1024 * 1024
+    settings.chat_timeout_seconds = 240.0
+    settings.sarvam_max_retries = 2
     settings.redis_url = ""
     settings.alert_webhook_url = ""
 

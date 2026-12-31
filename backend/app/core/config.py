@@ -57,7 +57,9 @@ class Settings(BaseSettings):
     sarvam_tts_speaker: str = ""
     sarvam_tts_sample_rate: int = 22050
     sarvam_timeout_seconds: float = 60.0
-    sarvam_max_retries: int = 3
+    # Conservative retry budget for serverless execution (Vercel Hobby caps a
+    # function at 300s); the chat route also enforces an overall deadline.
+    sarvam_max_retries: int = 2
 
     # --- Admin ---
     admin_api_token: str = ""
@@ -107,7 +109,10 @@ class Settings(BaseSettings):
     # entirely (finish_reason "length", empty content).
     chat_max_tokens: int = 8000
     chat_temperature: float = 0.2
-    chat_timeout_seconds: float = 90.0
+    # Overall deadline for one chat request. Kept below Vercel's 300s Hobby
+    # function limit so a slow provider or retry chain returns a clean 504
+    # instead of being killed by the platform.
+    chat_timeout_seconds: float = 240.0
     retrieval_top_k: int = 20
     retrieval_evidence_limit: int = 6
     retrieval_min_cosine: float = 0.30
@@ -125,8 +130,9 @@ class Settings(BaseSettings):
     max_question_length: int = 2000
     max_feedback_length: int = 1000
     # Voice clips are capped at 30 seconds by the Sarvam REST API; this is a
-    # defensive upload ceiling (bytes), not a duration check.
-    transcribe_max_bytes: int = 10_000_000
+    # defensive upload ceiling (bytes), not a duration check. Kept below
+    # Vercel's 4.5 MB default request body limit (multipart overhead included).
+    transcribe_max_bytes: int = 4 * 1024 * 1024
     # Defensive ceiling for answer text sent to text-to-speech.
     tts_max_chars: int = 12_000
 

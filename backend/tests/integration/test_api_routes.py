@@ -6,7 +6,6 @@ rate limits and admin endpoint protection.
 
 from __future__ import annotations
 
-import base64
 import json
 from datetime import datetime, timezone
 
@@ -273,6 +272,28 @@ def test_chat_rate_limited(client, seeded):
     assert third.json()["error"]["code"] == "rate_limited"
 
 
+def test_chat_times_out_with_504(client, monkeypatch):
+    from app.api.routes import chat as chat_route
+
+    class SlowChatService:
+        def __init__(self, _db):
+            pass
+
+        async def answer(self, _payload):
+            import asyncio
+
+            await asyncio.sleep(1)
+
+    settings.chat_timeout_seconds = 0.01
+    monkeypatch.setattr(chat_route, "ChatService", SlowChatService)
+    response = client.post(
+        "/api/chat",
+        json={"question": "What is Sarvam 105B?", "response_language": "en-IN"},
+    )
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "provider_timeout"
+
+
 def test_admin_sync_requires_token(client, seeded):
     settings.admin_api_token = "secret-admin-token"
 
@@ -396,6 +417,16 @@ def test_transcribe_rejects_empty_audio(client):
     assert response.json()["error"]["code"] == "empty_audio"
 
 
+def test_transcribe_rejects_oversized_audio(client):
+    settings.transcribe_max_bytes = 10
+    response = client.post(
+        "/api/transcribe",
+        files={"file": ("question.webm", b"x" * 11, "audio/webm")},
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "audio_too_large"
+
+
 def test_transcribe_rate_limited(client, monkeypatch):
     settings.transcribe_rate_limit_per_minute = 1
     _stub_transcribe_client(
@@ -440,10 +471,8 @@ def test_tts_returns_wav_audio(client, monkeypatch):
         json={"text": "Sarvam 105B is a model [E1].", "language_code": "en-IN"},
     )
     assert response.status_code == 200
-    body = response.json()
-    assert body["mime_type"] == "audio/wav"
-    assert body["language_code"] == "en-IN"
-    assert base64.b64decode(body["audio_base64"]) == audio
+    assert response.headers["content-type"].startswith("audio/wav")
+    assert response.content == audio
     assert captured["path"] == "/text-to-speech"
     assert "[E1]" not in captured["body"]["text"]
 

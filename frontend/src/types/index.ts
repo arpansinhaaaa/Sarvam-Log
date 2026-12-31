@@ -122,12 +122,6 @@ export interface TtsRequest {
   language_code: string;
 }
 
-export interface TtsResponse {
-  audio_base64: string;
-  mime_type: string;
-  language_code: string;
-}
-
 // --- browse.py: sources ---
 
 export interface Source {

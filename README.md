@@ -71,7 +71,7 @@ repository.
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime + local SQLite/pytest; use requirements.txt for deployment
 cp ../.env.example .env        # then edit .env; never commit it
 alembic upgrade head           # create the schema
 uvicorn app.main:app --reload --port 8000
@@ -147,9 +147,7 @@ executes against a running backend.
 
 ## Deployment
 
-Managed PostgreSQL with pgvector, a persistent Python host for FastAPI, Cloudflare Pages for
-the frontend, and GitHub Actions as the scheduled ingestion trigger (calling the protected
-admin sync endpoint — the database, never the runner, is the persistent source of truth).
+Vercel Services (one project with a Vite `frontend` service and a FastAPI `backend` service), Neon PostgreSQL with pgvector, and GitHub Actions running scheduled ingestion directly against Neon. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the full Vercel setup, environment variables and limits.
 
 ## Status and limitations
 

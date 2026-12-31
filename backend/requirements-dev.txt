@@ -1,0 +1,9 @@
+# Sarvam Log — local development and test dependencies.
+# Includes the runtime requirements plus SQLite and pytest.
+# Install: pip install -r requirements-dev.txt
+
+-r requirements.txt
+
+aiosqlite==0.22.1        # local dev + tests (SQLite)
+pytest==9.2.0
+pytest-asyncio==1.5.0

@@ -1,21 +1,23 @@
 """POST /api/tts — listen to an answer via Sarvam text-to-speech (public, rate-limited).
 
 The answer text is cleaned, chunked to the provider's per-request limit, and
-synthesized with Bulbul. The returned WAV is assembled in memory and sent to
-the browser as base64; nothing is written to disk or the database.
+synthesized with Bulbul. The assembled WAV is streamed back as binary audio
+(not base64 JSON) so long answers stay within Vercel's response limits;
+nothing is written to disk or the database.
 """
 
 from __future__ import annotations
 
-import base64
 import logging
+from collections.abc import Iterator
 
 from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
 
 from app.core.config import settings
 from app.core.errors import error_response
 from app.core.rate_limit import RateLimitExceeded, check_rate_limit, client_ip
-from app.schemas.tts import TtsRequest, TtsResponse
+from app.schemas.tts import TtsRequest
 from app.services.sarvam_client import SarvamClient, SarvamError
 from app.services.tts import chunk_text, concatenate_wav, plain_text_for_speech
 
@@ -25,6 +27,13 @@ router = APIRouter()
 
 # Sarvam REST accepts up to 2,500 characters per request; keep headroom.
 _CHUNK_CHARS = 2400
+# Yield the assembled WAV in bounded chunks so the response is streamed.
+_AUDIO_CHUNK_BYTES = 64 * 1024
+
+
+def _iter_audio(audio: bytes, chunk_size: int = _AUDIO_CHUNK_BYTES) -> Iterator[bytes]:
+    for start in range(0, len(audio), chunk_size):
+        yield audio[start : start + chunk_size]
 
 
 @router.post("/tts", response_model=None)
@@ -65,8 +74,8 @@ async def tts(request: Request, payload: TtsRequest):
         logger.warning("Text-to-speech returned inconsistent audio segments")
         return error_response("provider_error", "The generated audio could not be assembled.", 502)
 
-    return TtsResponse(
-        audio_base64=base64.b64encode(audio).decode("ascii"),
-        mime_type="audio/wav",
-        language_code=payload.language_code,
+    return StreamingResponse(
+        _iter_audio(audio),
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
     )

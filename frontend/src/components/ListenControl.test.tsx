@@ -40,7 +40,15 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response;
 }
 
-const ttsBody = { audio_base64: "UklGRg==", mime_type: "audio/wav", language_code: "en-IN" };
+function blobResponse(blob: Blob, status = 200): Response {
+  return {
+    ok: status < 400,
+    status,
+    headers: { get: () => null },
+    blob: async () => blob,
+    json: async () => ({}),
+  } as unknown as Response;
+}
 
 let createObjectURL: ReturnType<typeof vi.fn>;
 let revokeObjectURL: ReturnType<typeof vi.fn>;
@@ -71,7 +79,9 @@ afterEach(() => {
 
 function stubTts(fetchMock: ReturnType<typeof vi.fn>) {
   fetchMock.mockImplementation(async (input: string) => {
-    if (input === "/api/tts") return jsonResponse(ttsBody);
+    if (input === "/api/tts") {
+      return blobResponse(new Blob(["RIFF"], { type: "audio/wav" }));
+    }
     return jsonResponse({});
   });
 }

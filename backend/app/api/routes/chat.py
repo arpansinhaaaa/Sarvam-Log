@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -36,7 +37,12 @@ async def chat(request: Request, payload: ChatRequest, db: AsyncSession = Depend
     started = time.monotonic()
     service = ChatService(db)
     try:
-        result: ChatResponse = await service.answer(payload)
+        async with asyncio.timeout(settings.chat_timeout_seconds):
+            result: ChatResponse = await service.answer(payload)
+    except TimeoutError:
+        logger.warning("Chat timed out after %.0fs", settings.chat_timeout_seconds)
+        await db.rollback()
+        return error_response("provider_timeout", "The request timed out. Please try again.", 504)
     except SarvamError as exc:
         logger.warning("Chat failed: %s: %s", exc.code, exc.message)
         status_code = 503 if exc.code == "provider_not_configured" else 502

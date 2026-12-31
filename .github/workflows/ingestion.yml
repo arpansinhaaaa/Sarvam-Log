@@ -1,8 +1,8 @@
 name: Scheduled knowledge ingestion
 
-# Architecture-approved scheduling strategy: GitHub Actions triggers the
-# protected admin sync endpoint on the backend; the managed database (Neon,
-# pgvector) is the persistent knowledge base, never the runner's disk.
+# Scheduled ingestion runs directly on the GitHub Actions runner against the
+# managed Neon database (pgvector), not through the deployed Vercel API. The
+# database is the persistent knowledge base, never the runner's disk.
 
 on:
   schedule:
@@ -11,31 +11,45 @@ on:
     - cron: "30 */6 * * *"
   workflow_dispatch: {} # manual trigger from the Actions tab
 
+concurrency:
+  group: ingestion
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
-      - name: Trigger ingestion on the backend
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend runtime dependencies
+        working-directory: backend
         run: |
-          set -euo pipefail
-          response=$(curl -sS -w "\n%{http_code}" -X POST \
-            --max-time 120 \
-            -H "X-Admin-Token: ${{ secrets.ADMIN_API_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            "${{ secrets.BACKEND_URL }}/api/admin/sync")
-          body=$(echo "$response" | head -n -1)
-          code=$(echo "$response" | tail -n 1)
-          echo "HTTP $code: $body"
-          if [ "$code" != "202" ]; then
-            echo "::error::Ingestion trigger failed with HTTP $code"
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate required secrets
+        run: |
+          if [ -z "${{ secrets.DATABASE_URL }}" ] || [ -z "${{ secrets.SARVAM_API_KEY }}" ]; then
+            echo "::error::DATABASE_URL and SARVAM_API_KEY repository secrets are required."
             exit 1
           fi
 
-      - name: Report ingestion status
-        run: |
-          set -euo pipefail
-          curl -sS --max-time 60 \
-            -H "X-Admin-Token: ${{ secrets.ADMIN_API_TOKEN }}" \
-            "${{ secrets.BACKEND_URL }}/api/admin/sync/status" \
-            | python3 -m json.tool || echo "::warning::Status fetch failed"
+      - name: Run ingestion against Neon
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ENVIRONMENT: production
+          SCHEDULER_ENABLED: "false"
+        run: python -m app.ingestion.run_once

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, getUpdates, sendChat } from "./api";
+import { ApiError, generateSpeech, getUpdates, sendChat } from "./api";
 import type { ChatResponse, Paged, UpdateItem } from "../types";
 
 /**
@@ -19,6 +19,16 @@ function jsonResponse(
     status,
     headers: { get: (name: string) => headers[name] ?? null },
     json: async () => body,
+  } as unknown as Response;
+}
+
+function blobResponse(blob: Blob): Response {
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    blob: async () => blob,
+    json: async () => ({}),
   } as unknown as Response;
 }
 
@@ -175,6 +185,46 @@ describe("sendChat", () => {
     expect(apiError.status).toBe(0);
     expect(apiError.code).toBe("network_error");
     expect(apiError.message).toContain("Could not reach the Sarvam Log server");
+  });
+});
+
+describe("generateSpeech", () => {
+  it("posts the text and language and returns the audio Blob", async () => {
+    const fetchMock = vi.mocked(fetch);
+    const blob = new Blob(["RIFF"], { type: "audio/wav" });
+    fetchMock.mockResolvedValue(blobResponse(blob));
+
+    const result = await generateSpeech("Sarvam 105B is a model.", "hi-IN");
+
+    expect(result).toBe(blob);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/tts");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.parse(init.body as string)).toEqual({
+      text: "Sarvam 105B is a model.",
+      language_code: "hi-IN",
+    });
+  });
+
+  it("maps TTS error responses to ApiError", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(
+        { error: { code: "provider_not_configured", message: "Text-to-speech is not configured." } },
+        { status: 503 },
+      ),
+    );
+
+    let caught: unknown;
+    try {
+      await generateSpeech("Hello", "en-IN");
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(ApiError);
+    expect((caught as ApiError).status).toBe(503);
+    expect((caught as ApiError).message).toBe("Text-to-speech is not configured.");
   });
 });
 
