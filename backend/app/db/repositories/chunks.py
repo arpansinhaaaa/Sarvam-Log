@@ -165,6 +165,29 @@ _RELATED_STOPWORDS = {
     "give", "need", "want", "get", "make", "difference", "between",
 }
 
+# Titles too generic to be a useful "related document" on their own, and the
+# page categories that are navigation or legal boilerplate rather than topics.
+_GENERIC_RELATED_TITLES = {
+    "overview",
+    "introduction",
+    "home",
+    "welcome",
+    "documentation",
+    "docs",
+    "sarvam ai",
+    "index",
+    "api reference",
+    "reference",
+    "changelog",
+    "pricing",
+    "models",
+    "apis",
+    "about",
+    "terms of service",
+    "privacy policy",
+}
+_GENERIC_RELATED_CATEGORIES = {"website", "legal"}
+
 
 async def keyword_search(db: AsyncSession, query_text: str, top_k: int) -> list[RetrievedChunk]:
     terms = _keyword_terms(query_text)
@@ -223,9 +246,10 @@ async def related_documents(
 ) -> list[dict]:
     """Documents genuinely related to the question, excluding the evidence set.
 
-    Candidates must match at least one question term in their title or current
-    content; title matches score higher than body matches, and the evidence
-    documents themselves are never returned as "related".
+    Candidates must share a question term with their title, or at least two
+    distinct question terms with their current content; a single incidental
+    body mention is noise, not a related document. Generic hub/legal pages are
+    never suggested, and the evidence documents themselves are excluded.
     """
     if not document_ids:
         return []
@@ -261,15 +285,19 @@ async def related_documents(
 
     scored: list[tuple[int, float, object]] = []
     for row in rows:
-        title = (row.title or "").lower()
+        title = (row.title or "").strip().lower()
+        if title in _GENERIC_RELATED_TITLES or (row.category or "") in _GENERIC_RELATED_CATEGORIES:
+            continue
         content = (row.content or "").lower()
-        score = 0
+        title_hits = 0
+        content_hits = 0
         for term in terms:
             if term in title:
-                score += 3
+                title_hits += 1
             elif term in content:
-                score += 1
-        if score <= 0:
+                content_hits += 1
+        score = title_hits * 3 + content_hits
+        if title_hits == 0 and score < 2:
             continue
         changed = row.last_changed_at.timestamp() if row.last_changed_at else 0.0
         scored.append((score, changed, row))

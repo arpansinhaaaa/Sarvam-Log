@@ -28,6 +28,7 @@ html {
 
 body {
   @apply bg-canvas font-sans text-ink antialiased;
+  line-height: 1.6;
   text-rendering: optimizeLegibility;
 }
 
@@ -159,7 +160,7 @@ body {
   --color-surface-3: #e6e2d4;
   --color-ink: #1b1d18;
   --color-muted: #5c5a52;
-  --color-faint: #8a8c80;
+  --color-faint: #6f7166;
   --color-line: rgba(27, 29, 24, 0.12);
   --color-line-strong: rgba(27, 29, 24, 0.22);
   --color-accent-text: #256b2f;
@@ -225,6 +226,43 @@ body {
 .input-field:focus {
   @apply border-accent outline-none;
   box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.12);
+}
+
+/* Search bars and dropdowns: borderless, filled closer to the page
+   background, with a soft focus ring instead of a border. */
+.search-field {
+  @apply w-full rounded-full py-2.5 pl-10 pr-4 text-sm text-ink transition-colors duration-150 ease-smooth placeholder:text-muted;
+  border: 0;
+  background-color: var(--color-field);
+}
+
+.search-field:hover {
+  background-color: var(--color-field-hover);
+}
+
+.search-field:focus {
+  outline: none;
+  background-color: var(--color-field-hover);
+  box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.45);
+}
+
+.select-field {
+  @apply cursor-pointer appearance-none transition-colors duration-150 ease-smooth;
+  background-color: var(--color-field);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237d7b6f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 14px 14px;
+}
+
+.select-field:hover {
+  background-color: var(--color-field-hover);
+}
+
+.select-field:focus {
+  outline: none;
+  background-color: var(--color-field-hover);
+  box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.45);
 }
 
 /* Marker highlights — kept from the previous system. Flat pastel blocks

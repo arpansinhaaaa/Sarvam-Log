@@ -282,7 +282,7 @@ class ChatService:
                 conversation_id=request.conversation_id,
                 generated_at=datetime.now(timezone.utc),
                 provider_used=False,
-                follow_up_questions=build_follow_up_questions(question, [], [], search_terms),
+                follow_up_questions=build_follow_up_questions(question, [], search_terms),
             )
 
         evidence = select_evidence(
@@ -346,7 +346,7 @@ class ChatService:
                 conversation_id=request.conversation_id,
                 generated_at=datetime.now(timezone.utc),
                 provider_used=False,
-                follow_up_questions=build_follow_up_questions(question, [], [], search_terms),
+                follow_up_questions=build_follow_up_questions(question, [], search_terms),
             )
 
         citations = build_citations(answer, evidence)
@@ -381,7 +381,5 @@ class ChatService:
             conversation_id=request.conversation_id,
             generated_at=datetime.now(timezone.utc),
             provider_used=True,
-            follow_up_questions=build_follow_up_questions(
-                question, citations, related_documents, search_terms
-            ),
+            follow_up_questions=build_follow_up_questions(question, citations, search_terms),
         )

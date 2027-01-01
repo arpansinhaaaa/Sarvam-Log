@@ -205,17 +205,41 @@ def test_compute_confidence_levels():
     assert low.level == "low"
 
 
-def test_build_follow_up_questions_uses_related_docs_and_entities():
+def test_build_follow_up_questions_uses_cited_headings_and_entities():
     questions = build_follow_up_questions(
         "What is Sarvam-105B?",
         citations=[{"heading": "Context window"}],
-        related_documents=[{"title": "Token Factory overview"}],
         entity_terms=["sarvam-105b"],
     )
     assert len(questions) == 3
     assert len(set(questions)) == 3
     assert all(question != "What is Sarvam-105B?" for question in questions)
-    assert any("Token Factory overview" in question for question in questions)
+    assert "What does the documentation say about Context window?" in questions
+    assert "How do I use sarvam-105b in Python?" in questions
+    assert "What are the limits for sarvam-105b?" in questions
+
+
+def test_build_follow_up_questions_falls_back_to_generic_without_citations_or_entities():
+    questions = build_follow_up_questions(
+        "What is Sarvam-105B?",
+        citations=[{"heading": None}],
+        entity_terms=[],
+    )
+    assert questions == [
+        "What models does Sarvam AI offer?",
+        "How do I authenticate with the Sarvam API?",
+        "What changed recently in the Sarvam docs?",
+    ]
+
+
+def test_build_follow_up_questions_skips_heading_already_in_question():
+    questions = build_follow_up_questions(
+        "What does the documentation say about Context window?",
+        citations=[{"heading": "Context window"}],
+        entity_terms=[],
+    )
+    assert "What does the documentation say about Context window?" not in questions
+    assert questions[0] == "What models does Sarvam AI offer?"
 
 
 def test_parse_week_handles_current_valid_and_invalid():

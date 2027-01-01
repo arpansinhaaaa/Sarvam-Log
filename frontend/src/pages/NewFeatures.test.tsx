@@ -275,6 +275,8 @@ it("model comparison renders the side-by-side table and share link", async () =>
   expect(screen.getByRole("region", { name: "Model comparison table" })).toBeInTheDocument();
   expect(screen.getByText(/Scroll sideways to compare all models/)).toBeInTheDocument();
   expect(screen.getAllByText("not documented")[0].className).toContain("text-muted");
+  expect(screen.getByLabelText("Model 1").className).toContain("select-field");
+  expect(screen.getByLabelText("Model 1").className).toContain("pr-11");
 
   fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
   await waitFor(() =>
@@ -408,6 +410,7 @@ it("playground keeps the key in sessionStorage and calls api.sarvam.ai directly"
   fireEvent.click(screen.getByRole("button", { name: "Send request" }));
 
   expect(await screen.findByText("HTTP 200")).toBeInTheDocument();
+  expect(screen.getByLabelText("Endpoint").className).toContain("select-field");
   const sarvamCall = fetchMock.mock.calls.find((call) =>
     String(call[0]).startsWith("https://api.sarvam.ai"),
   );
@@ -451,6 +454,7 @@ it("examples page renders code examples and filters by language", async () => {
   expect(screen.getByText("Chat completions")).toBeInTheDocument();
   expect(await screen.findByText("1 example from 2 pages")).toBeInTheDocument();
   expect(screen.getByText(/Counts are deduplicated across pages/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Filter examples by product").className).toContain("select-field");
 
   fireEvent.click(await screen.findByRole("button", { name: "python" }));
   await waitFor(() => {
@@ -593,6 +597,7 @@ it("changes page explains that first-time pages are baselines", async () => {
   expect(
     await screen.findByText(/The first crawl of a page is a baseline/),
   ).toBeInTheDocument();
+  expect(screen.getByLabelText("Filter changes by source").className).toContain("select-field");
 });
 
 it("admin feedback analytics sends the token header and renders totals", async () => {

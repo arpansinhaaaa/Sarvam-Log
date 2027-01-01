@@ -32,7 +32,7 @@ export function SearchInput({ id, label, placeholder, value, onChange }: SearchI
         value={value}
         placeholder={placeholder ?? label}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded border border-line bg-surface-2 py-2.5 pl-10 pr-3.5 text-sm text-ink transition-colors duration-150 ease-smooth placeholder:text-faint hover:border-line-strong focus:border-accent focus:outline-none focus:shadow-[0_0_0_3px_rgba(168,224,99,0.12)]"
+        className="search-field"
       />
     </div>
   );

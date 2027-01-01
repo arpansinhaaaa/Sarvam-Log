@@ -55,7 +55,7 @@ def _evidence_number(citation: Citation) -> int:
 
 def _to_citation(chunk: RetrievedChunk) -> Citation:
     text = chunk.content.strip()
-    snippet = text[:400] + ("…" if len(text) > 400 else "")
+    snippet = text[:600] + ("…" if len(text) > 600 else "")
     return Citation(
         evidence_id=chunk.evidence_id,
         source_title=chunk.document_title or chunk.source_title or "Sarvam source",

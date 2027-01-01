@@ -43,7 +43,7 @@ export function CitationCard({ citation }: CitationCardProps) {
         </blockquote>
       ) : null}
 
-      <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[0.6875rem] text-faint">
+      <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs text-muted">
         <div className="flex gap-1.5">
           <dt>Version:</dt>
           <dd>

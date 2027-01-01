@@ -703,7 +703,7 @@ def _first_paragraph(content: str) -> str | None:
     for block in content.split("\n\n"):
         text = block.strip()
         if text and not text.startswith(("#", "|", "```", ">")):
-            return text[:300] + ("…" if len(text) > 300 else "")
+            return text[:400] + ("…" if len(text) > 400 else "")
     return None
 
 

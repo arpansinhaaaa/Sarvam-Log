@@ -148,6 +148,9 @@ export function DigestPage() {
           <button type="button" onClick={copyLink} className="btn-secondary">
             {linkCopied ? "Link copied" : "Copy link"}
           </button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {linkCopied ? "Link copied to clipboard." : ""}
+          </span>
         </div>
       </PageHeader>
 

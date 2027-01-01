@@ -120,6 +120,79 @@ async def _seed_chunks(db_session, version, vectors: list[list[float]] | None = 
     await db_session.commit()
 
 
+async def test_related_documents_requires_title_or_two_body_terms_and_skips_generic(db_session):
+    from app.db.repositories import chunks as chunk_repo
+
+    source = Source(
+        url="https://docs.sarvam.ai/",
+        domain="docs.sarvam.ai",
+        title="Sarvam Docs",
+        category="documentation",
+        source_type="index",
+        reliability="official",
+    )
+    db_session.add(source)
+    await db_session.flush()
+
+    async def add_doc(title: str, category: str, content: str, slug: str) -> Document:
+        document = Document(
+            source_id=source.id,
+            canonical_url=f"https://docs.sarvam.ai/{slug}",
+            original_url=f"https://docs.sarvam.ai/{slug}",
+            title=title,
+            category=category,
+            language="en-IN",
+        )
+        db_session.add(document)
+        await db_session.flush()
+        version = DocumentVersion(
+            document_id=document.id,
+            version_number=1,
+            content=content,
+            content_hash=f"hash-{slug}",
+            indexed_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        )
+        db_session.add(version)
+        await db_session.flush()
+        document.current_version_id = version.id
+        await db_session.flush()
+        return document
+
+    evidence = await add_doc(
+        "Sarvam-105B", "model_doc", "Sarvam-105B context window is 128K.", "models/sarvam-105b"
+    )
+    title_match = await add_doc(
+        "Sarvam-105B pricing", "pricing", "Rates for the model.", "pricing/sarvam-105b"
+    )
+    two_body_terms = await add_doc(
+        "Model comparison notes",
+        "documentation",
+        "Sarvam-105B and context limits compared.",
+        "notes/compare",
+    )
+    one_body_term = await add_doc(
+        "Release notes", "changelog", "Mentions sarvam-105b once.", "changelog/1"
+    )
+    generic_title = await add_doc(
+        "Overview", "documentation", "Sarvam-105B context window overview.", "overview"
+    )
+    legal_page = await add_doc(
+        "Terms of Service", "legal", "Sarvam-105B context window terms.", "terms"
+    )
+    await db_session.commit()
+
+    related = await chunk_repo.related_documents(
+        db_session, [evidence.id], query="Sarvam-105B context window"
+    )
+    ids = [item["id"] for item in related]
+    assert title_match.id in ids
+    assert two_body_terms.id in ids
+    assert one_body_term.id not in ids
+    assert generic_title.id not in ids
+    assert legal_page.id not in ids
+    assert evidence.id not in ids
+
+
 async def test_english_chat_returns_grounded_answer_with_citations(db_session, indexed_doc):
     document, version = indexed_doc
     await _seed_chunks(db_session, version)

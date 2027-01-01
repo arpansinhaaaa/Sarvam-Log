@@ -10,8 +10,7 @@ import { Timestamp } from "../components/Timestamp";
 import { ApiError, compareModels, getModels } from "../services/api";
 import type { ModelCompareEntry, ModelCompareResponse, ModelItem } from "../types";
 
-const SELECT_CLASS =
-  "rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none";
+const SELECT_CLASS = "select-field rounded py-2 pl-3.5 pr-11 text-sm text-ink";
 
 function formatContext(value: number | null): string | null {
   if (!value) return null;
@@ -172,6 +171,9 @@ export function ComparePage() {
               <button type="button" onClick={copyLink} className="btn-secondary">
                 {linkCopied ? "Link copied" : "Copy link"}
               </button>
+              <span role="status" aria-live="polite" className="sr-only">
+                {linkCopied ? "Link copied to clipboard." : ""}
+              </span>
             </div>
           </div>
         )}

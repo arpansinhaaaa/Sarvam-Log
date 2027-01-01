@@ -26,9 +26,11 @@
   --color-surface-3: #2b241a;
   --color-ink: #f4f1e6;
   --color-muted: #b9b6a8;
-  --color-faint: #7d7b6f;
+  --color-faint: #96948a;
   --color-line: rgba(255, 255, 255, 0.08);
   --color-line-strong: rgba(255, 255, 255, 0.16);
+  --color-field: #11150f;
+  --color-field-hover: #131810;
 
   /* --- kivi accents --- */
   --color-accent: #a8e063;
@@ -107,9 +109,11 @@
   --color-surface-3: #e6e2d4;
   --color-ink: #1b1d18;
   --color-muted: #5c5a52;
-  --color-faint: #8a8c80;
+  --color-faint: #6f7166;
   --color-line: rgba(27, 29, 24, 0.12);
   --color-line-strong: rgba(27, 29, 24, 0.22);
+  --color-field: #f3f1e7;
+  --color-field-hover: #f2f0e6;
 
   --color-accent: #a8e063;
   --color-accent-ink: #1b1d18;

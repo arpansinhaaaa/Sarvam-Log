@@ -480,23 +480,33 @@ def _field(item: object, name: str) -> str:
 def build_follow_up_questions(
     question: str,
     citations: list,
-    related_documents: list,
     entity_terms: list[str] | None = None,
 ) -> list[str]:
-    """Deterministic follow-up prompts from the answer's own citations and entities."""
+    """Deterministic follow-up prompts from the answer's own citations and entities.
+
+    Only the section headings of the evidence the answer actually cites and the
+    entities the question names feed the suggestions; unrelated documents are
+    never turned into follow-up questions. Generic prompts are a last resort
+    when the answer has neither a cited heading nor a named entity.
+    """
     asked = question.strip().lower()
     candidates: list[str] = []
-    for document in related_documents[:2]:
-        title = _field(document, "title")
-        if title and len(title) <= 90:
-            candidates.append(f"What is {title}?")
-    for citation in citations[:1]:
+    seen_headings: set[str] = set()
+    for citation in citations[:3]:
         heading = _field(citation, "heading")
-        if heading and len(heading) <= 90:
-            candidates.append(f"What does the documentation say about {heading}?")
+        normalized = heading.lower()
+        if not heading or len(heading) > 90 or normalized in seen_headings:
+            continue
+        if normalized in asked:
+            continue
+        seen_headings.add(normalized)
+        candidates.append(f"What does the documentation say about {heading}?")
     for term in (entity_terms or [])[:1]:
-        candidates.append(f"How do I use {term} in Python?")
-        candidates.append(f"What are the limits for {term}?")
+        cleaned = term.strip()
+        if not cleaned:
+            continue
+        candidates.append(f"How do I use {cleaned} in Python?")
+        candidates.append(f"What are the limits for {cleaned}?")
     candidates.extend(
         [
             "What models does Sarvam AI offer?",

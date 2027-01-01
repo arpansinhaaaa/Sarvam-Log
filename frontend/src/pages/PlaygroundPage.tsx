@@ -52,8 +52,7 @@ const ENDPOINTS: EndpointDef[] = [
   },
 ];
 
-const SELECT_CLASS =
-  "rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none";
+const SELECT_CLASS = "select-field rounded py-2 pl-3.5 pr-11 text-sm text-ink";
 
 function readStoredKey(): string {
   try {

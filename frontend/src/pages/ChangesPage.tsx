@@ -197,7 +197,7 @@ export function ChangesPage() {
               id="changes-source"
               value={source}
               onChange={(event) => setFilter("source", event.target.value)}
-              className="rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none"
+              className="select-field rounded py-2 pl-3.5 pr-11 text-sm text-ink"
             >
               <option value="all">All sources</option>
               {sources.map((item) => (
