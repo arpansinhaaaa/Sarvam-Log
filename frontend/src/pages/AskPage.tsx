@@ -379,8 +379,11 @@ export function AskPage() {
                 6 languages
               </span>
             </div>
-            <h1 className="font-display text-[clamp(2.5rem,6vw,5rem)] font-[460] lowercase leading-[0.98] tracking-tight text-ink xl:w-max xl:whitespace-nowrap">
-              ask about <span className="hl hl-peach">Sarvam</span> anything
+            <h1 className="font-display text-center text-[clamp(2.5rem,6vw,5rem)] font-[460] lowercase leading-[0.98] tracking-tight text-ink xl:relative xl:left-1/2 xl:w-max xl:-translate-x-1/2 xl:whitespace-nowrap">
+              ask anything about{" "}
+              <ExternalLink href="https://www.sarvam.ai/" className="hl-link">
+                sarvam.ai
+              </ExternalLink>
             </h1>
             <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-muted">
               Sarvam Log is a{" "}

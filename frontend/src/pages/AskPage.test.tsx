@@ -166,10 +166,18 @@ it("renders the empty state before any question is asked", () => {
   );
 
   const heading = screen.getByRole("heading", { level: 1 });
-  expect(heading).toHaveTextContent("ask about Sarvam anything");
+  expect(heading).toHaveTextContent("ask anything about sarvam.ai");
+  const siteLink = within(heading).getByRole("link", { name: "sarvam.ai" });
+  expect(siteLink).toHaveAttribute("href", "https://www.sarvam.ai/");
+  expect(siteLink).toHaveAttribute("target", "_blank");
+  expect(siteLink).toHaveAttribute("rel", "noopener noreferrer");
   expect(heading.className).toContain("text-[clamp(2.5rem,6vw,5rem)]");
+  expect(heading.className).toContain("text-center");
   expect(heading.className).toContain("xl:whitespace-nowrap");
   expect(heading.className).toContain("xl:w-max");
+  expect(heading.className).toContain("xl:relative");
+  expect(heading.className).toContain("xl:left-1/2");
+  expect(heading.className).toContain("xl:-translate-x-1/2");
   expect(screen.getByText("Ask a question to get started.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
 });
