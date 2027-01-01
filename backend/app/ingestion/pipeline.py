@@ -86,13 +86,35 @@ def _is_discovery_only(source: Source) -> bool:
     )
 
 
-def _staleness_key(sources: list[Source], url: str) -> tuple[datetime, str]:
-    """Sort known pages so sources with the oldest successful sync go first."""
-    owner = _source_for_url(sources, url)
-    last = owner.last_successful_sync_at if owner is not None else None
-    if last is not None and last.tzinfo is None:
-        last = last.replace(tzinfo=timezone.utc)
-    return (last or datetime.min.replace(tzinfo=timezone.utc), url)
+def _interleave_known_pages(sources: list[Source], known_pages: list[str]) -> list[str]:
+    """Round-robin known pages across sources, stalest source first.
+
+    Sorting individual pages by timestamp lets one source with hundreds of
+    pages fill the whole re-check reserve (microsecond timestamp differences
+    decide the order). Interleaving one page per source guarantees every
+    source gets checked in the same run.
+    """
+    from collections import defaultdict, deque
+
+    by_source: dict[str, deque[str]] = defaultdict(deque)
+    for url in known_pages:
+        owner = _source_for_url(sources, url)
+        by_source[owner.id if owner is not None else ""].append(url)
+
+    def source_key(source_id: str) -> tuple[datetime, str]:
+        owner = next((s for s in sources if s.id == source_id), None)
+        last = owner.last_successful_sync_at if owner is not None else None
+        if last is not None and last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        return (last or datetime.min.replace(tzinfo=timezone.utc), source_id)
+
+    queues = [by_source[key] for key in sorted(by_source, key=source_key)]
+    ordered: list[str] = []
+    while any(queues):
+        for queue in queues:
+            if queue:
+                ordered.append(queue.popleft())
+    return ordered
 
 
 async def _load_active_sources(db: AsyncSession) -> list[Source]:
@@ -178,9 +200,9 @@ async def run_ingestion(
     candidate_urls = [u for u in candidates if u not in seed_urls]
     new_urls = [u for u in candidate_urls if u not in known_urls]
     known_pages = [u for u in candidate_urls if u in known_urls]
-    # Rotate re-checks across sources: pages owned by sources with the oldest
-    # successful sync go first, so the per-run cap never starves a source.
-    known_pages.sort(key=lambda url: _staleness_key(sources, url))
+    # Rotate re-checks across sources: round-robin known pages with the stalest
+    # source first, so the per-run cap never starves a source.
+    known_pages = _interleave_known_pages(sources, known_pages)
     # Reserve part of the run for the stalest known pages before spending the
     # cap on new pages, so a steady stream of new pages cannot starve re-checks.
     known_reserve = known_pages[:50]
