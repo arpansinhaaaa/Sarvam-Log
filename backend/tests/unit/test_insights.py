@@ -71,6 +71,55 @@ def test_extract_deprecations_model_slug_and_month_date():
     assert guides[0].replacement == "sarvam-105b-v2"
 
 
+def test_extract_deprecations_ignores_deprecated_parameters():
+    content = (
+        "# Sarvam-105B\n\n"
+        "## Parameters\n\n"
+        "The `temperature` parameter is deprecated and will be removed in a future release.\n"
+    )
+    assert (
+        extract_deprecations(
+            content,
+            title="Sarvam-105B",
+            url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+            category="model_doc",
+        )
+        == []
+    )
+
+
+def test_extract_deprecations_ignores_code_comments():
+    content = (
+        "# Sarvam-105B\n\n"
+        "```python\n# deprecated parameter\nprint('hi')\n```\n"
+    )
+    assert (
+        extract_deprecations(
+            content,
+            title="Sarvam-105B",
+            url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+            category="model_doc",
+        )
+        == []
+    )
+
+
+def test_extract_pricing_entries_cleans_markdown_and_splits_cells():
+    content = (
+        "# Pricing\n\n"
+        "| Model | Price |\n"
+        "|---|---|\n"
+        "| **Sarvam-105B** | [Rs 10](https://example.com) per `1M` tokens |\n"
+    )
+    entries = extract_pricing_entries(content)
+    price = next(entry for entry in entries if entry.kind == "price")
+    assert price.cells == ["Sarvam-105B", "Rs 10 per 1M tokens"]
+    assert price.value_text == "Sarvam-105B · Rs 10 per 1M tokens"
+    assert "|" not in price.value_text
+    assert "**" not in price.value_text
+    assert "`" not in price.value_text
+
+
 def test_extract_pricing_entries_handles_tables_and_rate_limits():
     content = (
         "# Pricing\n\n"

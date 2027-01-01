@@ -18,9 +18,10 @@ function metricsFrom(stats: StatsResponse): Metric[] {
   const jobs = Object.values(stats.ingestion_job_counts ?? {}).reduce((sum, count) => sum + count, 0);
   return [
     { label: "Documents indexed", value: String(stats.documents_total) },
-    { label: "Active sources", value: `${stats.sources_active} of ${stats.sources_total}` },
+    { label: "Sources enabled", value: `${stats.sources_active} of ${stats.sources_total}` },
     { label: "Models documented", value: String(stats.models_total) },
     { label: "API pages documented", value: String(stats.apis_total) },
+    { label: "Code examples (deduplicated)", value: String(stats.examples_total ?? 0) },
     { label: "Updates in the feed", value: String(stats.updates_total) },
     { label: "Changes detected", value: String(stats.changes_total) },
     { label: "Ingestion jobs recorded", value: String(jobs) },
@@ -203,7 +204,9 @@ export function CaseStudyPage() {
               </dl>
               <p className="mt-3 text-xs text-muted">
                 Last successful sync: <Timestamp value={stats.last_successful_sync_at} />. Metrics
-                generated: <Timestamp value={stats.generated_at} />.
+                generated: <Timestamp value={stats.generated_at} />. Code examples are deduplicated
+                across pages. Changes are recorded only when a previously indexed page changes;
+                first-time pages are baselines and appear in What's New.
               </p>
             </>
           ) : (

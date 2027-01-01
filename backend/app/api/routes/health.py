@@ -45,7 +45,9 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
         documents_total=health_info.get("documents_total", 0),
         sources_total=health_info.get("sources_total", 0),
         sources_active=health_info.get("sources_active", 0),
+        sources_healthy=health_info.get("sources_healthy", 0),
         sources_stale=health_info.get("sources_stale", 0),
         sources_failed=health_info.get("sources_failed", 0),
+        sources_zero_documents=health_info.get("sources_zero_documents", 0),
         last_job=health_info.get("last_job"),
     )

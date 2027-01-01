@@ -35,6 +35,7 @@ export function ExamplesPage() {
   const language = filters.language;
   const product = filters.product;
   const [facets, setFacets] = useState<ExampleFacets | null>(null);
+  const [pagesCount, setPagesCount] = useState(0);
 
   const fetchPage = useCallback(
     ({ page }: { page: number }) =>
@@ -51,10 +52,14 @@ export function ExamplesPage() {
   useEffect(() => {
     const next = list.extra?.facets as ExampleFacets | undefined;
     if (next) setFacets(next);
+    const nextPages = list.extra?.pages_count;
+    if (typeof nextPages === "number") setPagesCount(nextPages);
   }, [list.extra]);
 
   const languages = facets?.languages ?? [];
   const products = facets?.products ?? [];
+  const languageCounts = facets?.language_counts ?? {};
+  const productCounts = facets?.product_counts ?? {};
 
   const activeFilters: ActiveFilterChip[] = [];
   if (language !== "all") {
@@ -99,7 +104,11 @@ export function ExamplesPage() {
       <ListingToolbar
         activeFilters={activeFilters}
         onClearAll={handleClearAll}
-        resultCount={list.status === "ready" ? `${list.total} examples` : undefined}
+        resultCount={
+          list.status === "ready"
+            ? `${list.total} example${list.total === 1 ? "" : "s"}${pagesCount > 0 ? ` from ${pagesCount} page${pagesCount === 1 ? "" : "s"}` : ""}`
+            : undefined
+        }
       >
         <div className="space-y-4">
           <SearchInput
@@ -126,6 +135,11 @@ export function ExamplesPage() {
                     }`}
                   >
                     {value === "all" ? "All languages" : value}
+                    {value !== "all" && languageCounts[value] ? (
+                      <span aria-hidden="true" className="ml-1 text-faint">
+                        {languageCounts[value]}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
@@ -143,10 +157,15 @@ export function ExamplesPage() {
               {products.map((value) => (
                 <option key={value} value={value}>
                   {value}
+                  {productCounts[value] ? ` (${productCounts[value]})` : ""}
                 </option>
               ))}
             </select>
           </div>
+          <p className="text-xs text-muted">
+            Counts are deduplicated across pages: the same snippet repeated in several docs is shown
+            once.
+          </p>
         </div>
       </ListingToolbar>
 

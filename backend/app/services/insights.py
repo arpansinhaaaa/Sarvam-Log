@@ -21,8 +21,51 @@ _DEPRECATION_RE = re.compile(
     r"no longer supported|retired?|removed in|replaced by|migrate to|migration guide)\b",
     re.IGNORECASE,
 )
+_STRONG_DEPRECATION_RE = re.compile(
+    r"\b(deprecat\w*|sunset\w*|shut\s*down|shutdown|discontinu\w*|end[- ]of[- ]life|eol|"
+    r"no longer supported|retired?|removed in)\b",
+    re.IGNORECASE,
+)
+_WEAK_DEPRECATION_RE = re.compile(
+    r"\b(replaced by|migrate to|migration guide)\b",
+    re.IGNORECASE,
+)
+_PARAMETER_RE = re.compile(
+    r"\b(parameters?|params?|arguments?|args?|fields?|options?|propert(?:y|ies)|"
+    r"headers?|flags?|attributes?|settings?)\b",
+    re.IGNORECASE,
+)
+_API_MENTION_RE = re.compile(
+    r"\b(endpoints?|apis?|routes?|paths?|methods?|requests?)\b",
+    re.IGNORECASE,
+)
+_GENERIC_DEPRECATION_HEADING_RE = re.compile(
+    r"^(deprecat\w*|sunset\w*|shutdown|migration guide|end[- ]of[- ]life|eol)$",
+    re.IGNORECASE,
+)
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 _CODE_FENCE_RE = re.compile(r"```(\w+)?\n(.*?)```", re.DOTALL)
+
+
+def _strip_code_fences(text: str) -> str:
+    """Remove fenced code blocks so code comments never look like notices."""
+    return _CODE_FENCE_RE.sub("", text)
+
+
+def _is_deprecation_sentence(sentence: str, heading_hit: bool) -> bool:
+    """True for a real deprecation notice, not a deprecated parameter or a
+    migration tutorial that merely says "migrate to"."""
+    if _PARAMETER_RE.search(sentence):
+        return False
+    if _STRONG_DEPRECATION_RE.search(sentence):
+        return True
+    return heading_hit and bool(_WEAK_DEPRECATION_RE.search(sentence))
+
+
+def _item_label(heading: str | None, title: str) -> str:
+    if heading and not _GENERIC_DEPRECATION_HEADING_RE.match(heading.strip()):
+        return heading
+    return title
 _MODEL_SLUG_RE = re.compile(r"/models/([a-z0-9.\-]+)", re.IGNORECASE)
 _ENDPOINT_RE = re.compile(r"`?(GET|POST|PUT|PATCH|DELETE)\s+(/[A-Za-z0-9_\-./{}]+)`?")
 _MONTHS = {
@@ -129,18 +172,25 @@ def _find_replacement(text: str) -> str | None:
     return None
 
 
-def _deprecated_item(title: str, url: str, heading: str | None, body: str, category: str) -> tuple[str, str]:
+def _deprecated_item(
+    title: str,
+    url: str,
+    heading: str | None,
+    body: str,
+    category: str,
+    context: str = "",
+) -> tuple[str, str]:
+    endpoint = _ENDPOINT_RE.search(context)
+    if endpoint:
+        return f"{endpoint.group(1)} {endpoint.group(2)}", "api"
     slug = _MODEL_SLUG_RE.search(url)
     if slug:
         return slug.group(1), "model"
-    endpoint = _ENDPOINT_RE.search(body)
-    if endpoint:
-        return f"{endpoint.group(1)} {endpoint.group(2)}", "api"
     if category == "model_doc":
-        return (heading or title), "model"
+        return _item_label(heading, title), "model"
     if category == "api_reference" or "/api-reference/" in url or "/api/api-guides-tutorials/" in url:
-        return (heading or title), "api"
-    return (heading or title), "other"
+        return _item_label(heading, title), "api"
+    return _item_label(heading, title), "other"
 
 
 def extract_deprecations(
@@ -153,18 +203,48 @@ def extract_deprecations(
     """Find deprecation notices in one document's markdown content."""
     results: list[ExtractedDeprecation] = []
     seen: set[tuple[str, date | None, str]] = set()
+    slug_match = _MODEL_SLUG_RE.search(url)
+    slug = slug_match.group(1).lower() if slug_match else ""
+    is_model_doc = category == "model_doc"
+    is_api_doc = (
+        category == "api_reference"
+        or "/api-reference/" in url
+        or "/api/api-guides-tutorials/" in url
+    )
     for heading, body in _sections(content):
-        heading_hit = bool(heading and _DEPRECATION_RE.search(heading))
-        sentences = _sentences(body)
+        heading_hit = bool(heading and _STRONG_DEPRECATION_RE.search(heading))
+        sentences = _sentences(_strip_code_fences(body))
         matched_indices = [
-            index for index, sentence in enumerate(sentences) if _DEPRECATION_RE.search(sentence)
+            index
+            for index, sentence in enumerate(sentences)
+            if _is_deprecation_sentence(sentence, heading_hit)
         ]
         if not matched_indices and not heading_hit:
             continue
         if not matched_indices:
-            matched_indices = list(range(min(2, len(sentences))))
+            matched_indices = [
+                index
+                for index, sentence in enumerate(sentences[:2])
+                if not _PARAMETER_RE.search(sentence)
+            ]
         if not matched_indices:
             continue
+        # Subject relevance: a model doc only deprecates the model when the
+        # sentence names the model (or says "model"); an API doc only when it
+        # names the endpoint/API. Parameter notices were already filtered out.
+        relevant_indices: list[int] = []
+        for index in matched_indices:
+            sentence = sentences[index]
+            if is_model_doc:
+                needles = {slug, title.lower(), (heading or "").lower(), "model"}
+                if not any(needle and needle in sentence.lower() for needle in needles):
+                    continue
+            elif is_api_doc and not heading_hit and not _API_MENTION_RE.search(sentence):
+                continue
+            relevant_indices.append(index)
+        if not relevant_indices:
+            continue
+        matched_indices = relevant_indices
         summary = " ".join(sentences[index] for index in matched_indices[:2])[:400]
         context_parts: list[str] = []
         for index in matched_indices:
@@ -172,7 +252,9 @@ def extract_deprecations(
             if index + 1 < len(sentences) and (index + 1) not in matched_indices:
                 context_parts.append(sentences[index + 1])
         context = " ".join(context_parts)
-        item, kind = _deprecated_item(title, url, heading, body, category)
+        item, kind = _deprecated_item(
+            title, url, heading, body, category, f"{heading or ''} {context}"
+        )
         shutdown = _find_shutdown_date(context)
         replacement = _find_replacement(context)
         code_changes = [
@@ -180,7 +262,7 @@ def extract_deprecations(
             for language, code in _CODE_FENCE_RE.findall(body)
             if code.strip()
         ][:4]
-        key = (item.lower(), shutdown, summary[:60].lower())
+        key = (item.lower(), shutdown, (replacement or "").lower())
         if key in seen:
             continue
         seen.add(key)
@@ -211,6 +293,16 @@ _RATE_RE = re.compile(
     re.IGNORECASE,
 )
 _TABLE_SEPARATOR_RE = re.compile(r"^\|?[\s:\-|]+\|?$")
+_MD_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _clean_markdown(text: str) -> str:
+    """Strip markdown/HTML so table cells read as plain text."""
+    text = _MD_LINK_RE.sub(lambda match: match.group(1), text)
+    text = _HTML_TAG_RE.sub("", text)
+    text = text.replace("`", "").replace("*", "").replace("__", "")
+    return re.sub(r"\s+", " ", text).strip()
 
 
 @dataclass
@@ -218,6 +310,7 @@ class ExtractedPricing:
     kind: str  # price | rate_limit
     label: str
     value_text: str
+    cells: list[str] = field(default_factory=list)
 
 
 def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
@@ -235,27 +328,35 @@ def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
             continue
         heading_match = re.match(r"^#{1,6}\s+(.+)$", line)
         if heading_match:
-            heading = heading_match.group(1).strip()
+            heading = _clean_markdown(heading_match.group(1))
             continue
         if _TABLE_SEPARATOR_RE.match(line):
             continue
-        has_digit = any(char.isdigit() for char in line)
-        is_rate = bool(_RATE_RE.search(line)) and (has_digit or "limit" in line.lower())
-        is_price = bool(_PRICE_RE.search(line)) and (has_digit or "free" in line.lower())
+        cleaned = _clean_markdown(line)
+        has_digit = any(char.isdigit() for char in cleaned)
+        is_rate = bool(_RATE_RE.search(cleaned)) and (has_digit or "limit" in cleaned.lower())
+        is_price = bool(_PRICE_RE.search(cleaned)) and (has_digit or "free" in cleaned.lower())
         if not is_rate and not is_price:
             continue
         kind = "rate_limit" if is_rate else "price"
         if line.startswith("|") and line.endswith("|"):
-            cells = [cell.strip() for cell in line.strip("|").split("|")]
-            label = cells[0][:80] if cells else heading
-            value_text = " | ".join(cells)[:400]
+            cells = [_clean_markdown(cell) for cell in line.strip("|").split("|")]
+            cells = [cell for cell in cells if cell]
+            label = (cells[0] if cells else heading)[:80]
+            value_text = " · ".join(cells)[:400]
+            entry_cells = cells
         else:
             label = heading[:80]
-            value_text = line[:400]
+            value_text = cleaned[:400]
+            entry_cells = []
         if value_text in seen:
             continue
         seen.add(value_text)
-        entries.append(ExtractedPricing(kind=kind, label=label, value_text=value_text))
+        entries.append(
+            ExtractedPricing(
+                kind=kind, label=label, value_text=value_text, cells=entry_cells
+            )
+        )
     return entries
 
 

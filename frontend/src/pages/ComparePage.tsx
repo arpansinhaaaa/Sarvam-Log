@@ -13,8 +13,8 @@ import type { ModelCompareEntry, ModelCompareResponse, ModelItem } from "../type
 const SELECT_CLASS =
   "rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none";
 
-function formatContext(value: number | null): string {
-  if (!value) return "not documented";
+function formatContext(value: number | null): string | null {
+  if (!value) return null;
   if (value >= 1_000_000) {
     const millions = value / 1_000_000;
     return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M tokens`;
@@ -187,143 +187,176 @@ export function ComparePage() {
           hint="Comparison rows are built from indexed model documentation, pricing and rate-limit pages."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-soft">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-surface-2">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-mono text-xs uppercase tracking-wide text-muted">
-                  Attribute
-                </th>
-                {entries.map((entry) => (
-                  <th key={entry.model_id} scope="col" className="px-4 py-3 align-top">
-                    <span className="block font-display text-base font-[460] text-ink">
-                      {entry.name}
-                    </span>
-                    <span className="block font-mono text-xs text-faint">{entry.model_id}</span>
+        <>
+          <p className="mb-2 text-xs text-muted lg:hidden">
+            Scroll sideways to compare all models →
+          </p>
+          <div
+            role="region"
+            aria-label="Model comparison table"
+            tabIndex={0}
+            className="max-h-[75vh] overflow-auto rounded-xl border border-line bg-surface shadow-soft"
+          >
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="sticky top-0 z-20 bg-surface-2">
+                <tr>
+                  <th
+                    scope="col"
+                    className="sticky left-0 top-0 z-30 bg-surface-2 px-4 py-3 font-mono text-xs uppercase tracking-wide text-muted"
+                  >
+                    Attribute
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Status
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3">
-                    <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
-                    {entry.status_note ? (
-                      <p className="mt-1 text-xs text-muted">{entry.status_note}</p>
-                    ) : null}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Modality
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3">
-                    {entry.modalities.length > 0 ? (
-                      <span className="flex flex-wrap gap-1.5">
-                        {entry.modalities.map((value) => (
-                          <Badge key={value} tone="accent">
-                            {value}
-                          </Badge>
-                        ))}
+                  {entries.map((entry) => (
+                    <th
+                      key={entry.model_id}
+                      scope="col"
+                      className="sticky top-0 z-20 bg-surface-2 px-4 py-3 align-top"
+                    >
+                      <span className="block font-display text-base font-[460] text-ink">
+                        {entry.name}
                       </span>
-                    ) : (
-                      "not documented"
-                    )}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Context window
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3 text-ink">
-                    {formatContext(entry.context_window)}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Documented languages
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3 text-ink">
-                    {entry.documented_languages.length > 0
-                      ? entry.documented_languages.join(", ")
-                      : "not documented"}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Pricing
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3 text-ink">
-                    {entry.pricing.length > 0 ? (
-                      <ul className="space-y-1">
-                        {entry.pricing.map((line) => (
-                          <li key={line} className="font-mono text-xs">
-                            {line}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      "not documented"
-                    )}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Rate limits
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3 text-ink">
-                    {entry.rate_limits.length > 0 ? (
-                      <ul className="space-y-1">
-                        {entry.rate_limits.map((line) => (
-                          <li key={line} className="font-mono text-xs">
-                            {line}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      "not documented"
-                    )}
-                  </td>
-                ))}
-              </tr>
-              <tr>
-                <th scope="row" className="px-4 py-3 font-medium text-muted">
-                  Source
-                </th>
-                {entries.map((entry) => (
-                  <td key={entry.model_id} className="px-4 py-3 text-xs text-muted">
-                    {entry.url ? (
-                      <>
-                        <ExternalLink href={entry.url} className="hl-link text-xs">
-                          Documentation
-                        </ExternalLink>
-                        <p className="mt-1">
-                          Last changed: <Timestamp value={entry.last_changed_at} />
+                      <span className="block font-mono text-xs text-faint">{entry.model_id}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Status
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3">
+                      <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
+                      {entry.status_note ? (
+                        <p className="mt-1 text-xs text-muted">{entry.status_note}</p>
+                      ) : null}
+                      {entry.status_url ? (
+                        <p className="mt-1 text-xs">
+                          <ExternalLink href={entry.status_url} className="hl-link text-xs">
+                            {entry.status_source_title
+                              ? `Deprecation source: ${entry.status_source_title}`
+                              : "Deprecation source"}
+                          </ExternalLink>
                         </p>
-                      </>
-                    ) : (
-                      "not documented"
-                    )}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                      ) : null}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Modality
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3">
+                      {entry.modalities.length > 0 ? (
+                        <span className="flex flex-wrap gap-1.5">
+                          {entry.modalities.map((value) => (
+                            <Badge key={value} tone="accent">
+                              {value}
+                            </Badge>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="text-muted">not documented</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Context window
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3 text-ink">
+                      {formatContext(entry.context_window) ?? (
+                        <span className="text-muted">not documented</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Documented languages
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3 text-ink">
+                      {entry.documented_languages.length > 0 ? (
+                        entry.documented_languages.join(", ")
+                      ) : (
+                        <span className="text-muted">not documented</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Pricing
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3 text-ink">
+                      {entry.pricing.length > 0 ? (
+                        <ul className="space-y-1">
+                          {entry.pricing.map((line) => (
+                            <li key={line} className="font-mono text-xs">
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-muted">not documented</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Rate limits
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3 text-ink">
+                      {entry.rate_limits.length > 0 ? (
+                        <ul className="space-y-1">
+                          {entry.rate_limits.map((line) => (
+                            <li key={line} className="font-mono text-xs">
+                              {line}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-muted">not documented</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                    Source
+                  </th>
+                  {entries.map((entry) => (
+                    <td key={entry.model_id} className="px-4 py-3 text-xs text-muted">
+                      {entry.url ? (
+                        <>
+                          <ExternalLink href={entry.url} className="hl-link text-xs">
+                            Documentation
+                          </ExternalLink>
+                          <p className="mt-1">
+                            Last verified: <Timestamp value={entry.indexed_at} />
+                          </p>
+                          <p className="mt-1">
+                            Last changed: <Timestamp value={entry.last_changed_at} />
+                          </p>
+                        </>
+                      ) : (
+                        <span className="text-muted">not documented</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

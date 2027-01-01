@@ -6,6 +6,7 @@ change events — no hardcoded model or pricing claims (Rules §13 UI data rules
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from sqlalchemy import func, or_, select
@@ -36,7 +37,7 @@ from app.schemas.browse import (
     UpdateOut,
     UpdatePage,
 )
-from app.services.freshness import index_health, last_successful_sync_at
+from app.services.freshness import index_health, last_successful_sync_at, source_health
 
 # --- Update categories (What's New filters, PRD §7.2) ---
 UPDATE_FILTERS = {
@@ -81,6 +82,19 @@ _CONTEXT_SHORT_RE = re.compile(
     r"(\d+(?:\.\d+)?)\s*([kKmM])\s*(?:-|\s)?(?:token|tokens|context)",
     re.IGNORECASE,
 )
+_CONTEXT_WINDOW_RE = re.compile(
+    r"(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?\s*(?:-|\s)?(?:token|tokens)?\s*context(?:\s+window)?",
+    re.IGNORECASE,
+)
+_CONTEXT_BEFORE_RE = re.compile(
+    r"context(?:\s+window)?[^.\n]{0,40}?(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?\s*(?:token|tokens)?",
+    re.IGNORECASE,
+)
+_PRICING_LINE_RE = re.compile(
+    r"(₹|\$|€|\bRs\.?\b|\bINR\b|\bUSD\b|\bprice\b|\bpricing\b|\bcost\b|"
+    r"\bper\s+1[KkMm]\b|\bper\s+1,?000\b|\bper\s+token\b|\bper\s+character\b|\bcredits?\b)",
+    re.IGNORECASE,
+)
 _MODALITY_ORDER = ["text", "tts", "asr", "translation", "vision", "embeddings"]
 
 
@@ -116,10 +130,16 @@ async def list_sources(db: AsyncSession, page: int, per_page: int, q: str | None
             count_stmt = count_stmt.where(or_(Source.title.ilike(f"%{q}%"), Source.url.ilike(f"%{q}%")))
         total = (await db.execute(count_stmt)).scalar() or 0
 
-    items = [
-        SourceOut(document_count=doc_count, **_source_kwargs(source))
-        for source, doc_count, _total in rows
-    ]
+    items = []
+    now = datetime.now(timezone.utc)
+    for source, doc_count, _total in rows:
+        is_stale, is_failed = source_health(source, now)
+        items.append(
+            SourceOut(
+                document_count=doc_count,
+                **_source_kwargs(source, is_stale=is_stale, is_failed=is_failed),
+            )
+        )
     total_documents = (await db.execute(select(func.count()).select_from(Document))).scalar() or 0
     total_sources = (await db.execute(select(func.count()).select_from(Source))).scalar() or 0
     active_sources = (
@@ -130,6 +150,8 @@ async def list_sources(db: AsyncSession, page: int, per_page: int, q: str | None
         total_documents=total_documents,
         total_sources=total_sources,
         active_sources=active_sources,
+        healthy_sources=health.get("sources_healthy", 0),
+        zero_document_sources=health.get("sources_zero_documents", 0),
         last_successful_sync_at=await last_successful_sync_at(db),
         stale_sources=health.get("sources_stale", 0),
         failed_sources=health.get("sources_failed", 0),
@@ -143,7 +165,7 @@ async def list_sources(db: AsyncSession, page: int, per_page: int, q: str | None
     )
 
 
-def _source_kwargs(source: Source) -> dict:
+def _source_kwargs(source: Source, *, is_stale: bool = False, is_failed: bool = False) -> dict:
     return dict(
         id=source.id,
         url=source.url,
@@ -157,6 +179,8 @@ def _source_kwargs(source: Source) -> dict:
         last_checked_at=source.last_checked_at,
         last_successful_sync_at=source.last_successful_sync_at,
         last_failure_at=source.last_failure_at,
+        is_stale=is_stale,
+        is_failed=is_failed,
     )
 
 
@@ -172,6 +196,7 @@ async def get_source(db: AsyncSession, source_id: str) -> SourceDetail | None:
             .limit(50)
         )
     ).scalars().all()
+    is_stale, is_failed = source_health(source)
     return SourceDetail(
         documents=[
             DocumentSummary(
@@ -187,7 +212,7 @@ async def get_source(db: AsyncSession, source_id: str) -> SourceDetail | None:
             )
             for d in docs
         ],
-        **_source_kwargs(source),
+        **_source_kwargs(source, is_stale=is_stale, is_failed=is_failed),
     )
 
 
@@ -742,25 +767,47 @@ def _modalities(model_id: str, name: str, content: str) -> list[str]:
     return [value for value in _MODALITY_ORDER if value in found]
 
 
+def _token_value(number: str, unit: str | None) -> int | None:
+    try:
+        value = float(number.replace(",", ""))
+    except ValueError:
+        return None
+    if unit:
+        value *= 1_000_000 if unit.lower() == "m" else 1000
+    result = int(value)
+    return result if result >= 1000 else None
+
+
 def _context_window(content: str) -> int | None:
-    values: list[int] = []
-    for match in _CONTEXT_TOKEN_RE.finditer(content):
-        try:
-            value = int(match.group(1).replace(",", ""))
-        except ValueError:
+    """Documented context window, preferring context-specific mentions.
+
+    Pricing lines such as "Rs 10 per 1M tokens" are ignored so a per-token
+    price never beats a real "128K context window" statement.
+    """
+    context_values: list[int] = []
+    generic_values: list[int] = []
+    for line in content.split("\n"):
+        if _PRICING_LINE_RE.search(line):
             continue
-        if value >= 1000:
-            values.append(value)
-    for match in _CONTEXT_SHORT_RE.finditer(content):
-        try:
-            number = float(match.group(1))
-        except ValueError:
-            continue
-        unit = match.group(2).lower()
-        value = int(number * (1_000_000 if unit == "m" else 1000))
-        if value >= 1000:
-            values.append(value)
-    return max(values) if values else None
+        for match in _CONTEXT_WINDOW_RE.finditer(line):
+            value = _token_value(match.group(1), match.group(2))
+            if value:
+                context_values.append(value)
+        for match in _CONTEXT_BEFORE_RE.finditer(line):
+            value = _token_value(match.group(1), match.group(2))
+            if value:
+                context_values.append(value)
+        for match in _CONTEXT_TOKEN_RE.finditer(line):
+            value = _token_value(match.group(1), None)
+            if value:
+                generic_values.append(value)
+        for match in _CONTEXT_SHORT_RE.finditer(line):
+            value = _token_value(match.group(1), match.group(2))
+            if value:
+                generic_values.append(value)
+    if context_values:
+        return max(context_values)
+    return max(generic_values) if generic_values else None
 
 
 def _endpoints_in(content: str) -> list[str]:

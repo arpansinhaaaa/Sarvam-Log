@@ -6,7 +6,7 @@ admin feedback analytics and the extended health payload.
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -423,4 +423,267 @@ def test_health_includes_index_health_fields(client, seeded):
     assert body["sources_active"] == 2
     assert "sources_stale" in body
     assert "sources_failed" in body
+    assert "sources_healthy" in body
+    assert "sources_zero_documents" in body
     assert "last_job" in body
+
+
+async def _add_doc(
+    db_session,
+    source,
+    *,
+    url: str,
+    title: str,
+    category: str,
+    content: str,
+    publication_date: datetime | None = None,
+):
+    doc = Document(
+        source_id=source.id,
+        canonical_url=url,
+        original_url=url,
+        title=title,
+        category=category,
+        language="en-IN",
+    )
+    db_session.add(doc)
+    await db_session.flush()
+    version = DocumentVersion(
+        document_id=doc.id,
+        version_number=1,
+        content=content,
+        content_hash=f"h-{doc.id}",
+        publication_date=publication_date,
+        last_changed_at=publication_date or datetime(2026, 12, 24, 9, tzinfo=timezone.utc),
+        indexed_at=publication_date or datetime(2026, 12, 24, 9, tzinfo=timezone.utc),
+    )
+    db_session.add(version)
+    await db_session.flush()
+    doc.current_version_id = version.id
+    return doc, version
+
+
+def test_stats_examples_total_matches_examples_endpoint(client, seeded):
+    stats = client.get("/api/stats").json()
+    examples = client.get("/api/examples").json()
+    assert stats["examples_total"] == examples["meta"]["total"]
+    assert examples["pages_count"] >= 1
+
+
+async def test_compare_ignores_parameter_deprecation_and_reports_model_deprecation(
+    client, db_session, seeded
+):
+    docs_source = seeded["docs_source"]
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/token-factory/models/sarvam-33b",
+        title="Sarvam-33B",
+        category="model_doc",
+        content="# Sarvam-33B\n\nThe `temperature` parameter is deprecated.\n",
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/token-factory/models/sarvam-old",
+        title="Sarvam-Old",
+        category="model_doc",
+        content=(
+            "# Sarvam-Old\n\n## Sunset\n\n"
+            "This model is deprecated and will be shut down on 2026-12-31. "
+            "Migrate to sarvam-105b.\n"
+        ),
+    )
+    await db_session.commit()
+
+    response = client.get("/api/models/compare", params={"ids": "sarvam-33b,sarvam-old"})
+    assert response.status_code == 200
+    by_id = {item["model_id"]: item for item in response.json()["items"]}
+    assert by_id["sarvam-33b"]["status"] == "active"
+    assert by_id["sarvam-old"]["status"] == "deprecated"
+    assert (
+        by_id["sarvam-old"]["status_url"]
+        == "https://docs.sarvam.ai/api/token-factory/models/sarvam-old"
+    )
+    assert by_id["sarvam-old"]["status_source_title"] == "Sarvam Docs"
+
+
+async def test_pricing_excludes_non_pricing_categories_and_dedupes(client, db_session, seeded):
+    docs_source = seeded["docs_source"]
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b-copy",
+        title="Sarvam-105B copy",
+        category="model_doc",
+        content=(
+            "# Sarvam-105B\n\n"
+            "| Model | Price |\n"
+            "|---|---|\n"
+            "| Sarvam-105B | Rs 10 per 1M tokens |\n"
+        ),
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://www.sarvam.ai/terms",
+        title="Terms",
+        category="legal",
+        content="# Terms\n\nRate limit: 999 requests per minute.\n",
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://www.sarvam.ai/blog/pricing-post",
+        title="Blog pricing",
+        category="blog",
+        content="# Blog\n\nPricing: Rs 99 per 1M tokens.\n",
+    )
+    await db_session.commit()
+
+    body = client.get("/api/pricing").json()
+    values = [item["value_text"] for item in body["items"]]
+    assert not any("999 requests" in value for value in values)
+    assert not any("Rs 99" in value for value in values)
+    matching = [item for item in body["items"] if "Rs 10 per 1M tokens" in item["value_text"]]
+    assert len(matching) == 1
+    assert matching[0]["source_title"] == "Sarvam API Pricing"
+    assert matching[0]["cells"] == ["Sarvam-105B", "Rs 10 per 1M tokens"]
+
+
+async def test_deprecations_dedupe_across_docs_prefers_authoritative(client, db_session, seeded):
+    blog_source = Source(
+        url="https://www.sarvam.ai/blog",
+        domain="www.sarvam.ai",
+        title="Sarvam Blog",
+        category="blog",
+        source_type="website",
+        reliability="official",
+    )
+    db_session.add(blog_source)
+    await db_session.flush()
+    await _add_doc(
+        db_session,
+        blog_source,
+        url="https://www.sarvam.ai/blog/deprecation",
+        title="Deprecation blog",
+        category="blog",
+        content=(
+            "# Changelog\n\n## Deprecation\n\n"
+            "The `GET /v1/old` endpoint is deprecated and will be shut down on 2026-06-30. "
+            "Use `GET /v2/new` instead.\n"
+        ),
+    )
+    await db_session.commit()
+
+    items = client.get("/api/deprecations").json()["items"]
+    assert len(items) == 1
+    assert items[0]["source_title"] == "Sarvam Docs"
+
+
+async def test_examples_dedupe_across_docs_and_counts(client, db_session, seeded):
+    docs_source = seeded["docs_source"]
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/api-guides-tutorials/chat/example",
+        title="Chat guide",
+        category="documentation",
+        content="# Chat\n\n```python\nprint(\"hello\")\n```\n",
+    )
+    await db_session.commit()
+
+    body = client.get("/api/examples").json()
+    assert body["meta"]["total"] == 3
+    assert body["pages_count"] == 3
+    assert body["facets"]["language_counts"]["python"] == 2
+    assert body["facets"]["language_counts"]["bash"] == 1
+
+
+async def test_sources_summary_health_and_zero_doc(client, db_session, seeded):
+    now = datetime.now(timezone.utc)
+    docs_source = seeded["docs_source"]
+    pricing_source = seeded["pricing_source"]
+    docs_source.last_successful_sync_at = now
+    docs_source.last_failure_at = None
+    pricing_source.last_successful_sync_at = now - timedelta(hours=1)
+    pricing_source.last_failure_at = now
+    zero_source = Source(
+        url="https://docs.sarvam.ai/llms.txt",
+        domain="docs.sarvam.ai",
+        title="Docs index",
+        category="documentation",
+        source_type="index",
+        reliability="official",
+        is_active=True,
+        check_interval_hours=6,
+    )
+    db_session.add(zero_source)
+    await db_session.commit()
+
+    body = client.get("/api/sources").json()
+    summary = body["summary"]
+    assert summary["total_sources"] == 3
+    assert summary["active_sources"] == 3
+    assert summary["healthy_sources"] == 1
+    assert summary["stale_sources"] == 1
+    assert summary["failed_sources"] == 1
+    assert summary["zero_document_sources"] == 1
+    by_title = {item["title"]: item for item in body["items"]}
+    assert by_title["Sarvam Docs"]["is_stale"] is False
+    assert by_title["Sarvam Docs"]["is_failed"] is False
+    assert by_title["Sarvam API Pricing"]["is_failed"] is True
+    assert by_title["Docs index"]["is_stale"] is True
+
+    health = client.get("/api/health").json()
+    assert health["sources_healthy"] == 1
+    assert health["sources_zero_documents"] == 1
+
+
+async def test_changes_total_matches_changes_endpoint(client, db_session, seeded):
+    docs_source = seeded["docs_source"]
+    website_doc = Document(
+        source_id=docs_source.id,
+        canonical_url="https://www.sarvam.ai/",
+        original_url="https://www.sarvam.ai/",
+        title="Home",
+        category="website",
+        language="en-IN",
+    )
+    db_session.add(website_doc)
+    await db_session.flush()
+    old_version = DocumentVersion(
+        document_id=website_doc.id,
+        version_number=1,
+        content="# Home\n\nOld.",
+        content_hash="w-old",
+        last_changed_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+    )
+    new_version = DocumentVersion(
+        document_id=website_doc.id,
+        version_number=2,
+        content="# Home\n\nNew.",
+        content_hash="w-new",
+        previous_version_id=old_version.id,
+        last_changed_at=datetime(2026, 12, 23, 12, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 23, 12, tzinfo=timezone.utc),
+    )
+    db_session.add_all([old_version, new_version])
+    await db_session.flush()
+    website_doc.current_version_id = new_version.id
+    db_session.add(
+        ChangeEvent(
+            document_id=website_doc.id,
+            old_version_id=old_version.id,
+            new_version_id=new_version.id,
+            change_summary="1 line(s) changed.",
+            summary_kind="diff",
+            detected_at=datetime(2026, 12, 23, 12, tzinfo=timezone.utc),
+        )
+    )
+    await db_session.commit()
+
+    stats = client.get("/api/stats").json()
+    changes = client.get("/api/changes").json()
+    assert stats["changes_total"] == changes["meta"]["total"] == 1

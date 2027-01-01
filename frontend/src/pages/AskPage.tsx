@@ -350,7 +350,7 @@ export function AskPage() {
                 6 languages
               </span>
             </div>
-            <h1 className="font-display text-[clamp(2.5rem,6vw,5rem)] font-[460] lowercase leading-[0.98] tracking-tight text-ink">
+            <h1 className="font-display text-[clamp(2.5rem,6vw,5rem)] font-[460] lowercase leading-[0.98] tracking-tight text-ink xl:w-max xl:whitespace-nowrap">
               ask about <span className="hl hl-peach">Sarvam</span> anything
             </h1>
             <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-muted">

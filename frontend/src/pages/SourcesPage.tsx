@@ -56,15 +56,23 @@ function SourceCard({ source }: { source: Source }) {
             {source.is_active ? "active" : "inactive"}
           </Badge>
         </span>
+        {source.is_stale ? <Badge tone="warn">stale</Badge> : null}
+        {source.is_failed ? <Badge tone="bad">failed</Badge> : null}
       </div>
       <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <span>
           Last checked: <Timestamp value={source.last_checked_at} /> (every {source.check_interval_hours}h)
         </span>
         <span>
-          Last successful sync: <Timestamp value={source.last_successful_sync_at} />
+          Last source sync: <Timestamp value={source.last_successful_sync_at} />
         </span>
-        {source.document_count !== null ? <span>{source.document_count} docs</span> : null}
+        {source.document_count !== null ? (
+          <span>
+            {source.document_count === 0
+              ? "0 docs · index/hub"
+              : `${source.document_count} docs`}
+          </span>
+        ) : null}
       </p>
     </li>
   );
@@ -157,53 +165,84 @@ export function SourcesPage() {
       ) : (
         <>
           {summary ? (
-            <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3 lg:grid-cols-5">
-              <div>
-                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
-                  Indexed documents
-                </p>
-                <p className="mt-1 font-display text-xl font-[460] text-ink">
-                  {summary.total_documents}
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
-                  Active sources
-                </p>
-                <p className="mt-1 font-display text-xl font-[460] text-ink">
-                  {summary.active_sources} of {summary.total_sources}
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
-                  Stale / failed
-                </p>
-                <p className="mt-1 font-display text-xl font-[460] text-ink">
-                  {summary.stale_sources} / {summary.failed_sources}
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
-                  Last successful sync
-                </p>
-                <p className="mt-1 text-sm text-ink">
-                  <Timestamp value={summary.last_successful_sync_at} />
-                </p>
-              </div>
-              <div>
-                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
-                  Last job
-                </p>
-                <p className="mt-1 text-sm text-ink">
-                  {summary.last_job_status ?? "not available"}
-                </p>
-                {summary.last_job_completed_at ? (
-                  <p className="mt-0.5 text-xs text-muted">
-                    <Timestamp value={summary.last_job_completed_at} />
+            <>
+              <div className="mb-4 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3 lg:grid-cols-4">
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Indexed documents
                   </p>
-                ) : null}
+                  <p className="mt-1 font-display text-xl font-[460] text-ink">
+                    {summary.total_documents}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Sources enabled
+                  </p>
+                  <p className="mt-1 font-display text-xl font-[460] text-ink">
+                    {summary.active_sources} of {summary.total_sources}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">in the registry</p>
+                </div>
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Healthy
+                  </p>
+                  <p className="mt-1 font-display text-xl font-[460] text-ink">
+                    {summary.healthy_sources ?? 0}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Stale
+                  </p>
+                  <p className="mt-1 font-display text-xl font-[460] text-ink">
+                    {summary.stale_sources}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Failed
+                  </p>
+                  <p className="mt-1 font-display text-xl font-[460] text-ink">
+                    {summary.failed_sources}
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Last successful run
+                  </p>
+                  <p className="mt-1 text-sm text-ink">
+                    <Timestamp value={summary.last_successful_sync_at} />
+                  </p>
+                </div>
+                <div>
+                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    Last job
+                  </p>
+                  <p className="mt-1 text-sm text-ink">
+                    {summary.last_job_status ?? "not available"}
+                  </p>
+                  {summary.last_job_completed_at ? (
+                    <p className="mt-0.5 text-xs text-muted">
+                      <Timestamp value={summary.last_job_completed_at} />
+                    </p>
+                  ) : null}
+                </div>
               </div>
-            </div>
+              <p
+                data-testid="sources-health-definitions"
+                className="mb-6 text-xs leading-relaxed text-muted"
+              >
+                Enabled means active in the source registry. Healthy means enabled and synced within
+                twice its check interval with no newer failure. Stale means no successful sync within
+                twice its check interval. Failed means the last failure is newer than the last
+                successful sync. {summary.zero_document_sources ?? 0} source(s) have 0 documents:
+                these are index or hub rows, and their discovered pages are attributed to the
+                matching docs source. Last successful run is the latest ingestion job that
+                completed; each source's own sync time updates when its pages are processed.
+              </p>
+            </>
           ) : null}
           {/* Desktop (xl+): the full registry table, showing the column set
               that fits each width. Rows stay compact and uniformly sized. */}
@@ -230,7 +269,7 @@ export function SourcesPage() {
                     Last checked
                   </th>
                   <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-medium">
-                    Last successful sync
+                    Last source sync
                   </th>
                   <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-medium xl:table-cell">
                     Docs
@@ -267,11 +306,13 @@ export function SourcesPage() {
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-3">
-                        <span className="flex items-center gap-1.5">
+                        <span className="flex flex-wrap items-center gap-1.5">
                           <StatusDot tone={source.is_active ? "ok" : "bad"} />
                           <Badge tone={source.is_active ? "ok" : "bad"}>
                             {source.is_active ? "active" : "inactive"}
                           </Badge>
+                          {source.is_stale ? <Badge tone="warn">stale</Badge> : null}
+                          {source.is_failed ? <Badge tone="bad">failed</Badge> : null}
                         </span>
                       </td>
                       <td className="hidden whitespace-nowrap px-2.5 py-3 text-xs text-muted 2xl:table-cell">
@@ -281,7 +322,11 @@ export function SourcesPage() {
                         <Timestamp value={source.last_successful_sync_at} />
                       </td>
                       <td className="hidden whitespace-nowrap px-2.5 py-3 text-xs text-muted xl:table-cell">
-                        {source.document_count !== null ? source.document_count : "—"}
+                        {source.document_count === null
+                          ? "—"
+                          : source.document_count === 0
+                            ? "0 · index/hub"
+                            : source.document_count}
                       </td>
                     </tr>
                   );

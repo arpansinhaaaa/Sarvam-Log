@@ -48,6 +48,18 @@ def test_context_window_extracts_token_counts():
     assert _context_window("No context documented.") is None
 
 
+def test_context_window_ignores_pricing_lines():
+    content = (
+        "# Sarvam-105B\n\n"
+        "Flagship model with a 128K context window.\n\n"
+        "## Pricing\n\n"
+        "Input Rs 10 per 1M tokens.\n"
+    )
+    assert _context_window(content) == 128000
+    assert _context_window("Input Rs 10 per 1M tokens.") is None
+    assert _context_window("Context window of 1M tokens.") == 1_000_000
+
+
 def test_product_for_url_uses_the_path_segment():
     assert _product_for_url("https://docs.sarvam.ai/api-reference/chat/completions") == "chat"
     assert (

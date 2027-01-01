@@ -33,28 +33,48 @@ async def last_successful_sync_at(db: AsyncSession) -> datetime | None:
     return _aware(result.scalar())
 
 
+def source_health(source: Source, now: datetime | None = None) -> tuple[bool, bool]:
+    """Return (stale, failed) for one source using the shared definition.
+
+    A source is stale when its last successful sync is older than twice its
+    check interval (or it has never synced); failed when its last failure is
+    newer than its last successful sync. Inactive sources are neither.
+    """
+    if not source.is_active:
+        return False, False
+    now = now or datetime.now(timezone.utc)
+    last_success = _aware(source.last_successful_sync_at)
+    last_failure = _aware(source.last_failure_at)
+    stale = last_success is None or (now - last_success) > timedelta(
+        hours=max(1, source.check_interval_hours) * 2
+    )
+    failed = last_failure is not None and (last_success is None or last_failure > last_success)
+    return stale, failed
+
+
 async def index_health(db: AsyncSession) -> dict:
     """Source staleness/failure counts and the latest ingestion job.
 
     A source is stale when its last successful sync is older than twice its
     check interval (or it has never synced); failed when its last failure is
-    newer than its last successful sync.
+    newer than its last successful sync. Healthy sources are active sources
+    that are neither stale nor failed.
     """
     now = datetime.now(timezone.utc)
     sources = (await db.execute(select(Source))).scalars().all()
     stale = 0
     failed = 0
+    healthy = 0
     for source in sources:
         if not source.is_active:
             continue
-        last_success = _aware(source.last_successful_sync_at)
-        last_failure = _aware(source.last_failure_at)
-        if last_success is None or (now - last_success) > timedelta(
-            hours=max(1, source.check_interval_hours) * 2
-        ):
+        is_stale, is_failed = source_health(source, now)
+        if is_stale:
             stale += 1
-        if last_failure is not None and (last_success is None or last_failure > last_success):
+        if is_failed:
             failed += 1
+        if not is_stale and not is_failed:
+            healthy += 1
     last_job = (
         await db.execute(
             select(IngestionJob).order_by(IngestionJob.started_at.desc()).limit(1)
@@ -63,12 +83,22 @@ async def index_health(db: AsyncSession) -> dict:
     documents_total = (
         await db.execute(select(func.count()).select_from(Document))
     ).scalar() or 0
+    doc_counts = dict(
+        (
+            await db.execute(
+                select(Document.source_id, func.count()).group_by(Document.source_id)
+            )
+        ).all()
+    )
+    zero_documents = sum(1 for source in sources if doc_counts.get(source.id, 0) == 0)
     return {
         "documents_total": documents_total,
         "sources_total": len(sources),
         "sources_active": sum(1 for source in sources if source.is_active),
+        "sources_healthy": healthy,
         "sources_stale": stale,
         "sources_failed": failed,
+        "sources_zero_documents": zero_documents,
         "last_job_status": last_job.status if last_job else None,
         "last_job_completed_at": _aware(last_job.completed_at) if last_job else None,
         "last_job": (

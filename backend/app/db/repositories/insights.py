@@ -16,6 +16,8 @@ from urllib.parse import urlparse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cached
+from app.core.config import settings
 from app.db.models import (
     ChangeEvent,
     Document,
@@ -72,6 +74,39 @@ _CATEGORY_WEIGHT = {
     "legal": 2,
     "github": 2,
     "website": 1,
+}
+
+# Authority order when the same fact appears in several documents.
+_AUTHORITY_ORDER = {
+    "model_doc": 0,
+    "api_reference": 1,
+    "changelog": 2,
+    "documentation": 3,
+    "pricing": 4,
+    "blog": 5,
+    "github": 6,
+    "github_release": 7,
+    "legal": 8,
+    "website": 9,
+}
+_PRICING_CATEGORY_ORDER = {
+    "pricing": 0,
+    "model_doc": 1,
+    "api_reference": 2,
+    "documentation": 3,
+}
+_PRICING_CATEGORIES = tuple(_PRICING_CATEGORY_ORDER)
+_EXAMPLE_CATEGORY_ORDER = {
+    "api_reference": 0,
+    "documentation": 1,
+    "model_doc": 2,
+    "blog": 3,
+    "github": 4,
+    "github_release": 5,
+    "changelog": 6,
+    "pricing": 7,
+    "legal": 8,
+    "website": 9,
 }
 
 _DEPRECATION_SQL_PATTERNS = (
@@ -294,6 +329,7 @@ async def get_stats(db: AsyncSession) -> StatsOut:
             .where(Document.category != "website")
         )
     ).scalar() or 0
+    examples_total = len(await _cached_examples(db))
     job_rows = (
         await db.execute(select(IngestionJob.status, func.count()).group_by(IngestionJob.status))
     ).all()
@@ -305,6 +341,7 @@ async def get_stats(db: AsyncSession) -> StatsOut:
         apis_total=apis_total,
         updates_total=updates_total,
         changes_total=changes_total,
+        examples_total=examples_total,
         last_successful_sync_at=await last_successful_sync_at(db),
         ingestion_job_counts={str(status): count for status, count in job_rows},
         generated_at=datetime.now(timezone.utc),
@@ -433,7 +470,6 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
     ]
     rows = await _current_rows(db, *filters, limit=400)
     guides: list[DeprecationGuide] = []
-    seen: set[tuple] = set()
     for version, document, source in rows:
         extracted = extract_deprecations(
             version.content,
@@ -442,15 +478,6 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
             category=document.category,
         )
         for item in extracted:
-            key = (
-                document.id,
-                item.deprecated_item.lower(),
-                item.shutdown_date,
-                item.summary[:60].lower(),
-            )
-            if key in seen:
-                continue
-            seen.add(key)
             guides.append(
                 DeprecationGuide(
                     id=f"{document.id}:{len(guides)}",
@@ -471,14 +498,47 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
                     last_verified_at=_last_verified(version),
                 )
             )
+    # Prefer authoritative categories, then the freshest verification, and
+    # collapse the same notice repeated across documents.
     guides.sort(
+        key=lambda guide: (
+            _AUTHORITY_ORDER.get(guide.category, 99),
+            -(guide.last_verified_at.timestamp() if guide.last_verified_at else 0),
+        )
+    )
+    deduped: list[DeprecationGuide] = []
+    by_key: dict[tuple, DeprecationGuide] = {}
+    for guide in guides:
+        key = (
+            guide.deprecated_item.lower(),
+            guide.shutdown_date,
+            (guide.replacement or "").lower(),
+        )
+        existing = by_key.get(key)
+        if existing is not None:
+            if not existing.code_changes and guide.code_changes:
+                existing.code_changes = guide.code_changes
+            continue
+        by_key[key] = guide
+        deduped.append(guide)
+    for index, guide in enumerate(deduped):
+        guide.id = f"{guide.document_id}:{index}"
+    deduped.sort(
         key=lambda guide: (
             guide.shutdown_date is None,
             guide.shutdown_date or date.max,
             -(guide.last_verified_at.timestamp() if guide.last_verified_at else 0),
         )
     )
-    return guides
+    return deduped
+
+
+async def _cached_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
+    return await cached(
+        "insights:deprecations:all",
+        settings.browse_cache_ttl_seconds,
+        lambda: _all_deprecations(db),
+    )
 
 
 async def list_deprecations(
@@ -487,7 +547,7 @@ async def list_deprecations(
     per_page: int,
     q: str | None = None,
 ) -> DeprecationPage:
-    guides = await _all_deprecations(db)
+    guides = await _cached_deprecations(db)
     if q and q.strip():
         needle = q.strip().lower()
         guides = [
@@ -509,7 +569,7 @@ async def list_deprecations(
 
 async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     filters = [
-        Document.category != "website",
+        Document.category.in_(_PRICING_CATEGORIES),
         or_(
             Document.category == "pricing",
             *[DocumentVersion.content.ilike(pattern) for pattern in _PRICING_SQL_PATTERNS],
@@ -517,19 +577,15 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     ]
     rows = await _current_rows(db, *filters, limit=300)
     entries: list[PricingEntry] = []
-    seen: set[tuple] = set()
     for version, document, source in rows:
         for index, item in enumerate(extract_pricing_entries(version.content)):
-            key = (document.id, item.kind, item.value_text)
-            if key in seen:
-                continue
-            seen.add(key)
             entries.append(
                 PricingEntry(
                     id=f"{document.id}:{index}",
                     kind=item.kind,
                     label=item.label,
                     value_text=item.value_text,
+                    cells=item.cells,
                     source_title=source.title or source.domain,
                     url=document.canonical_url,
                     category=document.category,
@@ -538,14 +594,42 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
                     last_verified_at=_last_verified(version),
                 )
             )
+    # Prefer the pricing page over a model/API page, then the latest verified
+    # copy, and dedupe the same line repeated across documents.
     entries.sort(
+        key=lambda entry: (
+            _PRICING_CATEGORY_ORDER.get(entry.category, 99),
+            -(entry.last_verified_at.timestamp() if entry.last_verified_at else 0),
+            entry.source_title.lower(),
+            entry.label.lower(),
+        )
+    )
+    deduped: list[PricingEntry] = []
+    seen: set[tuple[str, str]] = set()
+    for entry in entries:
+        key = (entry.kind, re.sub(r"\s+", " ", entry.value_text).strip().lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(entry)
+    for index, entry in enumerate(deduped):
+        entry.id = f"{entry.document_id}:{index}"
+    deduped.sort(
         key=lambda entry: (
             -(entry.last_verified_at.timestamp() if entry.last_verified_at else 0),
             entry.source_title.lower(),
             entry.label.lower(),
         )
     )
-    return entries
+    return deduped
+
+
+async def _cached_pricing(db: AsyncSession) -> list[PricingEntry]:
+    return await cached(
+        "insights:pricing:all",
+        settings.browse_cache_ttl_seconds,
+        lambda: _all_pricing_entries(db),
+    )
 
 
 async def list_pricing(
@@ -555,7 +639,7 @@ async def list_pricing(
     q: str | None = None,
     kind: str | None = None,
 ) -> PricingPage:
-    entries = await _all_pricing_entries(db)
+    entries = await _cached_pricing(db)
     if kind and kind != "all":
         entries = [entry for entry in entries if entry.kind == kind]
     if q and q.strip():
@@ -679,16 +763,44 @@ async def _all_examples(db: AsyncSession) -> list[ExampleOut]:
                     url=document.canonical_url,
                     product=product,
                     category=document.category,
+                    document_id=document.id,
                     indexed_at=_last_verified(version),
                 )
             )
+    # Prefer API reference pages, then the freshest copy, and show the same
+    # snippet once even when several pages repeat it.
     examples.sort(
+        key=lambda example: (
+            _EXAMPLE_CATEGORY_ORDER.get(example.category, 99),
+            -(example.indexed_at.timestamp() if example.indexed_at else 0),
+            example.doc_title.lower(),
+        )
+    )
+    deduped: list[ExampleOut] = []
+    seen: set[tuple[str, str]] = set()
+    for example in examples:
+        key = (example.language, re.sub(r"\s+", " ", example.code).strip())
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(example)
+    for index, example in enumerate(deduped):
+        example.id = f"{example.document_id}:{index}"
+    deduped.sort(
         key=lambda example: (
             -(example.indexed_at.timestamp() if example.indexed_at else 0),
             example.doc_title.lower(),
         )
     )
-    return examples
+    return deduped
+
+
+async def _cached_examples(db: AsyncSession) -> list[ExampleOut]:
+    return await cached(
+        "insights:examples:all",
+        settings.browse_cache_ttl_seconds,
+        lambda: _all_examples(db),
+    )
 
 
 async def list_examples(
@@ -699,14 +811,21 @@ async def list_examples(
     language: str | None = None,
     product: str | None = None,
 ) -> ExamplePage:
-    all_examples = await _all_examples(db)
+    all_examples = await _cached_examples(db)
     languages = [
         value
         for value in ("python", "javascript", "bash")
         if any(example.language == value for example in all_examples)
     ]
     products = sorted({example.product for example in all_examples if example.product})
-    facets = ExampleFacets(languages=languages, products=products)
+    language_counts = Counter(example.language for example in all_examples)
+    product_counts = Counter(example.product for example in all_examples if example.product)
+    facets = ExampleFacets(
+        languages=languages,
+        products=products,
+        language_counts=dict(language_counts),
+        product_counts=dict(product_counts),
+    )
 
     items = all_examples
     if q and q.strip():
@@ -722,22 +841,41 @@ async def list_examples(
     if product and product != "all":
         items = [example for example in items if example.product == product]
     total = len(items)
+    pages_count = len({example.document_id for example in items})
     start = (page - 1) * per_page
     return ExamplePage(
         items=items[start : start + per_page],
         meta=PageMeta(page=page, per_page=per_page, total=total),
         facets=facets,
+        pages_count=pages_count,
     )
 
 
 # --- Model comparison ---
 
 
+def _guide_matches_model(guide: DeprecationGuide, model_id: str, name: str) -> bool:
+    """Only a model-level deprecation guide naming this model marks it deprecated."""
+    if guide.kind != "model":
+        return False
+    item = guide.deprecated_item.strip().lower()
+    needles = {model_id.lower(), name.lower()}
+    if item in needles:
+        return True
+    if any(needle in item and "deprecat" in item for needle in needles):
+        return True
+    summary = guide.summary.lower()
+    return any(needle in summary for needle in needles) and any(
+        word in summary
+        for word in ("deprecat", "retired", "sunset", "shut down", "shutdown", "no longer supported")
+    )
+
+
 async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
     models_page = await browse.list_models(db, 1, 1000)
     models = {model.model_id.lower(): model for model in models_page.items}
-    pricing = await _all_pricing_entries(db)
-    deprecations = await _all_deprecations(db)
+    pricing = await _cached_pricing(db)
+    deprecations = await _cached_deprecations(db)
     items: list[ModelCompareEntry] = []
     missing: list[str] = []
     for raw in ids:
@@ -772,11 +910,7 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
             (
                 guide
                 for guide in deprecations
-                if any(
-                    needle
-                    in f"{guide.deprecated_item} {guide.summary} {guide.replacement or ''}".lower()
-                    for needle in needles
-                )
+                if _guide_matches_model(guide, model.model_id, model.name)
             ),
             None,
         )
@@ -792,6 +926,8 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
                 rate_limits=rate_lines,
                 status="deprecated" if deprecation else "active",
                 status_note=deprecation.summary if deprecation else None,
+                status_url=deprecation.url if deprecation else None,
+                status_source_title=deprecation.source_title if deprecation else None,
                 url=model.url,
                 indexed_at=model.indexed_at,
                 last_changed_at=model.last_changed_at,

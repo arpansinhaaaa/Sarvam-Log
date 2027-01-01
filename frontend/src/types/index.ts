@@ -47,8 +47,10 @@ export interface HealthResponse {
   documents_total: number;
   sources_total: number;
   sources_active: number;
+  sources_healthy?: number;
   sources_stale: number;
   sources_failed: number;
+  sources_zero_documents?: number;
   last_job: {
     status: string;
     trigger: string;
@@ -165,6 +167,8 @@ export interface Source {
   last_successful_sync_at: string | null;
   last_failure_at: string | null;
   document_count: number | null;
+  is_stale?: boolean;
+  is_failed?: boolean;
 }
 
 export interface DocumentSummary {
@@ -188,6 +192,8 @@ export interface SourceSummary {
   total_documents: number;
   total_sources: number;
   active_sources: number;
+  healthy_sources?: number;
+  zero_document_sources?: number;
   last_successful_sync_at: string | null;
   stale_sources: number;
   failed_sources: number;
@@ -363,6 +369,7 @@ export interface StatsResponse {
   apis_total: number;
   updates_total: number;
   changes_total: number;
+  examples_total?: number;
   last_successful_sync_at: string | null;
   ingestion_job_counts: Record<string, number>;
   generated_at: string;
@@ -431,6 +438,7 @@ export interface PricingEntry {
   kind: "price" | "rate_limit";
   label: string;
   value_text: string;
+  cells?: string[];
   source_title: string;
   url: string;
   category: string;
@@ -487,16 +495,20 @@ export interface ExampleItem {
   url: string;
   product: string;
   category: string;
+  document_id?: string;
   indexed_at: string | null;
 }
 
 export interface ExampleFacets {
   languages: string[];
   products: string[];
+  language_counts?: Record<string, number>;
+  product_counts?: Record<string, number>;
 }
 
 export interface ExamplePage extends Paged<ExampleItem> {
   facets: ExampleFacets;
+  pages_count?: number;
 }
 
 // --- insights.py: model comparison ---
@@ -512,6 +524,8 @@ export interface ModelCompareEntry {
   rate_limits: string[];
   status: "active" | "deprecated" | "unknown";
   status_note: string | null;
+  status_url?: string | null;
+  status_source_title?: string | null;
   url: string | null;
   indexed_at: string | null;
   last_changed_at: string | null;

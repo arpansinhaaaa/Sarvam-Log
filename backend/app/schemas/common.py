@@ -38,6 +38,8 @@ class HealthResponse(BaseModel):
     documents_total: int = 0
     sources_total: int = 0
     sources_active: int = 0
+    sources_healthy: int = 0
     sources_stale: int = 0
     sources_failed: int = 0
+    sources_zero_documents: int = 0
     last_job: dict | None = None

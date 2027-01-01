@@ -22,6 +22,7 @@ class StatsOut(BaseModel):
     apis_total: int = 0
     updates_total: int = 0
     changes_total: int = 0
+    examples_total: int = 0
     last_successful_sync_at: datetime | None = None
     ingestion_job_counts: dict[str, int] = {}
     generated_at: datetime
@@ -98,6 +99,7 @@ class PricingEntry(BaseModel):
     kind: str  # price | rate_limit
     label: str
     value_text: str
+    cells: list[str] = []
     source_title: str
     url: str
     category: str
@@ -158,18 +160,22 @@ class ExampleOut(BaseModel):
     url: str
     product: str = ""
     category: str
+    document_id: str = ""
     indexed_at: datetime | None = None
 
 
 class ExampleFacets(BaseModel):
     languages: list[str] = []
     products: list[str] = []
+    language_counts: dict[str, int] = {}
+    product_counts: dict[str, int] = {}
 
 
 class ExamplePage(BaseModel):
     items: list[ExampleOut]
     meta: PageMeta
     facets: ExampleFacets = ExampleFacets()
+    pages_count: int = 0
 
 
 # --- Model comparison ---
@@ -186,6 +192,8 @@ class ModelCompareEntry(BaseModel):
     rate_limits: list[str] = []
     status: str = "unknown"  # active | deprecated | unknown
     status_note: str | None = None
+    status_url: str | None = None
+    status_source_title: str | None = None
     url: str | None = None
     indexed_at: datetime | None = None
     last_changed_at: datetime | None = None

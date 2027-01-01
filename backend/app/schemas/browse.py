@@ -27,12 +27,16 @@ class SourceOut(OrmModel):
     last_successful_sync_at: datetime | None = None
     last_failure_at: datetime | None = None
     document_count: int | None = None
+    is_stale: bool = False
+    is_failed: bool = False
 
 
 class SourceSummary(BaseModel):
     total_documents: int = 0
     total_sources: int = 0
     active_sources: int = 0
+    healthy_sources: int = 0
+    zero_document_sources: int = 0
     last_successful_sync_at: datetime | None = None
     stale_sources: int = 0
     failed_sources: int = 0

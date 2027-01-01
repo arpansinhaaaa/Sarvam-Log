@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { AdminFeedbackPage } from "./AdminFeedbackPage";
 import { CaseStudyPage } from "./CaseStudyPage";
+import { ChangesPage } from "./ChangesPage";
 import { ComparePage } from "./ComparePage";
 import { DeprecationsPage } from "./DeprecationsPage";
 import { DigestPage } from "./DigestPage";
@@ -11,6 +12,7 @@ import { ErrorCodesPage } from "./ErrorCodesPage";
 import { ExamplesPage } from "./ExamplesPage";
 import { PlaygroundPage } from "./PlaygroundPage";
 import { PricingPage } from "./PricingPage";
+import { SourcesPage } from "./SourcesPage";
 import { currentIsoWeek } from "../utils/week";
 import type {
   DeprecationGuide,
@@ -21,6 +23,7 @@ import type {
   ModelCompareResponse,
   ModelPage,
   PricingPage as PricingPageData,
+  Source,
   StatsResponse,
 } from "../types";
 
@@ -59,6 +62,7 @@ it("case study renders the build story and live metrics", async () => {
     apis_total: 338,
     updates_total: 1200,
     changes_total: 42,
+    examples_total: 715,
     last_successful_sync_at: "2027-01-01T06:25:37Z",
     ingestion_job_counts: { completed: 2, completed_with_errors: 3 },
     generated_at: "2027-01-01T08:00:00Z",
@@ -80,6 +84,9 @@ it("case study renders the build story and live metrics", async () => {
   expect(screen.getByText("12 of 12")).toBeInTheDocument();
   expect(screen.getByText("17")).toBeInTheDocument();
   expect(screen.getByText("338")).toBeInTheDocument();
+  expect(screen.getByText("Code examples (deduplicated)")).toBeInTheDocument();
+  expect(screen.getByText("715")).toBeInTheDocument();
+  expect(screen.getByText("Sources enabled")).toBeInTheDocument();
 });
 
 it("deprecation guides render shutdown date, replacement and code changes", async () => {
@@ -220,8 +227,10 @@ it("model comparison renders the side-by-side table and share link", async () =>
         documented_languages: ["en-IN", "hi-IN"],
         pricing: ["Sarvam-105B | Rs 10 per 1M tokens"],
         rate_limits: ["Sarvam-105B rate limit: 100 requests per minute"],
-        status: "active",
-        status_note: null,
+        status: "deprecated",
+        status_note: "This model is deprecated.",
+        status_url: "https://docs.sarvam.ai/changelog/2026/12/21",
+        status_source_title: "Sarvam Changelog",
         url: "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
         indexed_at: "2026-12-23T12:00:00Z",
         last_changed_at: "2026-12-23T12:00:00Z",
@@ -259,6 +268,13 @@ it("model comparison renders the side-by-side table and share link", async () =>
   expect(screen.getByText("64K tokens")).toBeInTheDocument();
   expect(screen.getByText("Sarvam-105B | Rs 10 per 1M tokens")).toBeInTheDocument();
   expect(screen.getAllByText("not documented").length).toBeGreaterThan(0);
+  expect(screen.getByText("This model is deprecated.")).toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: "Deprecation source: Sarvam Changelog" }),
+  ).toHaveAttribute("href", "https://docs.sarvam.ai/changelog/2026/12/21");
+  expect(screen.getByRole("region", { name: "Model comparison table" })).toBeInTheDocument();
+  expect(screen.getByText(/Scroll sideways to compare all models/)).toBeInTheDocument();
+  expect(screen.getAllByText("not documented")[0].className).toContain("text-muted");
 
   fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
   await waitFor(() =>
@@ -421,6 +437,7 @@ it("examples page renders code examples and filters by language", async () => {
     ],
     meta: { page: 1, per_page: 20, total: 1 },
     facets: { languages: ["python", "bash"], products: ["chat"] },
+    pages_count: 2,
   };
   fetchMock.mockResolvedValue(jsonResponse(page));
 
@@ -432,12 +449,150 @@ it("examples page renders code examples and filters by language", async () => {
 
   expect(await screen.findByText("print('hello')")).toBeInTheDocument();
   expect(screen.getByText("Chat completions")).toBeInTheDocument();
+  expect(await screen.findByText("1 example from 2 pages")).toBeInTheDocument();
+  expect(screen.getByText(/Counts are deduplicated across pages/)).toBeInTheDocument();
 
   fireEvent.click(await screen.findByRole("button", { name: "python" }));
   await waitFor(() => {
     const urls = fetchMock.mock.calls.map((call) => String(call[0]));
     expect(urls.some((url) => url.includes("language=python"))).toBe(true);
   });
+});
+
+it("pricing renders parsed cells without raw markdown or pipes", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse({
+      items: [
+        {
+          id: "doc-1:0",
+          kind: "price",
+          label: "Sarvam-105B",
+          value_text: "Sarvam-105B · Rs 10 per 1M tokens",
+          cells: ["Sarvam-105B", "Rs 10 per 1M tokens"],
+          source_title: "Sarvam API Pricing",
+          url: "https://www.sarvam.ai/api-pricing",
+          category: "pricing",
+          document_id: "doc-1",
+          version_id: "ver-1",
+          last_verified_at: "2026-12-24T09:00:00Z",
+        },
+      ],
+      meta: { page: 1, per_page: 20, total: 1 },
+      summary: {
+        total_entries: 1,
+        sources_count: 1,
+        last_verified_at: "2026-12-24T09:00:00Z",
+        last_successful_sync_at: "2027-01-01T06:25:37Z",
+      },
+    }),
+  );
+
+  render(
+    <MemoryRouter>
+      <PricingPage />
+    </MemoryRouter>,
+  );
+
+  expect((await screen.findAllByText("Sarvam-105B")).length).toBeGreaterThan(0);
+  expect(screen.getByText("Rs 10 per 1M tokens")).toBeInTheDocument();
+  expect(screen.queryByText(/\|/)).not.toBeInTheDocument();
+});
+
+it("sources page explains health definitions and zero-document sources", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const source = (overrides: Partial<Source>): Source => ({
+    id: "s1",
+    url: "https://docs.sarvam.ai/",
+    domain: "docs.sarvam.ai",
+    title: "Sarvam Docs",
+    category: "documentation",
+    source_type: "index",
+    reliability: "official",
+    is_active: true,
+    check_interval_hours: 6,
+    last_checked_at: "2027-01-01T06:00:00Z",
+    last_successful_sync_at: "2027-01-01T06:00:00Z",
+    last_failure_at: null,
+    document_count: 100,
+    is_stale: false,
+    is_failed: false,
+    ...overrides,
+  });
+  fetchMock.mockResolvedValue(
+    jsonResponse({
+      items: [
+        source({}),
+        source({
+          id: "s2",
+          title: "Sarvam API Pricing",
+          is_failed: true,
+          last_failure_at: "2027-01-01T07:00:00Z",
+        }),
+        source({
+          id: "s3",
+          title: "Docs index",
+          document_count: 0,
+          is_stale: true,
+          last_successful_sync_at: null,
+        }),
+      ],
+      meta: { page: 1, per_page: 20, total: 3 },
+      summary: {
+        total_documents: 1515,
+        total_sources: 12,
+        active_sources: 12,
+        healthy_sources: 4,
+        zero_document_sources: 3,
+        last_successful_sync_at: "2027-01-01T06:25:37Z",
+        stale_sources: 8,
+        failed_sources: 2,
+        last_job_status: "completed",
+        last_job_completed_at: "2027-01-01T06:25:37Z",
+      },
+    }),
+  );
+
+  render(
+    <MemoryRouter>
+      <SourcesPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("Sources enabled")).toBeInTheDocument();
+  expect(screen.getByText("Healthy")).toBeInTheDocument();
+  expect(screen.getByText("Stale")).toBeInTheDocument();
+  expect(screen.getByText("Failed")).toBeInTheDocument();
+  expect(screen.getByText("Last successful run")).toBeInTheDocument();
+  expect(screen.getByTestId("sources-health-definitions")).toHaveTextContent(
+    /3 source\(s\) have 0 documents/,
+  );
+  expect(screen.getByText("0 docs · index/hub")).toBeInTheDocument();
+  expect(screen.getAllByText("stale").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("failed").length).toBeGreaterThan(0);
+});
+
+it("changes page explains that first-time pages are baselines", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockImplementation(async (input: string) => {
+    if (input.startsWith("/api/sources")) {
+      return jsonResponse({ items: [], meta: { page: 1, per_page: 100, total: 0 } });
+    }
+    return jsonResponse({ items: [], meta: { page: 1, per_page: 20, total: 0 } });
+  });
+
+  render(
+    <MemoryRouter>
+      <ChangesPage />
+    </MemoryRouter>,
+  );
+
+  expect(
+    await screen.findByText(/The first crawl of a page is a baseline/),
+  ).toBeInTheDocument();
 });
 
 it("admin feedback analytics sends the token header and renders totals", async () => {

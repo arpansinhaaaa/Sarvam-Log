@@ -161,9 +161,11 @@ it("renders the empty state before any question is asked", () => {
     </MemoryRouter>,
   );
 
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-    "ask about Sarvam anything",
-  );
+  const heading = screen.getByRole("heading", { level: 1 });
+  expect(heading).toHaveTextContent("ask about Sarvam anything");
+  expect(heading.className).toContain("text-[clamp(2.5rem,6vw,5rem)]");
+  expect(heading.className).toContain("xl:whitespace-nowrap");
+  expect(heading.className).toContain("xl:w-max");
   expect(screen.getByText("Ask a question to get started.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
 });
@@ -179,7 +181,7 @@ it("re-runs a question from a shareable permalink", async () => {
     </MemoryRouter>,
   );
 
-  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "E1" }, { timeout: 3000 })).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe("/api/chat");

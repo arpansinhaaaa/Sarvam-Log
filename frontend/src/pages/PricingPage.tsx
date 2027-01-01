@@ -184,9 +184,22 @@ export function PricingPage() {
                     <span className="font-display text-base font-[460] text-ink">{entry.label}</span>
                   ) : null}
                 </div>
-                <p className="mt-2 break-words font-mono text-sm leading-relaxed text-ink">
-                  {entry.value_text}
-                </p>
+                {entry.cells && entry.cells.length > 1 ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {entry.cells.map((cell, cellIndex) => (
+                      <span
+                        key={`${entry.id}-${cellIndex}`}
+                        className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-xs leading-relaxed text-ink"
+                      >
+                        {cell}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 break-words font-mono text-sm leading-relaxed text-ink">
+                    {entry.value_text}
+                  </p>
+                )}
                 <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-faint">
                   <span>Source: {entry.source_title}</span>
                   <span>

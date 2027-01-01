@@ -149,7 +149,7 @@ export function ChangesPage() {
       <PageHeader
         eyebrow="Diff log"
         title="Change Tracker"
-        description="Changes detected between stored document versions. Old versions are never overwritten, so every change keeps its full trail."
+        description="Changes detected between stored document versions. Old versions are never overwritten, so every change keeps its full trail. First-time pages are baselines and appear in What's New."
       />
 
       <ListingToolbar
@@ -233,7 +233,11 @@ export function ChangesPage() {
                 ? "No document changes have been detected yet."
                 : `No ${UPDATE_CATEGORY_LABELS[category]} changes have been detected yet.`
           }
-          hint="When a crawled page changes meaningfully, a new version is recorded here with a summary of what moved between versions."
+          hint={
+            hasFilters
+              ? "Try clearing the filters. Changes are recorded only when a previously indexed page changes; newly indexed pages appear in What's New."
+              : "Changes are recorded only when a previously indexed page's content changes between crawls. The first crawl of a page is a baseline, and newly indexed pages appear in What's New instead."
+          }
           action={
             hasFilters ? (
               <button type="button" onClick={handleClearAll} className="btn-secondary">
