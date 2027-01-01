@@ -53,7 +53,7 @@ export function AboutPage() {
           </h2>
           <ul className="mt-3 list-disc space-y-2.5 pl-5 text-[0.9375rem] leading-relaxed text-ink marker:text-muted">
             <li>
-              <strong>Approved public sources.</strong> The crawler only collects publicly
+              <strong>Approved public sources.</strong> Sarvam Log only collects publicly
               accessible pages from an approved source registry: Sarvam's official website, official
               API documentation, and public GitHub repositories and releases. It respects
               robots.txt, site terms and rate limits, and never accesses private or authenticated
