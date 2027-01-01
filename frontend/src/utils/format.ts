@@ -45,6 +45,36 @@ export function truncate(text: string, maxLength: number): string {
   return `${text.slice(0, maxLength).trimEnd()}…`;
 }
 
+/** Relative time for a timestamp, e.g. "2 days ago". Returns "" for null/invalid values. */
+export function formatRelative(value: string | null | undefined, now: Date = new Date()): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const diffMs = now.getTime() - date.getTime();
+  const future = diffMs < 0;
+  const seconds = Math.round(Math.abs(diffMs) / 1000);
+  let label: string;
+  if (seconds < 60) label = "just now";
+  else if (seconds < 3600) label = `${Math.round(seconds / 60)} min`;
+  else if (seconds < 86400) label = `${Math.round(seconds / 3600)} h`;
+  else label = `${Math.round(seconds / 86400)} d`;
+  if (label === "just now") return label;
+  return future ? `in ${label}` : `${label} ago`;
+}
+
+/** Dedupe list items by canonical URL, falling back to title. */
+export function dedupeByUrl<T extends { url: string; title: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of items) {
+    const key = (item.url || item.title).trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
 /** Human label for a summary_kind value ("excerpt" | "generated" | "diff"). */
 export function summaryKindLabel(kind: string | null | undefined): string {
   switch (kind) {

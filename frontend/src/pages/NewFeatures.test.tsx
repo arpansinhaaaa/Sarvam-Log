@@ -75,11 +75,18 @@ it("case study renders the build story and live metrics", async () => {
     </MemoryRouter>,
   );
 
-  expect(screen.getByText("The problem")).toBeInTheDocument();
-  expect(screen.getByText("Architecture")).toBeInTheDocument();
+  expect(screen.getByText("The problem was not a lack of documentation")).toBeInTheDocument();
+  expect(screen.getByText("What I realised")).toBeInTheDocument();
+  expect(screen.getByText("How it works")).toBeInTheDocument();
   expect(screen.getByText("Ingestion")).toBeInTheDocument();
   expect(screen.getByText("Citations")).toBeInTheDocument();
   expect(screen.getByText("Fixes that mattered")).toBeInTheDocument();
+  expect(screen.getByText("Metrics")).toBeInTheDocument();
+  expect(screen.getByText("References")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: /Sarvam Log, the developer intelligence/i })).toHaveAttribute(
+    "src",
+    "/og-image.webp",
+  );
   expect(await screen.findByText("1515")).toBeInTheDocument();
   expect(screen.getByText("12 of 12")).toBeInTheDocument();
   expect(screen.getByText("17")).toBeInTheDocument();

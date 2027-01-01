@@ -72,7 +72,7 @@ export function useSeo({ title, description, path = "/", noindex = false }: SeoO
   useLayoutEffect(() => {
     const previousTitle = document.title;
     const url = `${SITE_URL}${path === "/" ? "/" : path}`;
-    const image = `${SITE_URL}/og-image.png`;
+    const image = `${SITE_URL}/og-image.webp`;
     document.title = title;
 
     setMeta('meta[name="description"]', "name", "description", description);

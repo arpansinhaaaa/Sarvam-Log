@@ -216,16 +216,18 @@ body {
 }
 
 .input-field {
-  @apply w-full rounded border border-line bg-surface-2 px-3 py-2.5 text-sm text-ink transition-colors duration-150 ease-smooth placeholder:text-faint;
+  @apply w-full rounded-xl px-3.5 py-2.5 text-sm text-ink transition-colors duration-150 ease-smooth placeholder:text-muted;
+  border: 0;
+  background-color: var(--color-field);
 }
 
 .input-field:hover {
-  @apply border-line-strong;
+  background-color: var(--color-field-hover);
 }
 
 .input-field:focus {
-  @apply border-accent outline-none;
-  box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.12);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.45);
 }
 
 /* Search bars and dropdowns: borderless, filled closer to the page

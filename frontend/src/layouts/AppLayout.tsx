@@ -494,7 +494,7 @@ export function AppLayout() {
               </p>
               <div className="mt-4 flex flex-col gap-2 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
                 <p>
-                  &copy; {new Date().getFullYear()} Sarvam Log. All rights reserved.
+                  {`© ${new Date().getFullYear()} Sarvam Log. All rights reserved.`}
                 </p>
                 <KnowledgeFreshness />
               </div>

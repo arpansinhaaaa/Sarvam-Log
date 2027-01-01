@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getHealth } from "../services/api";
-import { formatUtc } from "../utils/format";
+import { formatRelative, formatUtc } from "../utils/format";
 import type { HealthResponse } from "../types";
 
 /**
@@ -38,6 +38,7 @@ export function KnowledgeFreshness() {
   }
 
   const lastSync = formatUtc(health.last_successful_sync_at);
+  const relative = formatRelative(health.last_successful_sync_at);
   return (
     <p className="flex items-center gap-1.5 text-xs text-muted">
       <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
@@ -46,7 +47,7 @@ export function KnowledgeFreshness() {
       </span>
       <span>
         {lastSync
-          ? `Last successful knowledge sync: ${lastSync}.`
+          ? `Last successful knowledge sync: ${lastSync}${relative ? ` (${relative})` : ""}.`
           : "No knowledge sync has completed yet."}
       </span>
     </p>

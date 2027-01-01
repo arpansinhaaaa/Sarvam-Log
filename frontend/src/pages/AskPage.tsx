@@ -578,7 +578,7 @@ export function AskPage() {
             {meta?.confidence ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Badge tone={confidenceTone(meta.confidence.level)}>
-                  {meta.confidence.level} confidence
+                  {`${meta.confidence.level} confidence`}
                 </Badge>
                 <span className="text-sm text-muted">{meta.confidence.reason}</span>
               </div>

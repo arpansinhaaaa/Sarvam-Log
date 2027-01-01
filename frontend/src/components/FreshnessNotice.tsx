@@ -45,7 +45,7 @@ export function FreshnessNotice() {
         {health.last_successful_sync_at ? (
           <>
             {" "}
-            Last successful sync: <Timestamp value={health.last_successful_sync_at} />.
+            Last successful sync: <Timestamp value={health.last_successful_sync_at} relative />.
           </>
         ) : (
           " No knowledge sync has completed yet."
