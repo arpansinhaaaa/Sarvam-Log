@@ -606,8 +606,13 @@ async def _error_code_sources(db: AsyncSession) -> dict[int, list[ErrorSourceSni
                 )
             )
     for code, items in sources.items():
+        # Prefer snippets that show the official api-subscription-key header so
+        # older X-API-Key mentions do not contradict the curated guidance.
         items.sort(
-            key=lambda item: -(item.last_verified_at.timestamp() if item.last_verified_at else 0)
+            key=lambda item: (
+                0 if "api-subscription-key" in item.snippet.lower() else 1,
+                -(item.last_verified_at.timestamp() if item.last_verified_at else 0),
+            )
         )
         sources[code] = items[:5]
     return sources

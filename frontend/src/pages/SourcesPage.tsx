@@ -2,18 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
+import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { SearchInput } from "../components/SearchInput";
 import { useSeo } from "../components/Seo";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { getSources } from "../services/api";
 import type { Source, SourceSummary } from "../types";
 
 const PER_PAGE = 20;
+const SOURCES_DEFAULTS = { q: "" };
 
 function reliabilityTone(reliability: string): "ok" | "warn" | "neutral" {
   const value = reliability.toLowerCase();
@@ -77,20 +79,38 @@ export function SourcesPage() {
     path: "/sources",
   });
 
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 300);
+  const [filters, setFilter, clearAll] = useUrlFilters(SOURCES_DEFAULTS);
+  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
 
   const fetchPage = useCallback(
     ({ page }: { page: number }) =>
-      getSources({ q: debouncedSearch.trim() || undefined, page, perPage: PER_PAGE }),
-    [debouncedSearch],
+      getSources({ q: query || undefined, page, perPage: PER_PAGE }),
+    [query],
   );
-  const list = usePagedList<Source>(fetchPage, [debouncedSearch], "sources");
+  const list = usePagedList<Source>(fetchPage, [query], "sources");
   const [summary, setSummary] = useState<SourceSummary | null>(null);
   useEffect(() => {
     const next = list.extra?.summary as SourceSummary | undefined;
     if (next) setSummary(next);
   }, [list.extra]);
+
+  const activeFilters: ActiveFilterChip[] = filters.q
+    ? [
+        {
+          key: "q",
+          label: `Search: “${filters.q}”`,
+          onRemove: () => {
+            setFilter("q", "");
+            setSearch("");
+          },
+        },
+      ]
+    : [];
+
+  function handleClearAll() {
+    clearAll();
+    setSearch("");
+  }
 
   return (
     <div>
@@ -98,6 +118,12 @@ export function SourcesPage() {
         eyebrow="Registry"
         title="Source Explorer"
         description="Every documentation site, GitHub repository and blog the Sarvam AI knowledge base is built from, with reliability classification and live crawl status."
+      />
+
+      <ListingToolbar
+        activeFilters={activeFilters}
+        onClearAll={handleClearAll}
+        resultCount={list.status === "ready" ? `${list.total} sources` : undefined}
       >
         <SearchInput
           id="source-search"
@@ -106,7 +132,7 @@ export function SourcesPage() {
           value={search}
           onChange={setSearch}
         />
-      </PageHeader>
+      </ListingToolbar>
 
       {list.status === "loading" ? (
         <ListSkeleton rows={6} columns={4} />
@@ -115,11 +141,18 @@ export function SourcesPage() {
       ) : list.items.length === 0 ? (
         <EmptyMessage
           title={
-            debouncedSearch
-              ? `No registered sources match “${debouncedSearch.trim()}”.`
+            query
+              ? `No registered sources match “${query}”.`
               : "No sources have been registered yet."
           }
           hint="Sources appear here when the administrator adds them to the crawler's approved source registry."
+          action={
+            activeFilters.length > 0 ? (
+              <button type="button" onClick={handleClearAll} className="btn-secondary">
+                Clear filters
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <>

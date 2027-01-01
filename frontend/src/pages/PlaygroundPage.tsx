@@ -100,6 +100,7 @@ export function PlaygroundPage() {
   const [error, setError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const keyInputRef = useRef<HTMLInputElement>(null);
 
   const endpoint = useMemo(
     () => ENDPOINTS.find((item) => item.id === endpointId) ?? ENDPOINTS[0],
@@ -138,6 +139,12 @@ export function PlaygroundPage() {
     } catch {
       // Storage unavailable: keep the key in memory for this tab only.
     }
+  }
+
+  function clearKey() {
+    updateKey("");
+    // Also clear the DOM value so browser autofill cannot leave dots behind.
+    if (keyInputRef.current) keyInputRef.current.value = "";
   }
 
   function selectEndpoint(nextId: EndpointId) {
@@ -231,15 +238,16 @@ export function PlaygroundPage() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <input
               id="playground-key"
+              ref={keyInputRef}
               type="password"
-              autoComplete="off"
+              autoComplete="new-password"
               spellCheck={false}
               value={apiKey}
               onChange={(event) => updateKey(event.target.value)}
               placeholder="api-subscription-key"
               className="input-field max-w-md flex-1"
             />
-            <button type="button" onClick={() => updateKey("")} className="btn-secondary">
+            <button type="button" onClick={clearKey} className="btn-secondary">
               Clear key
             </button>
           </div>

@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 
 import { Badge } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
+import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
 import { PageHeader } from "../components/PageHeader";
@@ -10,8 +11,8 @@ import { Pagination } from "../components/Pagination";
 import { SearchInput } from "../components/SearchInput";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { ApiError, getChange, getChanges, getSources, rssChangesUrl } from "../services/api";
 import { summaryKindLabel } from "../utils/format";
 import {
@@ -24,6 +25,7 @@ import {
 } from "../types";
 
 const PER_PAGE = 20;
+const CHANGES_DEFAULTS = { category: "all", source: "all", q: "" };
 
 interface ChangeRowState {
   open: boolean;
@@ -41,11 +43,12 @@ export function ChangesPage() {
     path: "/changes",
   });
 
-  const [category, setCategory] = useState<UpdateCategory>("all");
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const query = debouncedSearch.trim();
-  const [source, setSource] = useState("all");
+  const [filters, setFilter, clearAll] = useUrlFilters(CHANGES_DEFAULTS);
+  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const category = (UPDATE_CATEGORIES as readonly string[]).includes(filters.category)
+    ? (filters.category as UpdateCategory)
+    : "all";
+  const source = filters.source;
   const [sources, setSources] = useState<Source[]>([]);
 
   useEffect(() => {
@@ -75,6 +78,39 @@ export function ChangesPage() {
   );
   const list = usePagedList<ChangeItem>(fetchPage, [category, query, source], "changes");
   const [rows, setRows] = useState<Record<string, ChangeRowState>>({});
+
+  const activeFilters: ActiveFilterChip[] = [];
+  if (category !== "all") {
+    activeFilters.push({
+      key: "category",
+      label: `Category: ${UPDATE_CATEGORY_LABELS[category]}`,
+      onRemove: () => setFilter("category", "all"),
+    });
+  }
+  if (source !== "all") {
+    const sourceTitle = sources.find((item) => item.id === source)?.title ?? source;
+    activeFilters.push({
+      key: "source",
+      label: `Source: ${sourceTitle}`,
+      onRemove: () => setFilter("source", "all"),
+    });
+  }
+  if (filters.q) {
+    activeFilters.push({
+      key: "q",
+      label: `Search: “${filters.q}”`,
+      onRemove: () => {
+        setFilter("q", "");
+        setSearch("");
+      },
+    });
+  }
+  const hasFilters = activeFilters.length > 0;
+
+  function handleClearAll() {
+    clearAll();
+    setSearch("");
+  }
 
   async function toggleDetail(item: ChangeItem) {
     const current = rows[item.id];
@@ -114,6 +150,12 @@ export function ChangesPage() {
         eyebrow="Diff log"
         title="Change Tracker"
         description="Changes detected between stored document versions. Old versions are never overwritten, so every change keeps its full trail."
+      />
+
+      <ListingToolbar
+        activeFilters={activeFilters}
+        onClearAll={handleClearAll}
+        resultCount={list.status === "ready" ? `${list.total} changes` : undefined}
       >
         <div className="space-y-4">
           <SearchInput
@@ -136,7 +178,7 @@ export function ChangesPage() {
                     key={value}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setCategory(value)}
+                    onClick={() => setFilter("category", value)}
                     className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
                       active
                         ? "bg-accent font-semibold text-accent-ink"
@@ -154,7 +196,7 @@ export function ChangesPage() {
             <select
               id="changes-source"
               value={source}
-              onChange={(event) => setSource(event.target.value)}
+              onChange={(event) => setFilter("source", event.target.value)}
               className="rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none"
             >
               <option value="all">All sources</option>
@@ -176,7 +218,7 @@ export function ChangesPage() {
             for this filter (pull-only, no email).
           </p>
         </div>
-      </PageHeader>
+      </ListingToolbar>
 
       {list.status === "loading" ? (
         <ListSkeleton rows={6} />
@@ -192,6 +234,13 @@ export function ChangesPage() {
                 : `No ${UPDATE_CATEGORY_LABELS[category]} changes have been detected yet.`
           }
           hint="When a crawled page changes meaningfully, a new version is recorded here with a summary of what moved between versions."
+          action={
+            hasFilters ? (
+              <button type="button" onClick={handleClearAll} className="btn-secondary">
+                Clear filters
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <>

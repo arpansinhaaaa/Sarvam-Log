@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 
@@ -43,6 +43,45 @@ const FOOTER_TOOL_LINKS = [
   { to: "/examples", label: "Examples" },
 ];
 
+interface ToolLink {
+  to?: string;
+  href?: string;
+  label: string;
+}
+
+/** Header and mobile Tools menu, grouped so every tool is reachable in two
+ * clicks from the home page. */
+const TOOL_GROUPS: { label: string; items: ToolLink[] }[] = [
+  {
+    label: "Discover",
+    items: [
+      { to: "/digest", label: "Weekly digest" },
+      { to: "/deprecations", label: "Deprecations" },
+      { to: "/examples", label: "Examples" },
+    ],
+  },
+  {
+    label: "Build",
+    items: [
+      { to: "/playground", label: "Playground" },
+      { to: "/errors", label: "Error codes" },
+      { to: "/compare", label: "Compare models" },
+      { to: "/pricing", label: "Pricing" },
+    ],
+  },
+  {
+    label: "About project",
+    items: [
+      { to: "/case-study", label: "Case study" },
+      { href: "/api/rss.xml", label: "RSS feed" },
+    ],
+  },
+];
+
+const TOOL_PATHS = TOOL_GROUPS.flatMap((group) =>
+  group.items.flatMap((item) => (item.to ? [item.to] : [])),
+);
+
 /** Data-dense list pages get the full kivi 1160px column; prose pages keep a
  * comfortable reading width. */
 const WIDE_PATHS = /^\/(sources|models|apis|changes|updates|digest|compare|pricing|examples|deprecations)\/?$/;
@@ -67,15 +106,40 @@ function navLinkClassName({ isActive }: { isActive: boolean }) {
  * with the aurora and dithered artwork stage behind the content. */
 export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const contentWidth = WIDE_PATHS.test(location.pathname)
     ? "max-w-[1160px]"
     : "max-w-[760px]";
+  const toolsActive = TOOL_PATHS.some(
+    (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+  );
 
-  // Close the mobile drawer whenever the route changes.
+  // Close the mobile drawer and Tools dropdown whenever the route changes.
   useEffect(() => {
     setMenuOpen(false);
+    setToolsOpen(false);
   }, [location.pathname]);
+
+  // Close the Tools dropdown on Escape or a click outside it.
+  useEffect(() => {
+    if (!toolsOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setToolsOpen(false);
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (toolsRef.current && !toolsRef.current.contains(event.target as Node)) {
+        setToolsOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [toolsOpen]);
 
   // Warm the list caches after first paint so section pages open on data
   // instead of a skeleton; hover/focus prefetch still runs for immediate clicks.
@@ -126,6 +190,86 @@ export function AppLayout() {
                   )}
                 </NavLink>
               ))}
+              <div ref={toolsRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={toolsOpen}
+                  aria-haspopup="true"
+                  aria-controls="tools-menu"
+                  onClick={() => setToolsOpen((open) => !open)}
+                  className={`relative inline-flex items-center gap-1 whitespace-nowrap py-1 text-lg lowercase transition-colors duration-150 ease-smooth ${toolsActive ? "text-accent-text" : "text-muted hover:text-ink"
+                    }`}
+                >
+                  Tools
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                    className={`transition-transform duration-150 ease-smooth ${toolsOpen ? "rotate-180" : ""}`}
+                  >
+                    <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  {toolsActive ? (
+                    <motion.span
+                      layoutId="nav-underline"
+                      className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-accent"
+                      transition={{ duration: 0.15, ease: EASE }}
+                    />
+                  ) : null}
+                </button>
+                <AnimatePresence initial={false}>
+                  {toolsOpen ? (
+                    <motion.div
+                      id="tools-menu"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.12, ease: EASE }}
+                      className="absolute right-0 top-full z-50 mt-3 w-[30rem] rounded-xl border border-line bg-canvas p-4 shadow-soft"
+                    >
+                      <div className="grid grid-cols-3 gap-4">
+                        {TOOL_GROUPS.map((group) => (
+                          <div key={group.label}>
+                            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                              {group.label}
+                            </p>
+                            <ul className="mt-2 space-y-1.5 text-sm">
+                              {group.items.map((item) => (
+                                <li key={item.label}>
+                                  {item.to ? (
+                                    <NavLink
+                                      to={item.to}
+                                      className={({ isActive }) =>
+                                        `block rounded-md px-2 py-1.5 lowercase transition-colors duration-150 ease-smooth ${isActive
+                                          ? "bg-surface-2 font-semibold text-accent-text"
+                                          : "text-muted hover:bg-surface-2 hover:text-ink"
+                                        }`
+                                      }
+                                    >
+                                      {item.label}
+                                    </NavLink>
+                                  ) : (
+                                    <a
+                                      href={item.href}
+                                      className="block rounded-md px-2 py-1.5 lowercase text-muted transition-colors duration-150 ease-smooth hover:bg-surface-2 hover:text-ink"
+                                    >
+                                      {item.label}
+                                    </a>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+              </div>
             </nav>
 
             <div className="flex items-center gap-2">
@@ -169,6 +313,39 @@ export function AppLayout() {
                       >
                         {item.label}
                       </NavLink>
+                    </li>
+                  ))}
+                  {TOOL_GROUPS.map((group) => (
+                    <li key={group.label} className="mt-3 border-t border-line pt-3">
+                      <p className="px-3 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                        {group.label}
+                      </p>
+                      <ul className="mt-1">
+                        {group.items.map((item) => (
+                          <li key={item.label}>
+                            {item.to ? (
+                              <NavLink
+                                to={item.to}
+                                className={({ isActive }) =>
+                                  `block whitespace-nowrap rounded-lg px-3 py-2.5 text-base lowercase transition-colors duration-150 ease-smooth ${isActive
+                                    ? "bg-surface-2 font-semibold text-accent-text"
+                                    : "text-muted hover:bg-surface-2 hover:text-ink"
+                                  }`
+                                }
+                              >
+                                {item.label}
+                              </NavLink>
+                            ) : (
+                              <a
+                                href={item.href}
+                                className="block whitespace-nowrap rounded-lg px-3 py-2.5 text-base lowercase text-muted transition-colors duration-150 ease-smooth hover:bg-surface-2 hover:text-ink"
+                              >
+                                {item.label}
+                              </a>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     </li>
                   ))}
                 </ul>

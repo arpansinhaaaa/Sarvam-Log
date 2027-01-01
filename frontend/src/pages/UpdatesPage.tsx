@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { motion } from "motion/react";
 
 import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
 import { KnowledgeFreshness } from "../components/KnowledgeFreshness";
+import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
 import { PageHeader } from "../components/PageHeader";
@@ -11,8 +12,8 @@ import { Pagination } from "../components/Pagination";
 import { SearchInput } from "../components/SearchInput";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { getUpdates, rssUpdatesUrl } from "../services/api";
 import { formatUtc, formatUtcDate, summaryKindLabel } from "../utils/format";
 import {
@@ -23,6 +24,7 @@ import {
 } from "../types";
 
 const PER_PAGE = 20;
+const UPDATES_DEFAULTS = { category: "all", q: "" };
 
 /** Status derived from the fields the crawler actually records. */
 function updateStatus(item: UpdateItem): { label: string; tone: Tone } {
@@ -73,10 +75,11 @@ export function UpdatesPage() {
     path: "/updates",
   });
 
-  const [category, setCategory] = useState<UpdateCategory>("all");
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const query = debouncedSearch.trim();
+  const [filters, setFilter, clearAll] = useUrlFilters(UPDATES_DEFAULTS);
+  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const category = (UPDATE_CATEGORIES as readonly string[]).includes(filters.category)
+    ? (filters.category as UpdateCategory)
+    : "all";
 
   const fetchPage = useCallback(
     ({ page }: { page: number }) =>
@@ -86,12 +89,43 @@ export function UpdatesPage() {
   const list = usePagedList<UpdateItem>(fetchPage, [category, query], "updates");
   const groups = useMemo(() => groupByDate(list.items), [list.items]);
 
+  const activeFilters: ActiveFilterChip[] = [];
+  if (category !== "all") {
+    activeFilters.push({
+      key: "category",
+      label: `Category: ${UPDATE_CATEGORY_LABELS[category]}`,
+      onRemove: () => setFilter("category", "all"),
+    });
+  }
+  if (filters.q) {
+    activeFilters.push({
+      key: "q",
+      label: `Search: “${filters.q}”`,
+      onRemove: () => {
+        setFilter("q", "");
+        setSearch("");
+      },
+    });
+  }
+  const hasFilters = activeFilters.length > 0;
+
+  function handleClearAll() {
+    clearAll();
+    setSearch("");
+  }
+
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
         eyebrow="Timeline"
         title="What's New"
         description="Newly discovered and recently changed Sarvam AI content, detected by the knowledge crawler. Summaries are labelled by how they were produced."
+      />
+
+      <ListingToolbar
+        activeFilters={activeFilters}
+        onClearAll={handleClearAll}
+        resultCount={list.status === "ready" ? `${list.total} updates` : undefined}
       >
         <div className="space-y-4">
           <SearchInput
@@ -113,7 +147,7 @@ export function UpdatesPage() {
                   key={value}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setCategory(value)}
+                  onClick={() => setFilter("category", value)}
                   className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
                     active
                       ? "bg-accent font-semibold text-accent-ink"
@@ -136,7 +170,7 @@ export function UpdatesPage() {
             for this category (pull-only, no email).
           </p>
         </div>
-      </PageHeader>
+      </ListingToolbar>
 
       <div className="mb-6">
         <KnowledgeFreshness />
@@ -159,6 +193,13 @@ export function UpdatesPage() {
             query
               ? "Try a different search term or category. Only indexed updates are shown."
               : "The crawler has not recorded new or changed content in this category. Nothing is shown here until a real update is indexed."
+          }
+          action={
+            hasFilters ? (
+              <button type="button" onClick={handleClearAll} className="btn-secondary">
+                Clear filters
+              </button>
+            ) : undefined
           }
         />
       ) : (

@@ -10,11 +10,19 @@ import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMes
 import { Timestamp } from "../components/Timestamp";
 import { ApiError, getDigest } from "../services/api";
 import { formatUtcDate, summaryKindLabel } from "../utils/format";
-import { currentIsoWeek, shiftIsoWeek } from "../utils/week";
+import { currentIsoWeek, isValidIsoWeek, shiftIsoWeek } from "../utils/week";
 import { UPDATE_CATEGORY_LABELS, type DigestResponse, type UpdateCategory } from "../types";
 
 function categoryLabel(category: string): string {
   return UPDATE_CATEGORY_LABELS[category as UpdateCategory] ?? category;
+}
+
+/** The API's week_end is the next Monday 00:00 UTC; show the inclusive Sunday. */
+function inclusiveWeekEnd(weekEnd: string): string {
+  const date = new Date(weekEnd);
+  if (Number.isNaN(date.getTime())) return weekEnd;
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString();
 }
 
 /** GET /api/digest — top changes for one ISO week, with a shareable ?week= link. */
@@ -27,13 +35,37 @@ export function DigestPage() {
   });
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const currentWeek = currentIsoWeek();
   const requestedWeek = searchParams.get("week") ?? "";
-  const [week, setWeek] = useState(requestedWeek || currentIsoWeek());
+  const requestedIsUsable =
+    isValidIsoWeek(requestedWeek) && requestedWeek <= currentWeek;
+  const [week, setWeek] = useState(requestedIsUsable ? requestedWeek : currentWeek);
+  const [notice, setNotice] = useState<string | null>(null);
   const [digest, setDigest] = useState<DigestResponse | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const [linkCopied, setLinkCopied] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  // Validate a shared ?week= link on the client: an invalid or future week
+  // falls back to the current week with a friendly notice instead of a raw
+  // backend error, and the URL is corrected so it stays shareable.
+  useEffect(() => {
+    if (!requestedWeek) return;
+    if (!isValidIsoWeek(requestedWeek)) {
+      setNotice(
+        `“${requestedWeek}” is not a valid week link, so this is the current week (${currentWeek}).`,
+      );
+      setSearchParams({ week: currentWeek }, { replace: true });
+    } else if (requestedWeek > currentWeek) {
+      setNotice(
+        `${requestedWeek} is in the future, so this is the current week (${currentWeek}).`,
+      );
+      setSearchParams({ week: currentWeek }, { replace: true });
+    } else if (requestedWeek !== week) {
+      setWeek(requestedWeek);
+    }
+  }, [requestedWeek, currentWeek, week, setSearchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,8 +95,10 @@ export function DigestPage() {
   }, [week, reloadNonce]);
 
   function selectWeek(next: string) {
-    setWeek(next);
-    setSearchParams({ week: next }, { replace: false });
+    const safe = isValidIsoWeek(next) && next <= currentWeek ? next : currentWeek;
+    setWeek(safe);
+    setNotice(null);
+    setSearchParams({ week: safe }, { replace: false });
     setLinkCopied(false);
   }
 
@@ -77,7 +111,7 @@ export function DigestPage() {
     });
   }
 
-  const currentWeek = currentIsoWeek();
+  const atCurrentWeek = week >= currentWeek;
 
   return (
     <div>
@@ -100,7 +134,9 @@ export function DigestPage() {
           <button
             type="button"
             onClick={() => selectWeek(shiftIsoWeek(week, 1))}
-            className="btn-secondary"
+            disabled={atCurrentWeek}
+            aria-disabled={atCurrentWeek}
+            className="btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next week
           </button>
@@ -115,6 +151,15 @@ export function DigestPage() {
         </div>
       </PageHeader>
 
+      {notice ? (
+        <p
+          role="status"
+          className="mb-6 rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-ink"
+        >
+          {notice}
+        </p>
+      ) : null}
+
       {loading ? (
         <ListSkeleton rows={5} />
       ) : error ? (
@@ -127,7 +172,7 @@ export function DigestPage() {
                 Week
               </p>
               <p className="mt-1 text-sm text-ink">
-                {formatUtcDate(digest.week_start)} to {formatUtcDate(digest.week_end)}
+                {formatUtcDate(digest.week_start)} to {formatUtcDate(inclusiveWeekEnd(digest.week_end))}
               </p>
             </div>
             <div>

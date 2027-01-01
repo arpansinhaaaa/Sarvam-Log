@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { AdminFeedbackPage } from "./AdminFeedbackPage";
 import { CaseStudyPage } from "./CaseStudyPage";
@@ -11,6 +11,7 @@ import { ErrorCodesPage } from "./ErrorCodesPage";
 import { ExamplesPage } from "./ExamplesPage";
 import { PlaygroundPage } from "./PlaygroundPage";
 import { PricingPage } from "./PricingPage";
+import { currentIsoWeek } from "../utils/week";
 import type {
   DeprecationGuide,
   DigestResponse,
@@ -103,7 +104,11 @@ it("deprecation guides render shutdown date, replacement and code changes", asyn
     jsonResponse({ items: [guide], meta: { page: 1, per_page: 20, total: 1 } }),
   );
 
-  render(<DeprecationsPage />);
+  render(
+    <MemoryRouter>
+      <DeprecationsPage />
+    </MemoryRouter>,
+  );
 
   expect(await screen.findByText("GET /v1/old")).toBeInTheDocument();
   expect(screen.getByText("2026-06-30")).toBeInTheDocument();
@@ -152,6 +157,7 @@ it("weekly digest renders top changes and updates the shareable week link", asyn
   expect(await screen.findByText("Sarvam-105B")).toBeInTheDocument();
   expect(screen.getByText("2 line(s) changed.")).toBeInTheDocument();
   expect(screen.getByText("2026-W52")).toBeInTheDocument();
+  expect(screen.getByText("21 December 2026 to 27 December 2026")).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
   await waitFor(() =>
@@ -290,7 +296,11 @@ it("pricing dashboard renders source-linked entries and filters by kind", async 
   };
   fetchMock.mockResolvedValue(jsonResponse(page));
 
-  render(<PricingPage />);
+  render(
+    <MemoryRouter>
+      <PricingPage />
+    </MemoryRouter>,
+  );
 
   expect(await screen.findByText("Sarvam-105B | Rs 10 per 1M tokens")).toBeInTheDocument();
   expect(screen.getByText(/Sarvam API Pricing/)).toBeInTheDocument();
@@ -414,7 +424,11 @@ it("examples page renders code examples and filters by language", async () => {
   };
   fetchMock.mockResolvedValue(jsonResponse(page));
 
-  render(<ExamplesPage />);
+  render(
+    <MemoryRouter>
+      <ExamplesPage />
+    </MemoryRouter>,
+  );
 
   expect(await screen.findByText("print('hello')")).toBeInTheDocument();
   expect(screen.getByText("Chat completions")).toBeInTheDocument();
@@ -455,4 +469,225 @@ it("admin feedback analytics sends the token header and renders totals", async (
   const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe("/api/admin/feedback/analytics");
   expect((init.headers as Record<string, string>)["X-Admin-Token"]).toBe("secret");
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
+function emptyDigest(week: string): DigestResponse {
+  return {
+    week,
+    week_start: "2026-12-21T00:00:00Z",
+    week_end: "2026-12-28T00:00:00Z",
+    top_changes: [],
+    new_count: 0,
+    changed_count: 0,
+    by_category: {},
+    top_sources: [],
+    share_path: `/digest?week=${week}`,
+    generated_at: "2027-01-01T08:00:00Z",
+  };
+}
+
+it("digest falls back to the current week for an invalid week link", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const current = currentIsoWeek();
+  fetchMock.mockResolvedValue(jsonResponse(emptyDigest(current)));
+
+  render(
+    <MemoryRouter initialEntries={["/digest?week=not-a-week"]}>
+      <DigestPage />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText(/not a valid week link/)).toBeInTheDocument();
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.some((url) => url.includes(`week=${current}`))).toBe(true);
+  });
+  expect(screen.getByRole("button", { name: "Next week" })).toBeDisabled();
+  expect(screen.getByTestId("location")).toHaveTextContent(`/digest?week=${current}`);
+});
+
+it("digest rejects a future week and disables Next at the current week", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const current = currentIsoWeek();
+  fetchMock.mockResolvedValue(jsonResponse(emptyDigest(current)));
+
+  render(
+    <MemoryRouter initialEntries={["/digest?week=2099-W01"]}>
+      <DigestPage />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText(/in the future/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Next week" })).toBeDisabled();
+  expect(screen.getByTestId("location")).toHaveTextContent(`/digest?week=${current}`);
+});
+
+it("error code pills and language tabs stay in sync with the URL", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const page: ErrorCodePage = {
+    codes: [401, 403, 429],
+    items: [
+      {
+        code: 401,
+        title: "Unauthorized",
+        cause: "Missing or invalid key.",
+        fix: "Check the api-subscription-key header.",
+        retryable: false,
+        python_code: "print('401')",
+        javascript_code: "console.log('401')",
+        sources: [],
+        last_verified_at: null,
+      },
+      {
+        code: 429,
+        title: "Too Many Requests",
+        cause: "Rate limit exceeded.",
+        fix: "Back off and retry.",
+        retryable: true,
+        python_code: "time.sleep(delay)",
+        javascript_code: "await new Promise((r) => setTimeout(r, delay))",
+        sources: [],
+        last_verified_at: null,
+      },
+    ],
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(
+    <MemoryRouter initialEntries={["/errors?code=429"]}>
+      <ErrorCodesPage />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "429 Too Many Requests" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "401 Unauthorized" }));
+  expect(await screen.findByRole("heading", { name: "401 Unauthorized" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "401 Unauthorized" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "429 Too Many Requests" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(screen.getByTestId("location")).toHaveTextContent("/errors?code=401");
+
+  fireEvent.click(screen.getByRole("button", { name: "JavaScript" }));
+  expect(screen.getByRole("button", { name: "401 Unauthorized" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "JavaScript" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "429 Too Many Requests" }));
+  expect(await screen.findByRole("heading", { name: "429 Too Many Requests" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "429 Too Many Requests" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByTestId("location")).toHaveTextContent("/errors?code=429");
+  expect(screen.getByText(/Sarvam's API expects the/)).toBeInTheDocument();
+});
+
+it("playground Clear key clears the input and sessionStorage", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse({
+      items: [],
+      meta: { page: 1, per_page: 100, total: 0 },
+      facets: { modalities: [], languages: [] },
+    }),
+  );
+
+  render(<PlaygroundPage />);
+  const input = screen.getByLabelText("Your Sarvam API key") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "sk-test-key" } });
+  expect(input.value).toBe("sk-test-key");
+  expect(window.sessionStorage.getItem("sarvam-log:playground-key")).toBe("sk-test-key");
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear key" }));
+  expect(input.value).toBe("");
+  expect(window.sessionStorage.getItem("sarvam-log:playground-key")).toBeNull();
+});
+
+it("pricing filters sync with the URL and show active chips", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse({
+      items: [],
+      meta: { page: 1, per_page: 20, total: 0 },
+      summary: {
+        total_entries: 0,
+        sources_count: 0,
+        last_verified_at: null,
+        last_successful_sync_at: null,
+      },
+    }),
+  );
+
+  render(
+    <MemoryRouter initialEntries={["/pricing?kind=rate_limit"]}>
+      <PricingPage />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.some((url) => url.includes("kind=rate_limit"))).toBe(true);
+  });
+  expect(screen.getByRole("button", { name: /Kind: Rate limits/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/pricing"));
+  expect(screen.queryByRole("button", { name: /Kind: Rate limits/ })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Rate limits" }));
+  await waitFor(() =>
+    expect(screen.getByTestId("location")).toHaveTextContent("/pricing?kind=rate_limit"),
+  );
+});
+
+it("examples filters sync with the URL", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse({
+      items: [],
+      meta: { page: 1, per_page: 20, total: 0 },
+      facets: { languages: ["python", "bash"], products: ["chat"] },
+    }),
+  );
+
+  render(
+    <MemoryRouter initialEntries={["/examples?language=python"]}>
+      <ExamplesPage />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.some((url) => url.includes("language=python"))).toBe(true);
+  });
+  expect(await screen.findByRole("button", { name: /Language: python/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "All languages" }));
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/examples"));
 });

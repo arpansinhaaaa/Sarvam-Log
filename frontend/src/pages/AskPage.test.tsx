@@ -263,6 +263,10 @@ it("asks the backend, renders the answer with citation chips, citations and rela
   // The question is recorded in the session history.
   expect(await screen.findByText("Recent questions in this session")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "What is Sarvam 105B?" })).toBeInTheDocument();
+  expect(window.sessionStorage.getItem("sarvam-intelligence:session-history")).toContain(
+    "What is Sarvam 105B?",
+  );
+  expect(window.localStorage.getItem("sarvam-intelligence:session-history")).toBeNull();
 });
 
 it("submits feedback with the correct payload after an answer", async () => {
@@ -625,6 +629,67 @@ it("renders follow-up suggestions and asks one when clicked", async () => {
     const second = JSON.parse((chatCalls[1][1] as RequestInit).body as string);
     expect(second.question).toBe("What is Token Factory overview?");
     expect(second.history).toHaveLength(1);
+  });
+});
+
+it("renders the evidence count with readable spacing", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const base = chatResponse();
+  stubChat(fetchMock, {
+    ...base,
+    retrieval_metadata: { ...base.retrieval_metadata, candidate_count: 111, evidence_count: 6 },
+  });
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+
+  expect(await screen.findByText("6 of 111 candidates")).toBeInTheDocument();
+});
+
+it("keeps the composer and sends the shared answer as history for a follow-up", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const shared = {
+    id: "abc123",
+    question: "What is Sarvam 105B?",
+    answer: "Sarvam 105B is a 105B-parameter model [E1].",
+    response_language: "en-IN",
+    detected_language: "en-IN",
+    citations: chatResponse().citations,
+    related_documents: [],
+    retrieval_metadata: chatResponse().retrieval_metadata,
+    provider_used: true,
+    created_at: "2027-01-01T08:00:00Z",
+    share_path: "/?a=abc123",
+  };
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    if (input === "/api/answers/abc123") return jsonResponse(shared);
+    if (input === "/api/chat") {
+      const sent = JSON.parse(init?.body as string) as { conversation_id?: string };
+      return jsonResponse({ ...chatResponse(), conversation_id: sent.conversation_id ?? null });
+    }
+    return jsonResponse({ status: "recorded" });
+  });
+
+  render(
+    <MemoryRouter initialEntries={["/?a=abc123"]}>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("Shared answer")).toBeInTheDocument();
+  await askQuestion("What is its context window?");
+
+  await waitFor(() => {
+    const chatCall = fetchMock.mock.calls.find(([url]) => url === "/api/chat");
+    expect(chatCall).toBeTruthy();
+    const sent = JSON.parse((chatCall as unknown as [string, RequestInit])[1].body as string);
+    expect(sent.history).toEqual([{ question: shared.question, answer: shared.answer }]);
   });
 });
 

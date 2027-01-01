@@ -1,8 +1,22 @@
 import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { UpdatesPage } from "./UpdatesPage";
 import type { Paged, UpdateItem } from "../types";
+
+function renderUpdates(initialEntry = "/updates") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <UpdatesPage />
+    </MemoryRouter>,
+  );
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
 
 function jsonResponse(
   body: unknown,
@@ -47,7 +61,7 @@ it("shows the loading state, then renders the updates feed from the API", async 
 
   // First render: the request is in flight.
   fetchMock.mockReturnValue(new Promise(() => {}));
-  render(<UpdatesPage />);
+  renderUpdates();
   expect(screen.getByTestId("list-skeleton")).toBeInTheDocument();
 
   // Re-render with a resolved response.
@@ -67,7 +81,7 @@ it("shows the loading state, then renders the updates feed from the API", async 
       ]),
     ),
   );
-  render(<UpdatesPage />);
+  renderUpdates();
 
   const first = await screen.findByRole("link", { name: "Sarvam 105B model documentation" });
   expect(first).toHaveAttribute(
@@ -109,7 +123,7 @@ it("shows the honest empty state when the feed has no items", async () => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
 
-  render(<UpdatesPage />);
+  renderUpdates();
 
   expect(await screen.findByText("No updates have been detected yet.")).toBeInTheDocument();
   expect(
@@ -124,7 +138,7 @@ it("shows the backend error with a retry control when the request fails", async 
     jsonResponse({ error: { code: "internal_error", message: "An internal error occurred." } }, { status: 500 }),
   );
 
-  render(<UpdatesPage />);
+  renderUpdates();
 
   expect(await screen.findByRole("alert")).toHaveTextContent("An internal error occurred.");
   const retry = screen.getByRole("button", { name: "Try again" });
@@ -143,7 +157,7 @@ it("filters the feed by category using the backend's category parameter", async 
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
 
-  render(<UpdatesPage />);
+  renderUpdates();
   fireEvent.click(screen.getByRole("button", { name: "Pricing" }));
 
   await screen.findByText("No Pricing updates have been detected yet.");
@@ -156,7 +170,7 @@ it("offers a Website filter for the excluded website/SEO pages", async () => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
 
-  render(<UpdatesPage />);
+  renderUpdates();
   expect(screen.getByRole("button", { name: "Legal" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Website" }));
 
@@ -170,7 +184,7 @@ it("links the RSS feed to the currently selected category", async () => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
 
-  render(<UpdatesPage />);
+  renderUpdates();
   const defaultFeed = screen.getByRole("link", { name: "RSS feed for All updates" });
   expect(defaultFeed).toHaveAttribute("href", "/api/rss.xml");
 
@@ -184,7 +198,7 @@ it("offers a Legal filter for legal pages", async () => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
 
-  render(<UpdatesPage />);
+  renderUpdates();
   fireEvent.click(screen.getByRole("button", { name: "Legal" }));
 
   await screen.findByText("No Legal updates have been detected yet.");
@@ -209,7 +223,7 @@ it("removes the excerpt label and shows a release status for GitHub releases", a
     ),
   );
 
-  render(<UpdatesPage />);
+  renderUpdates();
 
   expect(await screen.findByRole("link", { name: "v1.2.0" })).toBeInTheDocument();
   expect(screen.getByText("release")).toBeInTheDocument();
@@ -222,7 +236,7 @@ it("searches updates, combines the query with the category filter, and restores 
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([updateItem()])));
 
-  render(<UpdatesPage />);
+  renderUpdates();
   await screen.findByRole("link", { name: "Sarvam 105B model documentation" });
 
   const search = screen.getByLabelText("Search updates");
@@ -277,7 +291,7 @@ it("groups undated updates by UTC detection date without repeating a date headin
     ),
   );
 
-  render(<UpdatesPage />);
+  renderUpdates();
   await screen.findByRole("link", { name: "Newest item" });
 
   const headings = screen.getAllByRole("heading", { level: 2 });
@@ -292,7 +306,7 @@ it("resets to page 1 when the category filter changes", async () => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(jsonResponse(updatesPage([updateItem()], 40)));
 
-  render(<UpdatesPage />);
+  renderUpdates();
   await screen.findByRole("link", { name: "Sarvam 105B model documentation" });
 
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -306,4 +320,27 @@ it("resets to page 1 when the category filter changes", async () => {
     const urls = fetchMock.mock.calls.map(([url]) => url);
     expect(urls).toContain("/api/updates?page=1&per_page=20&category=pricing");
   });
+});
+
+it("syncs the category filter with the URL and shows an active chip", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([updateItem()])));
+
+  render(
+    <MemoryRouter initialEntries={["/updates?category=changelog"]}>
+      <UpdatesPage />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls.some((url) => url.includes("category=changelog"))).toBe(true);
+  });
+  expect(screen.getByRole("button", { name: /Category: Changelog/ })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/updates"));
+  expect(screen.queryByRole("button", { name: /Category: Changelog/ })).not.toBeInTheDocument();
 });

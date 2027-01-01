@@ -3,18 +3,20 @@ import { motion } from "motion/react";
 
 import { Badge } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
+import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { SearchInput } from "../components/SearchInput";
 import { useSeo } from "../components/Seo";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { getPricing } from "../services/api";
 import type { PricingEntry, PricingSummary } from "../types";
 
 const PER_PAGE = 20;
+const PRICING_DEFAULTS = { kind: "all", q: "" };
 
 const KINDS = [
   { value: "all", label: "All" },
@@ -31,10 +33,9 @@ export function PricingPage() {
     path: "/pricing",
   });
 
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const query = debouncedSearch.trim();
-  const [kind, setKind] = useState("all");
+  const [filters, setFilter, clearAll] = useUrlFilters(PRICING_DEFAULTS);
+  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const kind = filters.kind;
   const [summary, setSummary] = useState<PricingSummary | null>(null);
 
   const fetchPage = useCallback(
@@ -48,12 +49,43 @@ export function PricingPage() {
     if (next) setSummary(next);
   }, [list.extra]);
 
+  const activeFilters: ActiveFilterChip[] = [];
+  if (kind !== "all") {
+    activeFilters.push({
+      key: "kind",
+      label: `Kind: ${KINDS.find((item) => item.value === kind)?.label ?? kind}`,
+      onRemove: () => setFilter("kind", "all"),
+    });
+  }
+  if (filters.q) {
+    activeFilters.push({
+      key: "q",
+      label: `Search: “${filters.q}”`,
+      onRemove: () => {
+        setFilter("q", "");
+        setSearch("");
+      },
+    });
+  }
+  const hasFilters = activeFilters.length > 0;
+
+  function handleClearAll() {
+    clearAll();
+    setSearch("");
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Pricing"
         title="Pricing & Rate Limits"
         description="Exact price and rate-limit lines quoted from indexed public pages, with the source link and when the page was last verified. Always confirm on the official page before relying on a number."
+      />
+
+      <ListingToolbar
+        activeFilters={activeFilters}
+        onClearAll={handleClearAll}
+        resultCount={list.status === "ready" ? `${list.total} entries` : undefined}
       >
         <div className="space-y-4">
           <SearchInput
@@ -71,7 +103,7 @@ export function PricingPage() {
                   key={item.value}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setKind(item.value)}
+                  onClick={() => setFilter("kind", item.value)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
                     active ? "bg-accent font-semibold text-accent-ink" : "text-muted hover:text-ink"
                   }`}
@@ -82,7 +114,7 @@ export function PricingPage() {
             })}
           </div>
         </div>
-      </PageHeader>
+      </ListingToolbar>
 
       {summary ? (
         <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3">
@@ -121,10 +153,16 @@ export function PricingPage() {
               : "No pricing or rate-limit lines were found in the indexed sources."
           }
           hint="Entries appear here only when an indexed pricing or documentation page contains a price or rate-limit line. Nothing is invented to fill this page."
+          action={
+            hasFilters ? (
+              <button type="button" onClick={handleClearAll} className="btn-secondary">
+                Clear filters
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <>
-          <p className="mb-4 text-sm text-muted">{list.total} entries</p>
           <ul className="space-y-4">
             {list.items.map((entry, index) => (
               <motion.li

@@ -1,8 +1,15 @@
 import { lazy } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { AppLayout } from "./layouts/AppLayout";
 import { AskPage } from "./pages/AskPage";
+
+/** `/ask` is the old Ask path; send it to the home page and keep any query
+ * string so `/?q=...` and `/?a=...` links still resolve. */
+export function AskRedirect() {
+  const location = useLocation();
+  return <Navigate to={{ pathname: "/", search: location.search }} replace />;
+}
 
 // The landing route (Ask) stays in the initial bundle; every other page is
 // split into its own chunk so the first paint does not pay for the markdown
@@ -58,6 +65,7 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<AskPage />} />
+        <Route path="ask" element={<AskRedirect />} />
         <Route path="updates" element={<UpdatesPage />} />
         <Route path="models" element={<ModelsPage />} />
         <Route path="apis" element={<ApisPage />} />

@@ -4,18 +4,20 @@ import { motion } from "motion/react";
 import { Badge } from "../components/Badge";
 import { CopyButton } from "../components/CopyButton";
 import { ExternalLink } from "../components/ExternalLink";
+import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { SearchInput } from "../components/SearchInput";
 import { useSeo } from "../components/Seo";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { getDeprecations } from "../services/api";
 import type { DeprecationGuide } from "../types";
 
 const PER_PAGE = 20;
+const DEPRECATIONS_DEFAULTS = { q: "" };
 
 /** GET /api/deprecations — migration guides extracted from indexed documents. */
 export function DeprecationsPage() {
@@ -26,9 +28,8 @@ export function DeprecationsPage() {
     path: "/deprecations",
   });
 
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const query = debouncedSearch.trim();
+  const [filters, setFilter, clearAll] = useUrlFilters(DEPRECATIONS_DEFAULTS);
+  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
   const [openCode, setOpenCode] = useState<Record<string, boolean>>({});
 
   const fetchPage = useCallback(
@@ -38,12 +39,36 @@ export function DeprecationsPage() {
   );
   const list = usePagedList<DeprecationGuide>(fetchPage, [query], "deprecations");
 
+  const activeFilters: ActiveFilterChip[] = filters.q
+    ? [
+        {
+          key: "q",
+          label: `Search: “${filters.q}”`,
+          onRemove: () => {
+            setFilter("q", "");
+            setSearch("");
+          },
+        },
+      ]
+    : [];
+
+  function handleClearAll() {
+    clearAll();
+    setSearch("");
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Migration"
         title="Deprecation Guides"
         description="Deprecated models and APIs found in indexed public documentation, with shutdown dates, replacements and code changes. Always confirm details on the official source."
+      />
+
+      <ListingToolbar
+        activeFilters={activeFilters}
+        onClearAll={handleClearAll}
+        resultCount={list.status === "ready" ? `${list.total} deprecation guides found` : undefined}
       >
         <SearchInput
           id="deprecations-search"
@@ -52,7 +77,7 @@ export function DeprecationsPage() {
           value={search}
           onChange={setSearch}
         />
-      </PageHeader>
+      </ListingToolbar>
 
       {list.status === "loading" ? (
         <ListSkeleton rows={4} />
@@ -66,10 +91,16 @@ export function DeprecationsPage() {
               : "No deprecation notices were found in the indexed sources."
           }
           hint="Guides appear here only when an indexed document contains a deprecation, sunset or migration notice. Nothing is invented to fill this page."
+          action={
+            activeFilters.length > 0 ? (
+              <button type="button" onClick={handleClearAll} className="btn-secondary">
+                Clear filters
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <>
-          <p className="mb-4 text-sm text-muted">{list.total} deprecation guides found</p>
           <ul className="space-y-5">
             {list.items.map((guide, index) => (
               <motion.li

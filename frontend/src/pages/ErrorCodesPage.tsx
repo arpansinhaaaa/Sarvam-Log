@@ -55,11 +55,35 @@ export function ErrorCodesPage() {
     };
   }, [reloadNonce]);
 
-  const requested = Number(searchParams.get("code") ?? "429");
+  const codeParam = searchParams.get("code");
+  const requested = codeParam !== null && codeParam !== "" ? Number(codeParam) : NaN;
   const selected = items.find((item) => item.code === requested) ?? items[0] ?? null;
 
+  // Keep the URL and the active pill in sync: an unknown ?code= falls back to
+  // the first available code and the URL is corrected so a shared link matches
+  // what is on screen.
+  useEffect(() => {
+    if (loading || items.length === 0 || codeParam === null) return;
+    if (items.some((item) => item.code === requested)) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("code", String(items[0].code));
+        return next;
+      },
+      { replace: true },
+    );
+  }, [loading, items, codeParam, requested, setSearchParams]);
+
   function selectCode(code: number) {
-    setSearchParams({ code: String(code) }, { replace: false });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("code", String(code));
+        return next;
+      },
+      { replace: false },
+    );
   }
 
   const codeText =
@@ -155,6 +179,10 @@ export function ErrorCodesPage() {
             <h2 className="font-display text-lg font-[460] text-ink">
               Indexed documentation mentions
             </h2>
+            <p className="mt-1 text-xs text-muted">
+              Sarvam's API expects the <code>api-subscription-key</code> request header. Snippets
+              below are quoted verbatim from indexed documentation and may show older header names.
+            </p>
             {selected.sources.length === 0 ? (
               <p className="mt-2 text-sm text-muted">
                 No indexed Sarvam documentation mentions this code. The guidance above is general

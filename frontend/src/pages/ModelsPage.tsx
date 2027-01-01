@@ -1,9 +1,10 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 
 import { Badge } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
+import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
 import { PageHeader } from "../components/PageHeader";
@@ -11,12 +12,13 @@ import { Pagination } from "../components/Pagination";
 import { SearchInput } from "../components/SearchInput";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
-import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { getModels } from "../services/api";
 import type { ModelItem } from "../types";
 
 const PER_PAGE = 20;
+const MODELS_DEFAULTS = { modality: "all", language: "all", context: "all", sort: "recent", q: "" };
 
 const MODALITIES = [
   { value: "all", label: "All modalities" },
@@ -83,13 +85,12 @@ export function ModelsPage() {
     path: "/models",
   });
 
-  const [search, setSearch] = useState("");
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const query = debouncedSearch.trim();
-  const [modality, setModality] = useState("all");
-  const [language, setLanguage] = useState("all");
-  const [context, setContext] = useState("all");
-  const [sort, setSort] = useState("recent");
+  const [filters, setFilter, clearAll] = useUrlFilters(MODELS_DEFAULTS);
+  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const modality = filters.modality;
+  const language = filters.language;
+  const context = filters.context;
+  const sort = filters.sort;
 
   const fetchPage = useCallback(
     ({ page }: { page: number }) =>
@@ -110,12 +111,64 @@ export function ModelsPage() {
     "models",
   );
 
+  const activeFilters: ActiveFilterChip[] = [];
+  if (modality !== "all") {
+    activeFilters.push({
+      key: "modality",
+      label: `Modality: ${MODALITIES.find((item) => item.value === modality)?.label ?? modality}`,
+      onRemove: () => setFilter("modality", "all"),
+    });
+  }
+  if (language !== "all") {
+    activeFilters.push({
+      key: "language",
+      label: `Language: ${language}`,
+      onRemove: () => setFilter("language", "all"),
+    });
+  }
+  if (context !== "all") {
+    activeFilters.push({
+      key: "context",
+      label: `Context: ${CONTEXTS.find((item) => item.value === context)?.label ?? context}`,
+      onRemove: () => setFilter("context", "all"),
+    });
+  }
+  if (sort !== "recent") {
+    activeFilters.push({
+      key: "sort",
+      label: `Sort: ${SORTS.find((item) => item.value === sort)?.label ?? sort}`,
+      onRemove: () => setFilter("sort", "recent"),
+    });
+  }
+  if (filters.q) {
+    activeFilters.push({
+      key: "q",
+      label: `Search: “${filters.q}”`,
+      onRemove: () => {
+        setFilter("q", "");
+        setSearch("");
+      },
+    });
+  }
+  const hasFilters = activeFilters.length > 0;
+
+  function handleClearAll() {
+    clearAll();
+    setSearch("");
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Catalogue"
         title="Model Explorer"
         description="Sarvam AI models documented in the indexed knowledge base. All information comes from indexed public documentation — nothing is hand-entered."
+      />
+
+      <ListingToolbar
+        activeFilters={activeFilters}
+        onClearAll={handleClearAll}
+        resultCount={list.status === "ready" ? `${list.total} models indexed` : undefined}
       >
         <div className="space-y-4">
           <SearchInput
@@ -132,7 +185,7 @@ export function ModelsPage() {
             <select
               id="model-modality"
               value={modality}
-              onChange={(event) => setModality(event.target.value)}
+              onChange={(event) => setFilter("modality", event.target.value)}
               className={SELECT_CLASS}
             >
               {MODALITIES.map((item) => (
@@ -147,7 +200,7 @@ export function ModelsPage() {
             <select
               id="model-language"
               value={language}
-              onChange={(event) => setLanguage(event.target.value)}
+              onChange={(event) => setFilter("language", event.target.value)}
               className={SELECT_CLASS}
             >
               {LANGUAGES.map((code) => (
@@ -162,7 +215,7 @@ export function ModelsPage() {
             <select
               id="model-context"
               value={context}
-              onChange={(event) => setContext(event.target.value)}
+              onChange={(event) => setFilter("context", event.target.value)}
               className={SELECT_CLASS}
             >
               {CONTEXTS.map((item) => (
@@ -177,7 +230,7 @@ export function ModelsPage() {
             <select
               id="model-sort"
               value={sort}
-              onChange={(event) => setSort(event.target.value)}
+              onChange={(event) => setFilter("sort", event.target.value)}
               className={SELECT_CLASS}
             >
               {SORTS.map((item) => (
@@ -191,7 +244,7 @@ export function ModelsPage() {
             </Link>
           </div>
         </div>
-      </PageHeader>
+      </ListingToolbar>
 
       {list.status === "loading" ? (
         <ListSkeleton rows={6} />
@@ -205,10 +258,16 @@ export function ModelsPage() {
               : "No indexed models match these filters."
           }
           hint="Model entries appear here only after the crawler has indexed public model documentation. No model facts are invented to fill this page."
+          action={
+            hasFilters ? (
+              <button type="button" onClick={handleClearAll} className="btn-secondary">
+                Clear filters
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <>
-          <p className="mb-4 text-sm text-muted">{list.total} models indexed</p>
           <ul className="grid gap-4 sm:grid-cols-2">
             {list.items.map((model, index) => {
               const contextLabel = formatContext(model.context_window);

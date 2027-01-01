@@ -9,7 +9,7 @@ import { ListenControl } from "../components/ListenControl";
 import { VoiceInput } from "../components/VoiceInput";
 import { SITE_URL, useSeo } from "../components/Seo";
 import { Timestamp } from "../components/Timestamp";
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { useSessionStorage } from "../hooks/useSessionStorage";
 import { ApiError, getSharedAnswer, sendChat, shareAnswer, submitFeedback } from "../services/api";
 import { truncate } from "../utils/format";
 import {
@@ -118,7 +118,7 @@ export function AskPage() {
   const [askedQuestion, setAskedQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const [history, setHistory] = useLocalStorage<HistoryEntry[]>(HISTORY_KEY, []);
+  const [history, setHistory] = useSessionStorage<HistoryEntry[]>(HISTORY_KEY, []);
   const [feedback, setFeedback] = useState<FeedbackState>({ type: null, status: "idle" });
   const [issueOpen, setIssueOpen] = useState(false);
   const [issueText, setIssueText] = useState("");
@@ -146,6 +146,10 @@ export function AskPage() {
           setSharedView(true);
           setAskedQuestion(shared.question);
           setResponseLanguage(shared.response_language);
+          // Keep the shared answer as the first turn so a follow-up question
+          // sends it as conversation history instead of starting cold.
+          setTurns([{ question: shared.question, answer: shared.answer }]);
+          setAskedAsFollowUp(false);
           setResult({
             answer: shared.answer,
             detected_language: shared.detected_language ?? shared.response_language,
@@ -650,7 +654,7 @@ export function AskPage() {
                 {meta ? (
                   <div className="flex gap-1.5">
                     <dt>Evidence used:</dt>
-                    <dd>{meta.evidence_count} of {meta.candidate_count} candidates</dd>
+                    <dd>{`${meta.evidence_count} of ${meta.candidate_count} candidates`}</dd>
                   </div>
                 ) : null}
                 {meta?.confidence ? (

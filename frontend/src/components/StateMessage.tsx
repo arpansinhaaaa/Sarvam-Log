@@ -59,14 +59,17 @@ export function ErrorMessage({
 export function EmptyMessage({
   title,
   hint,
+  action,
 }: {
   title: string;
   hint?: ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <Shell>
       <p className="font-display text-base font-[460] text-ink">{title}</p>
       {hint ? <p className="mt-1.5 text-sm text-muted">{hint}</p> : null}
+      {action ? <div className="mt-4 flex flex-wrap justify-center gap-2">{action}</div> : null}
     </Shell>
   );
 }
@@ -88,7 +91,9 @@ export function ListSkeleton({
   if (columns) {
     return (
       <div
-        aria-hidden="true"
+        role="status"
+        aria-busy="true"
+        aria-label="Loading results"
         data-testid="list-skeleton"
         className={`rounded-xl border border-line bg-surface shadow-soft ${className ?? ""}`}
       >
@@ -112,7 +117,9 @@ export function ListSkeleton({
 
   return (
     <div
-      aria-hidden="true"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading results"
       data-testid="list-skeleton"
       className={`divide-y divide-line border-y border-line ${className ?? ""}`}
     >
