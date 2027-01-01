@@ -344,6 +344,37 @@ async def test_one_failed_page_does_not_mark_every_source_failed(db_session):
     assert api_github.last_failure_at is None
 
 
+async def test_successful_sync_clears_old_failure_and_discovery_sources_advance(db_session):
+    """A source that failed once and later succeeds must not stay failed, and
+    discovery-only sources (llms.txt, GitHub repos API) advance when discovery runs."""
+    await seed_registry()
+    pages = {
+        "https://www.sarvam.ai/": "<html>Sarvam AI home</html>",
+        "https://www.sarvam.ai/api-pricing": PRICING_V1,
+        "https://www.sarvam.ai/terms-of-service": "# Terms\n\nUse responsibly.\n",
+        "https://www.sarvam.ai/privacy-policy": "# Privacy\n\nWe collect little.\n",
+        "https://www.sarvam.ai/blogs/introducing-sarvam-circle": BLOG_BODY,
+        "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b.md": DOCS_MD,
+    }
+    failing, _ = build_handler(
+        pages, status_overrides={"https://www.sarvam.ai/blogs/introducing-sarvam-circle": 400}
+    )
+    await _run(db_session, failing, [])
+    sources = (await db_session.execute(select(Source))).scalars().all()
+    blog = next(s for s in sources if s.url == "https://www.sarvam.ai/blogs")
+    api_github = next(s for s in sources if s.url == "https://api.github.com/orgs/sarvamai/repos")
+    assert blog.last_failure_at is not None
+    assert api_github.last_successful_sync_at is not None
+
+    # Second run: the blog page now succeeds; the old failure must be cleared.
+    healthy, _ = build_handler(pages)
+    await _run(db_session, healthy, [])
+    await db_session.refresh(blog)
+    assert blog.last_failure_at is None
+    assert blog.last_failure_reason is None
+    assert blog.last_successful_sync_at is not None
+
+
 async def test_robots_disallowed_paths_are_never_fetched(db_session):
     await seed_registry()
     handler, pages = build_handler({})

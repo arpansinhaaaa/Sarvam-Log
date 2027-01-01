@@ -77,6 +77,24 @@ def _source_for_url(sources: list[Source], url: str) -> Source | None:
     return source_for_url(sources, url)
 
 
+def _is_discovery_only(source: Source) -> bool:
+    """Sources used only to discover URLs (llms.txt, GitHub repos API) never own
+    documents, so they must not be judged by page-level sync timestamps."""
+    url = source.url.lower()
+    return url.endswith("/llms.txt") or (
+        "api.github.com/orgs/" in url and url.endswith("/repos")
+    )
+
+
+def _staleness_key(sources: list[Source], url: str) -> tuple[datetime, str]:
+    """Sort known pages so sources with the oldest successful sync go first."""
+    owner = _source_for_url(sources, url)
+    last = owner.last_successful_sync_at if owner is not None else None
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    return (last or datetime.min.replace(tzinfo=timezone.utc), url)
+
+
 async def _load_active_sources(db: AsyncSession) -> list[Source]:
     """Load active sources fresh; called again after a rollback expires ORM objects."""
     result = await db.execute(select(Source).where(Source.is_active.is_(True)))
@@ -106,6 +124,7 @@ async def run_ingestion(
 
     # GitHub pages: repositories (README is the repo page content) and releases.
     github_pages: list[dict] = []
+    github_ok = True
     try:
         repos = await github.list_repos()
         for repo in repos[:25]:
@@ -116,10 +135,27 @@ async def run_ingestion(
                 for release in await github.list_releases(full_name, limit=5):
                     github_pages.append(release_to_page(full_name, release))
     except Exception as exc:  # noqa: BLE001 - network failures must not kill the run
+        github_ok = False
         logger.warning("GitHub discovery failed: %s", exc)
         stats.errors.append(f"github: {exc}")
 
-    candidates = await discovery.discover_all(fetcher, github_pages=github_pages)
+    discovery_ok = True
+    try:
+        candidates = await discovery.discover_all(fetcher, github_pages=github_pages)
+    except Exception as exc:  # noqa: BLE001 - discovery failure must not kill the run
+        discovery_ok = False
+        logger.warning("Discovery failed: %s", exc)
+        stats.errors.append(f"discovery: {exc}")
+        candidates = {}
+    # Discovery-only sources (llms.txt, GitHub repos API) have no documents of
+    # their own; mark them successful when the discovery step they power ran.
+    for source in sources:
+        if not _is_discovery_only(source):
+            continue
+        if "api.github.com" in source.url.lower() and not github_ok:
+            continue
+        if discovery_ok:
+            stats.source_success.add(source.id)
     # GitHub payloads carry pre-fetched content; site/docs pages need fetching.
     pre_fetched = {p["url"]: p for p in github_pages}
 
@@ -142,7 +178,14 @@ async def run_ingestion(
     candidate_urls = [u for u in candidates if u not in seed_urls]
     new_urls = [u for u in candidate_urls if u not in known_urls]
     known_pages = [u for u in candidate_urls if u in known_urls]
-    ordered_urls = [*seed_urls.keys(), *new_urls, *known_pages]
+    # Rotate re-checks across sources: pages owned by sources with the oldest
+    # successful sync go first, so the per-run cap never starves a source.
+    known_pages.sort(key=lambda url: _staleness_key(sources, url))
+    # Reserve part of the run for the stalest known pages before spending the
+    # cap on new pages, so a steady stream of new pages cannot starve re-checks.
+    known_reserve = known_pages[:50]
+    known_rest = known_pages[50:]
+    ordered_urls = [*seed_urls.keys(), *known_reserve, *new_urls, *known_rest]
 
     from app.ingestion.indexer import Indexer  # local import to avoid cycles
 
@@ -259,6 +302,9 @@ async def run_ingestion(
         if source.id in stats.source_success:
             source.last_successful_sync_at = now
             if not failures:
+                # A successful sync clears the old failure so a source that
+                # failed once and later recovered is not reported as failed.
+                source.last_failure_at = None
                 source.last_failure_reason = None
 
     if stats.errors or job.status != "completed":
