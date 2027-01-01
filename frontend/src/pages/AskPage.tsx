@@ -584,7 +584,7 @@ export function AskPage() {
               </div>
             ) : null}
 
-            <h2 className="mt-5 scroll-mt-36 font-display text-lg font-[460] text-ink">Answer</h2>
+            <h2 className="mt-5 scroll-mt-36 font-display text-lg font-[460] lowercase text-ink">Answer</h2>
             <ListenControl text={result.answer} languageCode={result.response_language} />
             <div className="mt-2.5" onClick={handleAnswerClick}>
               <Suspense

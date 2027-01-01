@@ -17,6 +17,22 @@
       "root": "frontend/",
       "framework": "vite",
       "rewrites": [
+        { "source": "/updates", "destination": "/updates/index.html" },
+        { "source": "/models", "destination": "/models/index.html" },
+        { "source": "/apis", "destination": "/apis/index.html" },
+        { "source": "/changes", "destination": "/changes/index.html" },
+        { "source": "/sources", "destination": "/sources/index.html" },
+        { "source": "/case-study", "destination": "/case-study/index.html" },
+        { "source": "/digest", "destination": "/digest/index.html" },
+        { "source": "/deprecations", "destination": "/deprecations/index.html" },
+        { "source": "/compare", "destination": "/compare/index.html" },
+        { "source": "/pricing", "destination": "/pricing/index.html" },
+        { "source": "/errors", "destination": "/errors/index.html" },
+        { "source": "/playground", "destination": "/playground/index.html" },
+        { "source": "/examples", "destination": "/examples/index.html" },
+        { "source": "/about", "destination": "/about/index.html" },
+        { "source": "/terms", "destination": "/terms/index.html" },
+        { "source": "/privacy", "destination": "/privacy/index.html" },
         {
           "source": "/(.*)",
           "destination": "/index.html"

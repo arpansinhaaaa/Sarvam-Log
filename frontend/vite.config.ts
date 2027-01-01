@@ -3,31 +3,15 @@ import { loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+import { ROUTE_META, SITEMAP_PATHS } from "./src/seo/routeMeta";
+import { applyRouteMeta } from "./src/seo/applyRouteMeta";
+
 // Sarvam Log frontend build configuration.
 // - /api is proxied to the FastAPI backend in development (same-origin in production).
 // - Tests run in jsdom with a per-file setup that loads jest-dom matchers.
 // - __SITE_URL__ placeholders in index.html, robots.txt and sitemap.xml are
 //   replaced at build time from VITE_SITE_URL (default: the live domain).
 const DEFAULT_SITE_URL = "https://sarvamlog.mrsinhaaaa.in";
-const SITEMAP_PATHS = [
-  "/",
-  "/updates",
-  "/models",
-  "/apis",
-  "/changes",
-  "/sources",
-  "/case-study",
-  "/digest",
-  "/deprecations",
-  "/compare",
-  "/pricing",
-  "/errors",
-  "/playground",
-  "/examples",
-  "/about",
-  "/terms",
-  "/privacy",
-];
 
 function robotsTxt(siteUrl: string): string {
   return `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`;
@@ -44,12 +28,33 @@ function sitemapXml(siteUrl: string): string {
 function siteUrlPlugin(siteUrl: string): Plugin {
   return {
     name: "sarvam-site-url",
+    enforce: "post",
     transformIndexHtml(html) {
       return html.replaceAll("__SITE_URL__", siteUrl);
     },
-    generateBundle() {
+    generateBundle(_options, bundle) {
       this.emitFile({ type: "asset", fileName: "robots.txt", source: robotsTxt(siteUrl) });
       this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapXml(siteUrl) });
+
+      // Build-time prerender: every static route gets its own HTML file with
+      // route-specific title, description, canonical, OG/Twitter tags and
+      // JSON-LD. The app shell is identical, so React hydrates normally.
+      const indexAsset = bundle["index.html"];
+      if (!indexAsset || indexAsset.type !== "asset") return;
+      const baseHtml = String(indexAsset.source);
+      for (const path of SITEMAP_PATHS) {
+        if (!ROUTE_META[path]) continue;
+        const html = applyRouteMeta(baseHtml, path, siteUrl);
+        if (path === "/") {
+          indexAsset.source = html;
+        } else {
+          this.emitFile({
+            type: "asset",
+            fileName: `${path.slice(1)}/index.html`,
+            source: html,
+          });
+        }
+      }
     },
   };
 }

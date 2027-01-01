@@ -113,7 +113,9 @@ export function AppLayout() {
   const location = useLocation();
   const contentWidth = WIDE_PATHS.test(location.pathname)
     ? "max-w-[1160px]"
-    : "max-w-[760px]";
+    : location.pathname === "/"
+      ? "max-w-[760px] xl:max-w-[920px]"
+      : "max-w-[760px]";
   const toolsActive = TOOL_PATHS.some(
     (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
   );

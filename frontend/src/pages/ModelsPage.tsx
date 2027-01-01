@@ -377,7 +377,7 @@ export function ModelsPage() {
                 ) : null}
                 {deprecated.length > 0 ? (
                   <section className="mt-8">
-                    <h2 className="font-display text-lg font-[460] text-ink">Deprecated models</h2>
+                    <h2 className="font-display text-lg font-[460] lowercase text-ink">Deprecated models</h2>
                     <p className="mt-1 text-xs text-muted">
                       Kept for reference; check the deprecation guide before using them.
                     </p>

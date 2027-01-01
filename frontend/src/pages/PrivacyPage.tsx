@@ -42,7 +42,7 @@ export function PrivacyPage() {
 
       <div className="space-y-8">
         <section id="independent-project" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Independent project
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -61,7 +61,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="no-accounts" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             No accounts, no cookies, no analytics
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -71,7 +71,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="what-is-stored" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             What is stored in the database
           </h2>
           <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
@@ -101,7 +101,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="rate-limiting" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Rate limiting
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -112,7 +112,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="voice" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Voice input and audio playback
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -125,7 +125,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="browser-tab" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             What stays in your browser tab
           </h2>
           <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
@@ -159,7 +159,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="third-parties" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Third parties that receive data
           </h2>
           <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
@@ -185,7 +185,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="server-logs" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Server logs
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -196,7 +196,7 @@ export function PrivacyPage() {
         </section>
 
         <section id="removal-requests" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Removal requests
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">

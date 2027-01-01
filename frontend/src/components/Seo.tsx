@@ -1,5 +1,7 @@
 import { useLayoutEffect } from "react";
 
+import { ROUTE_META } from "../seo/routeMeta";
+
 /** The site's canonical origin (the live domain; override with VITE_SITE_URL).
  *  Kept in one place: the Seo hook, sitemap and social metadata all agree. */
 export const SITE_NAME = "Sarvam Log";
@@ -7,27 +9,9 @@ export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "https://sarvamlog.mrs
 
 /** Route -> document title, used by the layout so the correct title is set
  *  before a lazy page chunk has even loaded (no generic title flash). */
-export const ROUTE_TITLES: Record<string, string> = {
-  "/": "Sarvam Log — Developer Intelligence and Discovery Platform for Sarvam AI",
-  "/updates": "What's New — Sarvam AI Updates & Changelog | Sarvam Log",
-  "/models": "Sarvam AI Models — Model Explorer | Sarvam Log",
-  "/apis": "Sarvam AI API Reference & Integration Guides | Sarvam Log",
-  "/changes": "Sarvam AI Changelog — Change Tracker | Sarvam Log",
-  "/sources": "Sarvam AI Documentation Sources — Source Explorer | Sarvam Log",
-  "/case-study": "Case Study — How Sarvam Log Was Built | Sarvam Log",
-  "/digest": "Weekly Digest — Top Sarvam AI Changes | Sarvam Log",
-  "/deprecations": "Sarvam AI Deprecation & Migration Guides | Sarvam Log",
-  "/compare": "Compare Sarvam AI Models — Modality, Context, Pricing | Sarvam Log",
-  "/pricing": "Sarvam AI Pricing & Rate Limits — Source-Linked Dashboard | Sarvam Log",
-  "/errors": "Sarvam AI API Error Codes — 401, 403, 429 Fixes | Sarvam Log",
-  "/playground": "Sarvam AI API Playground — Bring Your Own Key | Sarvam Log",
-  "/examples": "Sarvam AI Cookbook & Code Examples — Search | Sarvam Log",
-  "/about": "About Sarvam Log — Developer Intelligence and Discovery Platform for Sarvam AI",
-  "/terms": "Terms & Attribution | Sarvam Log",
-  "/privacy": "Privacy Policy | Sarvam Log",
-  "/admin/feedback": "Feedback Analytics — Sarvam Log Admin",
-  "/404": "Page Not Found | Sarvam Log",
-};
+export const ROUTE_TITLES: Record<string, string> = Object.fromEntries(
+  Object.entries(ROUTE_META).map(([path, meta]) => [path, meta.title]),
+);
 
 interface SeoOptions {
   /** Full document title for this route (unique per page). */

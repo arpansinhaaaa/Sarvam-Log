@@ -26,7 +26,7 @@ export function AboutPage() {
 
       <div className="space-y-10">
         <section>
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             What this project is
           </h2>
           <div className="mt-3 space-y-3 text-[0.9375rem] leading-relaxed text-ink">
@@ -48,7 +48,7 @@ export function AboutPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             How the knowledge base is built
           </h2>
           <ul className="mt-3 list-disc space-y-2.5 pl-5 text-[0.9375rem] leading-relaxed text-ink marker:text-muted">
@@ -75,7 +75,7 @@ export function AboutPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">Languages</h2>
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">Languages</h2>
           <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink">
             Questions are supported in six languages: English, Hindi, Bengali, Tamil, Punjabi and
             Marathi. Most indexed source material is in English; retrieval and answer generation
@@ -84,7 +84,7 @@ export function AboutPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Data freshness
           </h2>
           <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink">
@@ -96,7 +96,7 @@ export function AboutPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Engineering in the open
           </h2>
           <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink">
@@ -107,7 +107,7 @@ export function AboutPage() {
         </section>
 
         <section>
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">Feedback</h2>
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">Feedback</h2>
           <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink">
             Every answer can be marked helpful, not helpful, or reported with an issue. Feedback is
             stored without accounts and used to evaluate answer and citation quality.

@@ -201,7 +201,7 @@ export function DigestPage() {
             />
           ) : (
             <>
-              <h2 className="mb-4 font-display text-xl font-[460] text-ink">Top changes</h2>
+              <h2 className="mb-4 font-display text-xl font-[460] lowercase text-ink">Top changes</h2>
               <ul className="divide-y divide-line rounded-xl border border-line bg-surface shadow-soft">
                 {dedupeByUrl(digest.top_changes).map((item) => (
                   <li key={item.id} className="px-5 py-4">
@@ -244,7 +244,7 @@ export function DigestPage() {
 
               <div className="mt-8 grid gap-6 sm:grid-cols-2">
                 <section>
-                  <h2 className="font-display text-lg font-[460] text-ink">By category</h2>
+                  <h2 className="font-display text-lg font-[460] lowercase text-ink">By category</h2>
                   <ul className="mt-2 space-y-1.5 text-sm">
                     {Object.entries(digest.by_category).map(([category, count]) => (
                       <li key={category} className="flex items-baseline justify-between gap-3">
@@ -255,7 +255,7 @@ export function DigestPage() {
                   </ul>
                 </section>
                 <section>
-                  <h2 className="font-display text-lg font-[460] text-ink">Top sources</h2>
+                  <h2 className="font-display text-lg font-[460] lowercase text-ink">Top sources</h2>
                   <ul className="mt-2 space-y-1.5 text-sm">
                     {digest.top_sources.map((source) => (
                       <li key={source.source_title} className="flex items-baseline justify-between gap-3">

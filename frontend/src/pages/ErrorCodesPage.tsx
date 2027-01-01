@@ -206,7 +206,7 @@ export function ErrorCodesPage() {
           </section>
 
           <section>
-            <h2 className="font-display text-lg font-[460] text-ink">
+            <h2 className="font-display text-lg font-[460] lowercase text-ink">
               Indexed documentation mentions
             </h2>
             <p className="mt-1 text-xs text-muted">

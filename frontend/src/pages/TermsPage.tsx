@@ -37,7 +37,7 @@ export function TermsPage() {
 
       <div className="space-y-8">
         <section id="independent-project" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             An independent project
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -52,7 +52,7 @@ export function TermsPage() {
         </section>
 
         <section id="attribution" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Attribution
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -64,7 +64,7 @@ export function TermsPage() {
         </section>
 
         <section id="accuracy-and-freshness" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Accuracy and freshness
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -76,7 +76,7 @@ export function TermsPage() {
         </section>
 
         <section id="no-warranty" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             No warranty
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
@@ -86,7 +86,7 @@ export function TermsPage() {
         </section>
 
         <section id="crawling" className="scroll-mt-28">
-          <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
+          <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
             Crawling
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">

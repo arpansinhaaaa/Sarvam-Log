@@ -31,7 +31,7 @@ function metricsFrom(stats: StatsResponse): Metric[] {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="font-display text-xl font-[460] tracking-tight text-ink">{title}</h2>
+      <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">{title}</h2>
       <div className="mt-3 space-y-3 text-[0.9375rem] leading-relaxed text-ink">{children}</div>
     </section>
   );

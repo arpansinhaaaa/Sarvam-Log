@@ -400,6 +400,8 @@ Indic questions are translated to English for retrieval when needed, while the a
 - **Cream Notepad is intentional.** The Windows 95 Notepad composer on the Ask page is a deliberate signature element and stays light in both themes, as do the cream `.paper` answer and citation cards.
 - **Search bars and dropdowns are borderless.** Search inputs are pill-shaped (`rounded-full`), dropdowns use a CSS chevron with right padding so the arrow never sits against the edge, and both use a field fill close to the page background with a soft focus ring instead of a border.
 - **One card and control pattern.** Cards use `rounded-xl border border-line bg-surface p-5 shadow-soft`, actions use `btn-primary` / `btn-secondary`, and status labels use the shared `Badge` tones.
+- **Capitalisation rule.** Navigation links and section headings are lowercase; card titles and proper names keep Title Case. This is the design system, not an inconsistency: apply `lowercase` to nav links and section headings, and leave card titles as written.
+- **Spacing.** Labels and metadata keep explicit spaces between words (for example `© 2027 Sarvam Log`, `high confidence`); never rely on CSS letter-spacing to separate words.
 - **Accessibility.** Visible amber focus rings, `aria-pressed` kept in sync with visual pill state, polite live regions for copy and result feedback, 44px touch targets on coarse pointers, and reduced-motion support for CSS and Motion animations.
 
 ---
