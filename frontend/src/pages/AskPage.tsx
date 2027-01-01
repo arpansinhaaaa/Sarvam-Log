@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
 import { Badge, type Tone } from "../components/Badge";
@@ -130,6 +130,7 @@ export function AskPage() {
   const [sharedView, setSharedView] = useState(false);
   const [sharedLoading, setSharedLoading] = useState(false);
   const autoRanRef = useRef(false);
+  const reduceMotion = useReducedMotion();
 
   const trimmed = question.trim();
   const canAsk = trimmed.length >= MIN_QUESTION_LENGTH && !loading;
@@ -337,8 +338,8 @@ export function AskPage() {
         {landing ? (
           <motion.div
             key="hero"
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="pb-8 pt-2 sm:pt-6"
           >
             <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -468,12 +469,12 @@ export function AskPage() {
         ) : result ? (
           <motion.article
             key={`${result.generated_at}-${result.conversation_id ?? "session"}`}
-            initial={{ opacity: 0, y: 14 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="sticky top-20 z-20 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper/95 px-2 py-1.5 backdrop-blur-sm">
               <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">
                 {sharedView ? "Shared answer" : `You asked${askedAsFollowUp ? " · follow-up" : ""}`}
               </p>
@@ -508,12 +509,32 @@ export function AskPage() {
                 </button>
               </div>
             </div>
+            <span role="status" aria-live="polite" className="sr-only">
+              {linkCopied
+                ? "Link copied to clipboard."
+                : shareStatus === "copied"
+                  ? "Share link copied to clipboard."
+                  : ""}
+            </span>
             {shareStatus === "error" ? (
               <p role="alert" className="mt-2 text-xs text-bad">
                 The answer could not be shared. Please try again.
               </p>
             ) : null}
             <p className="mt-1 text-sm leading-relaxed text-muted">{askedQuestion}</p>
+            {sharedView ? (
+              <p className="mt-1.5 text-xs text-muted">
+                This is a saved answer someone shared. Ask a follow-up below, or ask your own question.
+              </p>
+            ) : null}
+            {meta?.confidence ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Badge tone={confidenceTone(meta.confidence.level)}>
+                  {meta.confidence.level} confidence
+                </Badge>
+                <span className="text-sm text-muted">{meta.confidence.reason}</span>
+              </div>
+            ) : null}
 
             <h2 className="mt-5 font-display text-lg font-[460] text-ink">Answer</h2>
             <ListenControl text={result.answer} languageCode={result.response_language} />
@@ -534,9 +555,9 @@ export function AskPage() {
             {result.citations.length > 0 ? (
               <motion.section
                 aria-label="Sources"
-                initial={{ opacity: 0, y: 10 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.05, duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ delay: reduceMotion ? 0 : 0.05, duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-6"
               >
                 <h3 className="font-display text-base font-[460] text-ink">
@@ -575,7 +596,7 @@ export function AskPage() {
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <p className="mt-1 text-xs text-faint">
+                    <p className="mt-1 text-xs text-muted">
                       The numbered evidence behind the answer's inline markers.
                     </p>
                     <Suspense fallback={<p className="mt-3 text-sm text-muted">Loading citations…</p>}>
@@ -593,9 +614,9 @@ export function AskPage() {
             {result.related_documents.length > 0 ? (
               <motion.section
                 aria-label="Related documents"
-                initial={{ opacity: 0, y: 10 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.08, duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                transition={{ delay: reduceMotion ? 0 : 0.08, duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
                 className="mt-6"
               >
                 <h3 className="font-display text-base font-[460] text-ink">Related documents</h3>
@@ -634,7 +655,7 @@ export function AskPage() {
             ) : null}
 
             <div className="mt-6 border-t border-line pt-4">
-              <dl className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-[0.6875rem] text-faint">
+              <dl className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-xs text-muted">
                 <div className="flex gap-1.5">
                   <dt>Generated:</dt>
                   <dd>
@@ -657,20 +678,7 @@ export function AskPage() {
                     <dd>{`${meta.evidence_count} of ${meta.candidate_count} candidates`}</dd>
                   </div>
                 ) : null}
-                {meta?.confidence ? (
-                  <div className="flex items-center gap-1.5">
-                    <dt>Confidence:</dt>
-                    <dd>
-                      <Badge tone={confidenceTone(meta.confidence.level)}>
-                        {meta.confidence.level}
-                      </Badge>
-                    </dd>
-                  </div>
-                ) : null}
               </dl>
-              {meta?.confidence ? (
-                <p className="mt-1.5 text-xs text-faint">{meta.confidence.reason}</p>
-              ) : null}
 
               <div className="mt-4">
                 {feedback.status === "sent" ? (
@@ -801,7 +809,7 @@ export function AskPage() {
                   onClick={() => void ask(entry.question, entry.responseLanguage)}
                   className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-150 ease-smooth hover:bg-surface-2 disabled:opacity-50"
                 >
-                  <span className="text-sm text-ink">{truncate(entry.question, 90)}</span>
+                  <span className="text-sm text-ink">{truncate(entry.question, 140)}</span>
                   <span className="shrink-0 font-mono text-xs text-faint" aria-hidden="true">
                     {entry.responseLanguage}
                   </span>

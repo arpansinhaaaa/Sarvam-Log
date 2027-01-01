@@ -602,6 +602,12 @@ it("loads a stored shared answer from ?a= without re-running the question", asyn
 
   expect(await screen.findByText("Shared answer")).toBeInTheDocument();
   expect(screen.getByText("What is Sarvam 105B?")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "This is a saved answer someone shared. Ask a follow-up below, or ask your own question.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText("Your question")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ask your own question" })).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls[0][0]).toBe("/api/answers/abc123");
@@ -720,9 +726,68 @@ it("shows the confidence level and reason with the answer metadata", async () =>
   );
   await askQuestion("What is Sarvam 105B?");
   expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
-  expect(screen.getByText("Confidence:")).toBeInTheDocument();
-  expect(screen.getByText("high")).toBeInTheDocument();
+  const badge = screen.getByText("high confidence");
+  expect(badge).toBeInTheDocument();
   expect(
     screen.getByText("1 cited source(s), top semantic match 0.80, 4 keyword hit(s)."),
   ).toBeInTheDocument();
+  // Confidence sits above the answer body, not buried in the metadata footer.
+  const answerHeading = screen.getByRole("heading", { name: "Answer" });
+  expect(
+    badge.compareDocumentPosition(answerHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it("keeps the language pill visual state in sync with aria-pressed", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  const english = screen.getByRole("button", { name: "English" });
+  const hindi = screen.getByRole("button", { name: "हिन्दी" });
+  expect(english).toHaveAttribute("aria-pressed", "true");
+  expect(english.className).toContain("bg-[#ffb48c]");
+  expect(hindi).toHaveAttribute("aria-pressed", "false");
+  expect(hindi.className).not.toContain("bg-[#ffb48c]");
+
+  fireEvent.click(hindi);
+  expect(hindi).toHaveAttribute("aria-pressed", "true");
+  expect(hindi.className).toContain("bg-[#ffb48c]");
+  expect(english).toHaveAttribute("aria-pressed", "false");
+  expect(english.className).not.toContain("bg-[#ffb48c]");
+});
+
+it("keeps the answer actions in a sticky bar and announces copy feedback", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(fetchMock, chatResponse());
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+  const copyButton = screen.getByRole("button", { name: "Copy link" });
+  const stickyBar = copyButton.closest("div.sticky");
+  expect(stickyBar).not.toBeNull();
+  expect(stickyBar?.className).toContain("sticky");
+  expect(stickyBar?.className).toContain("top-20");
+  expect(screen.getByRole("button", { name: "Share answer" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "New conversation" })).toBeInTheDocument();
+
+  fireEvent.click(copyButton);
+  expect(
+    await screen.findByText("Link copied to clipboard."),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Link copied to clipboard.");
 });
