@@ -121,13 +121,14 @@ export function ListSkeleton({
       aria-busy="true"
       aria-label="Loading results"
       data-testid="list-skeleton"
-      className={`divide-y divide-line border-y border-line ${className ?? ""}`}
+      className={`space-y-4 ${className ?? ""}`}
     >
-      <ul>
+      <ul className="space-y-4">
         {Array.from({ length: rows }, (_, row) => (
-          <li key={row} className="space-y-2 py-3.5">
-            <div className="skeleton-line h-3.5 w-3/5" />
-            <div className="skeleton-line h-2.5 w-2/5" />
+          <li key={row} className="space-y-2.5 rounded-xl border border-line bg-surface p-5 shadow-soft">
+            <div className="skeleton-line h-4 w-1/2" />
+            <div className="skeleton-line h-3 w-3/4" />
+            <div className="skeleton-line h-2.5 w-1/3" />
           </li>
         ))}
       </ul>

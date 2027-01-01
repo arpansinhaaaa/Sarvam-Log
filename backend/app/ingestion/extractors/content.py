@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 logger = logging.getLogger("sarvam_intelligence.extractors")
@@ -117,6 +117,7 @@ def extract_html(url: str, html_body: str) -> ExtractedContent:
                 publication = datetime.fromisoformat(str(metadata.date).replace("Z", "+00:00"))
             except ValueError:
                 publication = None
+            publication = _clamp_future(publication)
     except Exception as exc:  # noqa: BLE001 - trafilatura may raise on odd pages
         logger.warning("Trafilatura extraction failed for %s: %s", url, exc)
     if not text:
@@ -176,13 +177,24 @@ def _title_from_url(url: str) -> str:
     return path.replace("-", " ").strip().capitalize()
 
 
+def _clamp_future(value: datetime | None) -> datetime | None:
+    """Ignore publication dates more than a day in the future (bad page metadata)."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    if value > datetime.now(timezone.utc) + timedelta(days=1):
+        return None
+    return value
+
+
 def _date_from_text(text: str) -> datetime | None:
     for pattern in _DATE_PATTERNS:
         match = pattern.search(text[:2000])
         if match:
             year, month, day = (int(g) for g in match.groups())
             try:
-                return datetime(year, month, day, tzinfo=timezone.utc)
+                return _clamp_future(datetime(year, month, day, tzinfo=timezone.utc))
             except ValueError:
                 continue
     return None

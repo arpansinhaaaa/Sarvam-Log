@@ -44,6 +44,7 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
+      aria-pressed={theme === "dark"}
       title={theme === "dark" ? "Light theme" : "Dark theme"}
       className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line text-muted transition-colors duration-150 ease-smooth hover:border-line-strong hover:text-ink"
     >

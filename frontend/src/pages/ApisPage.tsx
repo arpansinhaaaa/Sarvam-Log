@@ -14,6 +14,7 @@ import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMes
 import { Timestamp } from "../components/Timestamp";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
+import { dedupeByUrl } from "../utils/format";
 import { getApis } from "../services/api";
 import type { ApiDocItem, ApiFacets } from "../types";
 
@@ -144,7 +145,7 @@ export function ApisPage() {
         <>
           <p className="mb-4 text-sm text-muted">{list.total} API pages indexed</p>
           <ul className="min-w-0 space-y-5">
-            {list.items.map((doc, index) => (
+            {dedupeByUrl(list.items).map((doc, index) => (
               <motion.li
                 key={doc.id}
                 initial={{ opacity: 0, y: 8 }}
@@ -191,7 +192,15 @@ export function ApisPage() {
                   </div>
                 ) : null}
 
-                {doc.examples.map((example) => {
+                {doc.examples
+                  .filter(
+                    (example, exampleIndex, all) =>
+                      all.findIndex(
+                        (other) =>
+                          other.language === example.language && other.code === example.code,
+                      ) === exampleIndex,
+                  )
+                  .map((example) => {
                   const key = `${doc.id}-${example.language}`;
                   const open = Boolean(openExamples[key]);
                   return (

@@ -16,7 +16,7 @@ import { Timestamp } from "../components/Timestamp";
 import { usePagedList } from "../hooks/usePagedList";
 import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
 import { getUpdates, rssUpdatesUrl } from "../services/api";
-import { formatUtc, formatUtcDate, summaryKindLabel } from "../utils/format";
+import { formatUtc, formatUtcDate, dedupeByUrl, summaryKindLabel } from "../utils/format";
 import {
   UPDATE_CATEGORIES,
   UPDATE_CATEGORY_LABELS,
@@ -88,7 +88,7 @@ export function UpdatesPage() {
     [category, query],
   );
   const list = usePagedList<UpdateItem>(fetchPage, [category, query], "updates");
-  const groups = useMemo(() => groupByDate(list.items), [list.items]);
+  const groups = useMemo(() => groupByDate(dedupeByUrl(list.items)), [list.items]);
 
   const activeFilters: ActiveFilterChip[] = [];
   if (category !== "all") {

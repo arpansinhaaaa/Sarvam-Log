@@ -13,7 +13,7 @@ import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMes
 import { Timestamp } from "../components/Timestamp";
 import { usePagedList } from "../hooks/usePagedList";
 import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
-import { ApiError, getChange, getChanges, getSources, rssChangesUrl } from "../services/api";
+import { ApiError, getChange, getChanges, getSources, getStats, rssChangesUrl } from "../services/api";
 import { summaryKindLabel } from "../utils/format";
 import {
   UPDATE_CATEGORIES,
@@ -21,6 +21,7 @@ import {
   type ChangeDetail,
   type ChangeItem,
   type Source,
+  type StatsResponse,
   type UpdateCategory,
 } from "../types";
 
@@ -50,6 +51,21 @@ export function ChangesPage() {
     : "all";
   const source = filters.source;
   const [sources, setSources] = useState<Source[]>([]);
+  const [lastSync, setLastSync] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getStats()
+      .then((result: StatsResponse) => {
+        if (!cancelled) setLastSync(result.last_successful_sync_at);
+      })
+      .catch(() => {
+        // The snapshot date is optional context for the empty state.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -236,7 +252,19 @@ export function ChangesPage() {
           hint={
             hasFilters
               ? "Try clearing the filters. Changes are recorded only when a previously indexed page changes; newly indexed pages appear in What's New."
-              : "Changes are recorded only when a previously indexed page's content changes between crawls. The first crawl of a page is a baseline, and newly indexed pages appear in What's New instead."
+              : (
+                  <>
+                    Changes are recorded only when a previously indexed page&rsquo;s content changes
+                    between crawls. The first crawl of a page is a baseline, and newly indexed
+                    pages appear in What&rsquo;s New instead.
+                    {lastSync ? (
+                      <>
+                        {" "}
+                        Last successful snapshot: <Timestamp value={lastSync} relative />.
+                      </>
+                    ) : null}
+                  </>
+                )
           }
           action={
             hasFilters ? (

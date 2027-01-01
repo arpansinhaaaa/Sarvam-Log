@@ -33,3 +33,17 @@ def test_extract_markdown_uses_changelog_title_when_no_h1():
 def test_extract_markdown_keeps_h1_title():
     extracted = extract_markdown("https://docs.sarvam.ai/api/overview", "# Overview\n\nBody.")
     assert extracted.title == "Overview"
+
+
+def test_extract_markdown_ignores_future_publication_dates():
+    future = extract_markdown(
+        "https://docs.sarvam.ai/api/overview",
+        "# Overview\n\nPublished 2099-01-01. Body.",
+    )
+    assert future.publication_date is None
+    past = extract_markdown(
+        "https://docs.sarvam.ai/api/overview",
+        "# Overview\n\nPublished 2026-12-01. Body.",
+    )
+    assert past.publication_date is not None
+    assert past.publication_date.year == 2026

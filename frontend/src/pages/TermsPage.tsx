@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ExternalLink } from "../components/ExternalLink";
 import { PageHeader } from "../components/PageHeader";
 import { useSeo } from "../components/Seo";
+import { Toc } from "../components/Toc";
 
 /**
  * Fine print that keeps the project's positioning honest (Rules.md §1):
@@ -24,8 +25,18 @@ export function TermsPage() {
         description="The short, honest version of what this site is and how its content may be relied upon."
       />
 
+      <Toc
+        items={[
+          { id: "independent-project", label: "An independent project" },
+          { id: "attribution", label: "Attribution" },
+          { id: "accuracy-and-freshness", label: "Accuracy and freshness" },
+          { id: "no-warranty", label: "No warranty" },
+          { id: "crawling", label: "Crawling" },
+        ]}
+      />
+
       <div className="space-y-8">
-        <section>
+        <section id="independent-project" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             An independent project
           </h2>
@@ -40,7 +51,7 @@ export function TermsPage() {
           </p>
         </section>
 
-        <section>
+        <section id="attribution" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Attribution
           </h2>
@@ -52,7 +63,7 @@ export function TermsPage() {
           </p>
         </section>
 
-        <section>
+        <section id="accuracy-and-freshness" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Accuracy and freshness
           </h2>
@@ -64,7 +75,7 @@ export function TermsPage() {
           </p>
         </section>
 
-        <section>
+        <section id="no-warranty" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             No warranty
           </h2>
@@ -74,7 +85,7 @@ export function TermsPage() {
           </p>
         </section>
 
-        <section>
+        <section id="crawling" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Crawling
           </h2>

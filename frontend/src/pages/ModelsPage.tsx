@@ -75,6 +75,102 @@ function formatContext(value: number | null): string | null {
   return `${value} tokens`;
 }
 
+function isDeprecatedModel(model: ModelItem): boolean {
+  return /deprecat/i.test(
+    `${model.name} ${model.description ?? ""} ${model.capabilities.join(" ")}`,
+  );
+}
+
+function ModelCard({
+  model,
+  index,
+  muted = false,
+}: {
+  model: ModelItem;
+  index: number;
+  muted?: boolean;
+}) {
+  const contextLabel = formatContext(model.context_window);
+  return (
+    <motion.li
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.15,
+        ease: [0.16, 1, 0.3, 1],
+        delay: Math.min(index * 0.02, 0.16),
+      }}
+      className={`flex flex-col rounded-xl border border-line p-5 shadow-soft ${
+        muted ? "bg-surface-2 opacity-80" : "bg-surface"
+      }`}
+    >
+      <div className="flex flex-wrap items-baseline gap-2">
+        <ExternalLink
+          href={model.url}
+          className="font-display font-[460] text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
+        >
+          {model.name}
+        </ExternalLink>
+        <span className="font-mono text-xs text-faint">{model.model_id}</span>
+        <Badge>{model.category}</Badge>
+        {muted ? <Badge tone="warn">deprecated</Badge> : null}
+      </div>
+
+      {model.modalities.length > 0 || contextLabel ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {model.modalities.map((value) => (
+            <Badge key={value} tone="accent">
+              {value}
+            </Badge>
+          ))}
+          {contextLabel ? <Badge>{contextLabel} context</Badge> : null}
+        </div>
+      ) : null}
+
+      {model.description ? (
+        <div className="mt-2 text-sm leading-relaxed text-ink">
+          <MarkdownText text={model.description} />
+        </div>
+      ) : null}
+
+      {model.capabilities.length > 0 ? (
+        <div className="mt-3">
+          <h3 className="text-[0.8125rem] font-semibold lowercase text-ink">
+            Documented sections
+          </h3>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {model.capabilities.map((capability) => (
+              <li key={capability}>
+                <Badge tone="accent">{capability}</Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {model.documented_languages.length > 0 ? (
+        <p className="mt-3 font-mono text-xs text-muted">
+          Documented languages: {model.documented_languages.join(", ")}
+        </p>
+      ) : null}
+
+      <p className="mt-auto flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-4 text-xs text-faint">
+        <span>
+          Indexed: <Timestamp value={model.indexed_at} />
+        </span>
+        {model.last_changed_at ? (
+          <span>
+            Last changed: <Timestamp value={model.last_changed_at} />
+          </span>
+        ) : null}
+        <ExternalLink href={model.url} className="ml-auto hl-link text-xs">
+          Documentation
+        </ExternalLink>
+      </p>
+    </motion.li>
+  );
+}
+
 /** GET /api/models — model catalogue grounded in indexed model documentation only. */
 export function ModelsPage() {
   useSeo({
@@ -267,86 +363,34 @@ export function ModelsPage() {
         />
       ) : (
         <>
-          <ul className="grid gap-4 sm:grid-cols-2">
-            {list.items.map((model, index) => {
-              const contextLabel = formatContext(model.context_window);
-              return (
-                <motion.li
-                  key={model.document_id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.15,
-                    ease: [0.16, 1, 0.3, 1],
-                    delay: Math.min(index * 0.02, 0.16),
-                  }}
-                  className="flex flex-col rounded-xl border border-line bg-surface p-5 shadow-soft"
-                >
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <ExternalLink
-                      href={model.url}
-                      className="font-display font-[460] text-ink underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
-                    >
-                      {model.name}
-                    </ExternalLink>
-                    <span className="font-mono text-xs text-faint">{model.model_id}</span>
-                    <Badge>{model.category}</Badge>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {model.modalities.map((value) => (
-                      <Badge key={value} tone="accent">
-                        {value}
-                      </Badge>
+          {(() => {
+            const current = list.items.filter((model) => !isDeprecatedModel(model));
+            const deprecated = list.items.filter(isDeprecatedModel);
+            return (
+              <>
+                {current.length > 0 ? (
+                  <ul className="grid gap-4 sm:grid-cols-2">
+                    {current.map((model, index) => (
+                      <ModelCard key={model.document_id} model={model} index={index} />
                     ))}
-                    {contextLabel ? <Badge>{contextLabel} context</Badge> : null}
-                  </div>
-
-                  {model.description ? (
-                    <div className="mt-2 text-sm leading-relaxed text-ink">
-                      <MarkdownText text={model.description} />
-                    </div>
-                  ) : null}
-
-                  {model.capabilities.length > 0 ? (
-                    <div className="mt-3">
-                      <h3 className="text-[0.8125rem] font-semibold lowercase text-ink">
-                        Documented sections
-                      </h3>
-                      <ul className="mt-1.5 flex flex-wrap gap-1.5">
-                        {model.capabilities.map((capability) => (
-                          <li key={capability}>
-                            <Badge tone="accent">{capability}</Badge>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-
-                  <p className="mt-3 font-mono text-xs text-muted">
-                    Documented languages:{" "}
-                    {model.documented_languages.length > 0
-                      ? model.documented_languages.join(", ")
-                      : "not documented"}
-                  </p>
-
-                  <p className="mt-auto flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-4 text-xs text-faint">
-                    <span>
-                      Indexed: <Timestamp value={model.indexed_at} />
-                    </span>
-                    {model.last_changed_at ? (
-                      <span>
-                        Last changed: <Timestamp value={model.last_changed_at} />
-                      </span>
-                    ) : null}
-                    <ExternalLink href={model.url} className="ml-auto hl-link text-xs">
-                      Documentation
-                    </ExternalLink>
-                  </p>
-                </motion.li>
-              );
-            })}
-          </ul>
+                  </ul>
+                ) : null}
+                {deprecated.length > 0 ? (
+                  <section className="mt-8">
+                    <h2 className="font-display text-lg font-[460] text-ink">Deprecated models</h2>
+                    <p className="mt-1 text-xs text-muted">
+                      Kept for reference; check the deprecation guide before using them.
+                    </p>
+                    <ul className="mt-3 grid gap-4 sm:grid-cols-2">
+                      {deprecated.map((model, index) => (
+                        <ModelCard key={model.document_id} model={model} index={index} muted />
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+              </>
+            );
+          })()}
           <Pagination
             page={list.page}
             perPage={PER_PAGE}

@@ -9,7 +9,7 @@ import { SITE_URL, useSeo } from "../components/Seo";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
 import { ApiError, getDigest } from "../services/api";
-import { formatUtcDate, summaryKindLabel } from "../utils/format";
+import { formatUtcDate, dedupeByUrl, summaryKindLabel } from "../utils/format";
 import { currentIsoWeek, isValidIsoWeek, shiftIsoWeek } from "../utils/week";
 import { UPDATE_CATEGORY_LABELS, type DigestResponse, type UpdateCategory } from "../types";
 
@@ -194,7 +194,7 @@ export function DigestPage() {
             </div>
           </div>
 
-          {digest.top_changes.length === 0 ? (
+          {dedupeByUrl(digest.top_changes).length === 0 ? (
             <EmptyMessage
               title={`No changes were detected in ${digest.week}.`}
               hint="Pick another week or check What's New for the full timeline."
@@ -203,7 +203,7 @@ export function DigestPage() {
             <>
               <h2 className="mb-4 font-display text-xl font-[460] text-ink">Top changes</h2>
               <ul className="divide-y divide-line rounded-xl border border-line bg-surface shadow-soft">
-                {digest.top_changes.map((item) => (
+                {dedupeByUrl(digest.top_changes).map((item) => (
                   <li key={item.id} className="px-5 py-4">
                     <div className="flex flex-wrap items-baseline gap-2">
                       <ExternalLink

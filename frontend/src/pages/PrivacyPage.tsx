@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ExternalLink } from "../components/ExternalLink";
 import { PageHeader } from "../components/PageHeader";
 import { useSeo } from "../components/Seo";
+import { Toc } from "../components/Toc";
 
 /**
  * Privacy policy written from the actual implementation: what the database
@@ -25,8 +26,22 @@ export function PrivacyPage() {
         description="What Sarvam Log stores, what stays in your browser tab, and what is sent to third parties. Written from the actual implementation, not boilerplate."
       />
 
+      <Toc
+        items={[
+          { id: "independent-project", label: "Independent project" },
+          { id: "no-accounts", label: "No accounts, no cookies" },
+          { id: "what-is-stored", label: "What is stored" },
+          { id: "rate-limiting", label: "Rate limiting" },
+          { id: "voice", label: "Voice input and audio" },
+          { id: "browser-tab", label: "Browser tab storage" },
+          { id: "third-parties", label: "Third parties" },
+          { id: "server-logs", label: "Server logs" },
+          { id: "removal-requests", label: "Removal requests" },
+        ]}
+      />
+
       <div className="space-y-8">
-        <section>
+        <section id="independent-project" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Independent project
           </h2>
@@ -45,7 +60,7 @@ export function PrivacyPage() {
           </p>
         </section>
 
-        <section>
+        <section id="no-accounts" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             No accounts, no cookies, no analytics
           </h2>
@@ -55,7 +70,7 @@ export function PrivacyPage() {
           </p>
         </section>
 
-        <section>
+        <section id="what-is-stored" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             What is stored in the database
           </h2>
@@ -85,7 +100,7 @@ export function PrivacyPage() {
           </ul>
         </section>
 
-        <section>
+        <section id="rate-limiting" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Rate limiting
           </h2>
@@ -96,7 +111,7 @@ export function PrivacyPage() {
           </p>
         </section>
 
-        <section>
+        <section id="voice" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Voice input and audio playback
           </h2>
@@ -109,7 +124,7 @@ export function PrivacyPage() {
           </p>
         </section>
 
-        <section>
+        <section id="browser-tab" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             What stays in your browser tab
           </h2>
@@ -143,7 +158,7 @@ export function PrivacyPage() {
           </ul>
         </section>
 
-        <section>
+        <section id="third-parties" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Third parties that receive data
           </h2>
@@ -169,7 +184,7 @@ export function PrivacyPage() {
           </ul>
         </section>
 
-        <section>
+        <section id="server-logs" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Server logs
           </h2>
@@ -180,7 +195,7 @@ export function PrivacyPage() {
           </p>
         </section>
 
-        <section>
+        <section id="removal-requests" className="scroll-mt-28">
           <h2 className="font-display text-xl font-[460] tracking-tight text-ink">
             Removal requests
           </h2>

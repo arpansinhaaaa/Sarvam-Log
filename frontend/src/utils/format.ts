@@ -62,12 +62,12 @@ export function formatRelative(value: string | null | undefined, now: Date = new
   return future ? `in ${label}` : `${label} ago`;
 }
 
-/** Dedupe list items by canonical URL, falling back to title. */
-export function dedupeByUrl<T extends { url: string; title: string }>(items: T[]): T[] {
+/** Dedupe list items by canonical URL + title (+ kind when present). */
+export function dedupeByUrl<T extends { url: string; title: string; kind?: string }>(items: T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
   for (const item of items) {
-    const key = (item.url || item.title).trim().toLowerCase();
+    const key = `${(item.url || item.title).trim().toLowerCase()}|${item.title.trim().toLowerCase()}|${item.kind ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);
