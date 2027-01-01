@@ -104,6 +104,42 @@ async def upsert_document(
         if current is not None and current.content_hash == digest:
             return VersioningResult(document, current, is_new_document, is_changed=False)
 
+    # Content may match an older version (a page reverted to an earlier state).
+    # Reuse that immutable row instead of inserting a duplicate hash, which
+    # would violate uq_version_content_hash.
+    existing = (
+        await db.execute(
+            select(DocumentVersion).where(
+                DocumentVersion.document_id == document.id,
+                DocumentVersion.content_hash == digest,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        previous = (
+            await db.get(DocumentVersion, document.current_version_id)
+            if document.current_version_id
+            else None
+        )
+        document.current_version_id = existing.id
+        document.updated_at = datetime.now(timezone.utc)
+        change_event = None
+        if previous is not None and not is_new_document:
+            diff_summary, _added, _removed = summarize_diff(previous.content, existing.content)
+            change_event = ChangeEvent(
+                document_id=document.id,
+                old_version_id=previous.id,
+                new_version_id=existing.id,
+                change_summary=diff_summary,
+                summary_kind="diff",
+                detected_at=datetime.now(timezone.utc),
+            )
+            db.add(change_event)
+            await db.flush()
+        return VersioningResult(
+            document, existing, is_new_document, is_changed=True, change_event=change_event
+        )
+
     # New immutable version.
     previous = None
     if document.current_version_id:

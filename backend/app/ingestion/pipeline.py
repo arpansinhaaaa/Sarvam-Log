@@ -281,24 +281,26 @@ async def run_ingestion(
             stats.pages_failed += 1
             message = f"{url}: timed out after {page_timeout:.0f}s"
             stats.errors.append(message)
-            owner = _source_for_url(sources, url)
-            if owner is not None:
-                stats.record_failure(owner.id, message)
             logger.warning("Page timed out after %.0fs, skipping: %s", page_timeout, url)
+            # Roll back before touching ORM objects: a failed flush expires
+            # them and any attribute access would raise PendingRollbackError.
             await db.rollback()
             sources = await _load_active_sources(db)
             job = await db.get(IngestionJob, job_id)
-        except Exception as exc:  # noqa: BLE001 - one page must never kill the run
-            stats.pages_failed += 1
-            message = f"{url}: {exc}"
-            stats.errors.append(message)
             owner = _source_for_url(sources, url)
             if owner is not None:
                 stats.record_failure(owner.id, message)
+        except Exception as exc:  # noqa: BLE001 - one page must never kill the run
+            stats.pages_failed += 1
+            message = f"{url}: {str(exc)[:300]}"
+            stats.errors.append(message)
             logger.warning("Page failed (%s): %s", type(exc).__name__, url)
             await db.rollback()
             sources = await _load_active_sources(db)
             job = await db.get(IngestionJob, job_id)
+            owner = _source_for_url(sources, url)
+            if owner is not None:
+                stats.record_failure(owner.id, message)
 
         if stats.pages_processed % 25 == 0:
             # Commit progress so a stop or crash never loses the whole run.
@@ -384,11 +386,10 @@ async def _store(
             publication_date=extracted.publication_date,
         )
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Versioning failed for %s: %s", canonical_url, exc)
-        message = f"{canonical_url}: {exc}"
-        stats.errors.append(message)
-        stats.record_failure(source.id, message)
-        return None
+        # Let the caller roll back the failed flush, reload the expired ORM
+        # objects and record the failure against the owning source.
+        logger.warning("Versioning failed for %s: %s", canonical_url, str(exc)[:300])
+        raise
 
     stats.source_success.add(source.id)
     if result.needs_indexing:

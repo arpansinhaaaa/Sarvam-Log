@@ -83,6 +83,25 @@ async def test_old_version_is_never_overwritten(db_session, source):
     assert second.version.previous_version_id == first.version.id
 
 
+async def test_revert_to_earlier_content_reuses_existing_version(db_session, source):
+    first = await _ingest(db_session, source, "# Pricing\n\nVersion one.")
+    second = await _ingest(db_session, source, "# Pricing\n\nVersion two.")
+    assert second.version.version_number == 2
+
+    reverted = await _ingest(db_session, source, "# Pricing\n\nVersion one.")
+    assert reverted.is_changed
+    assert reverted.version.id == first.version.id
+    assert reverted.document.current_version_id == first.version.id
+    assert reverted.change_event is not None
+    assert reverted.change_event.old_version_id == second.version.id
+    assert reverted.change_event.new_version_id == first.version.id
+
+    versions = (await db_session.execute(select(DocumentVersion))).scalars().all()
+    assert len(versions) == 2  # no duplicate (document_id, content_hash) row
+    events = (await db_session.execute(select(ChangeEvent))).scalars().all()
+    assert len(events) == 2
+
+
 async def test_new_document_with_changed_later_is_distinguishable(db_session, source):
     first = await _ingest(db_session, source, "# Unique page", url="https://docs.sarvam.ai/unique")
     second = await _ingest(db_session, source, "# Unique page updated", url="https://docs.sarvam.ai/unique")

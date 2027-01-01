@@ -268,6 +268,59 @@ async def test_failed_fetches_do_not_delete_previous_versions(db_session):
     assert job.metadata_json["pages_failed"] >= 1
 
 
+async def test_versioning_failure_rolls_back_and_run_continues(db_session, monkeypatch):
+    """Regression: a duplicate content-hash flush failure must not crash the run
+    with PendingRollbackError; the page is recorded as failed and later pages proceed."""
+    from app.ingestion import pipeline as pipeline_module
+
+    await seed_registry()
+    handler, _pages = build_handler(
+        {
+            "https://www.sarvam.ai/": "<html>Sarvam AI home</html>",
+            "https://www.sarvam.ai/api-pricing": PRICING_V1,
+            "https://www.sarvam.ai/terms-of-service": "# Terms\n\nUse responsibly.\n",
+            "https://www.sarvam.ai/privacy-policy": "# Privacy\n\nWe collect little.\n",
+            "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b.md": DOCS_MD,
+        }
+    )
+    embedding_calls: list = []
+    await _run(db_session, handler, embedding_calls)
+
+    docs_url = "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b"
+    doc = (
+        await db_session.execute(select(Document).where(Document.canonical_url == docs_url))
+    ).scalar_one()
+    version = await db_session.get(DocumentVersion, doc.current_version_id)
+    real_upsert = pipeline_module.upsert_document
+
+    async def flaky_upsert(db, source, **kwargs):
+        if kwargs["canonical_url"] == docs_url:
+            # Force a real flush failure on the (document_id, content_hash) key.
+            db.add(
+                DocumentVersion(
+                    document_id=doc.id,
+                    version_number=99,
+                    content="duplicate hash",
+                    content_hash=version.content_hash,
+                )
+            )
+            await db.flush()
+        return await real_upsert(db, source, **kwargs)
+
+    monkeypatch.setattr(pipeline_module, "upsert_document", flaky_upsert)
+    job = await _run(db_session, handler, embedding_calls)
+
+    assert job.status == "completed_with_errors"
+    assert job.metadata_json["pages_failed"] >= 1
+    assert any(
+        "uq_version_content_hash" in error or "UNIQUE" in error
+        for error in job.metadata_json["errors"]
+    )
+    # The run continued after the failed page instead of crashing.
+    assert job.pages_processed >= 5
+    assert job.completed_at is not None
+
+
 async def test_hanging_page_times_out_and_run_continues(db_session, monkeypatch):
     """A page whose processing hangs must never stall the whole run: the
     watchdog skips it, records the failure, and the remaining pages proceed."""
