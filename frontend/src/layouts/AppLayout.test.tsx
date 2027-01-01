@@ -64,11 +64,15 @@ it("marks Tools active when a tool route is open", () => {
 
 it("shows the same tool groups in the mobile menu", () => {
   renderLayout("/");
-  fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+  const menuButton = screen.getByRole("button", { name: "Open menu" });
+  expect(menuButton.className).toContain("h-11");
+  expect(menuButton.className).toContain("w-11");
+  fireEvent.click(menuButton);
 
   const mobile = document.getElementById("mobile-nav");
   expect(mobile).not.toBeNull();
   const scoped = within(mobile as HTMLElement);
+  expect(scoped.getByText("Tools")).toBeInTheDocument();
   expect(scoped.getByText("Discover")).toBeInTheDocument();
   expect(scoped.getByText("Build")).toBeInTheDocument();
   expect(scoped.getByText("About project")).toBeInTheDocument();

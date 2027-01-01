@@ -265,6 +265,19 @@ body {
   box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.45);
 }
 
+/* Touch devices: interactive controls get a 44px minimum tap target. */
+@media (pointer: coarse) {
+  .btn-primary,
+  .btn-secondary,
+  .notepad-btn,
+  .notepad-voice-btn,
+  .search-field,
+  .select-field,
+  button[aria-pressed] {
+    min-height: 44px;
+  }
+}
+
 /* Marker highlights — kept from the previous system. Flat pastel blocks
    hugging the text, intensifying on hover. Used for key words in headings and
    prose, and as the marker link treatment (Rules.md §13: functional, calm). */

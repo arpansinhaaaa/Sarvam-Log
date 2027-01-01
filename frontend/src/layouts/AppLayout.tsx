@@ -280,7 +280,7 @@ export function AppLayout() {
                 aria-controls="mobile-nav"
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 onClick={() => setMenuOpen((open) => !open)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line text-ink transition-colors duration-150 ease-smooth hover:border-line-strong lg:hidden"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line text-ink transition-colors duration-150 ease-smooth hover:border-line-strong lg:hidden"
               >
                 <MenuIcon />
               </button>
@@ -315,6 +315,11 @@ export function AppLayout() {
                       </NavLink>
                     </li>
                   ))}
+                  <li className="mt-4 border-t border-line pt-3">
+                    <p className="px-3 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                      Tools
+                    </p>
+                  </li>
                   {TOOL_GROUPS.map((group) => (
                     <li key={group.label} className="mt-3 border-t border-line pt-3">
                       <p className="px-3 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
