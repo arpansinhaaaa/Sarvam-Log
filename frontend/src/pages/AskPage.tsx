@@ -10,7 +10,7 @@ import { VoiceInput } from "../components/VoiceInput";
 import { SITE_URL, useSeo } from "../components/Seo";
 import { Timestamp } from "../components/Timestamp";
 import { useSessionStorage } from "../hooks/useSessionStorage";
-import { ApiError, getSharedAnswer, sendChat, shareAnswer, submitFeedback } from "../services/api";
+import { ApiError, getSharedAnswer, getStats, sendChat, shareAnswer, submitFeedback } from "../services/api";
 import { truncate } from "../utils/format";
 import {
   DEFAULT_LANGUAGE,
@@ -19,6 +19,7 @@ import {
   type ChatResponse,
   type ChatTurn,
   type FeedbackType,
+  type StatsResponse,
 } from "../types";
 
 /** Example prompts; buttons simply ask them like a typed question would. */
@@ -129,6 +130,7 @@ export function AskPage() {
   const [shareStatus, setShareStatus] = useState<"idle" | "sending" | "copied" | "error">("idle");
   const [sharedView, setSharedView] = useState(false);
   const [sharedLoading, setSharedLoading] = useState(false);
+  const [stats, setStats] = useState<StatsResponse | null>(null);
   const autoRanRef = useRef(false);
   const reduceMotion = useReducedMotion();
 
@@ -186,6 +188,32 @@ export function AskPage() {
     void ask(initialQuestion, initialLanguage);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
+
+  // Live stats strip in the first viewport: real counts from /api/stats, shown
+  // only when the response actually carries them (never invented).
+  useEffect(() => {
+    let cancelled = false;
+    getStats()
+      .then((result) => {
+        if (!cancelled) setStats(result);
+      })
+      .catch(() => {
+        // Best-effort decoration; the strip simply stays hidden.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Scrolls back to the composer and focuses it (first-viewport path + mobile bar). */
+  function focusComposer() {
+    const input = questionInputRef.current;
+    if (!input) return;
+    if (typeof input.scrollIntoView === "function") {
+      input.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+    }
+    input.focus();
+  }
 
   /** Voice transcript goes into the question box for review; never auto-submits. */
   function handleTranscript(text: string) {
@@ -333,7 +361,7 @@ export function AskPage() {
   const landing = !loading && !sharedLoading && error === null && result === null;
 
   return (
-    <div>
+    <div className={result ? "pb-20 sm:pb-0" : undefined}>
       <AnimatePresence initial={false}>
         {landing ? (
           <motion.div
@@ -768,28 +796,84 @@ export function AskPage() {
         )}
       </div>
 
-      <section aria-label="Suggested questions" className="mt-12">
-        <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
-          Try asking
-        </h2>
-        <ul className="mt-4 divide-y divide-line border-y border-line">
-          {SUGGESTED_QUESTIONS.map((suggested) => (
-            <li key={suggested}>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void ask(suggested, responseLanguage)}
-                className="group flex w-full items-baseline justify-between gap-3 py-2.5 text-left transition-colors duration-150 ease-smooth hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="text-[0.9375rem] font-medium text-ink">{suggested}</span>
-                <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-150 ease-smooth group-hover:text-accent-text">
-                  →
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {landing ? (
+        <section aria-label="Start here" className="mt-10">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={focusComposer}
+              className="rounded-xl border border-line bg-surface p-4 text-left shadow-soft transition-colors duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
+            >
+              <span className="block font-display text-base font-[460] text-ink">
+                Ask with citations
+              </span>
+              <span className="mt-1 block text-sm text-muted">
+                Ask a question and get an answer backed by numbered sources.
+              </span>
+            </button>
+            <Link
+              to="/updates"
+              className="rounded-xl border border-line bg-surface p-4 shadow-soft transition-colors duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
+            >
+              <span className="block font-display text-base font-[460] text-ink">
+                Track changes
+              </span>
+              <span className="mt-1 block text-sm text-muted">
+                Follow model, API and changelog updates as they are detected.
+              </span>
+            </Link>
+            <Link
+              to="/compare"
+              className="rounded-xl border border-line bg-surface p-4 shadow-soft transition-colors duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
+            >
+              <span className="block font-display text-base font-[460] text-ink">
+                Compare models
+              </span>
+              <span className="mt-1 block text-sm text-muted">
+                Put 2-3 models side by side: context, pricing, languages, status.
+              </span>
+            </Link>
+          </div>
+          {stats && typeof stats.documents_total === "number" ? (
+            <p
+              aria-label="Knowledge base stats"
+              className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"
+            >
+              <span>{stats.documents_total} documents indexed</span>
+              <span>{stats.models_total} models</span>
+              <span>{stats.apis_total} APIs</span>
+              <span>{stats.sources_active} sources enabled</span>
+              <span>
+                {stats.last_successful_sync_at ? (
+                  <>
+                    Last sync: <Timestamp value={stats.last_successful_sync_at} />
+                  </>
+                ) : (
+                  "No knowledge sync has completed yet"
+                )}
+              </span>
+            </p>
+          ) : null}
+          <div className="mt-6">
+            <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
+              Try asking
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {SUGGESTED_QUESTIONS.map((suggested) => (
+                <button
+                  key={suggested}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void ask(suggested, responseLanguage)}
+                  className="rounded-full border border-line bg-surface-2 px-3.5 py-1.5 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {suggested}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section aria-label="Recent questions in this session" className="mt-12">
         <h2 className="font-display text-xl font-[460] lowercase tracking-tight text-ink">
@@ -843,6 +927,14 @@ export function AskPage() {
           ))}
         </ul>
       </section>
+
+      {result ? (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/95 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-sm sm:hidden">
+          <button type="button" onClick={focusComposer} className="btn-secondary w-full">
+            Ask a follow-up
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 import { AskPage } from "./AskPage";
@@ -109,6 +109,10 @@ async function askQuestion(question: string) {
   fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 }
 
+function callsTo(fetchMock: ReturnType<typeof vi.fn>, url: string) {
+  return fetchMock.mock.calls.filter(([input]) => input === url);
+}
+
 const stopTrack = vi.fn();
 
 class FakeMediaRecorder {
@@ -182,8 +186,9 @@ it("re-runs a question from a shareable permalink", async () => {
   );
 
   expect(await screen.findByRole("link", { name: "E1" }, { timeout: 3000 })).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  const chatCalls = callsTo(fetchMock, "/api/chat");
+  expect(chatCalls).toHaveLength(1);
+  const [url, init] = chatCalls[0] as unknown as [string, RequestInit];
   expect(url).toBe("/api/chat");
   const sent = JSON.parse(init.body as string);
   expect(sent.question).toBe("What is Sarvam 105B?");
@@ -204,9 +209,9 @@ it("sends previous turns as history for follow-up questions", async () => {
   expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
 
   await askQuestion("What about its context window?");
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(callsTo(fetchMock, "/api/chat")).toHaveLength(2));
 
-  const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+  const [, init] = callsTo(fetchMock, "/api/chat")[1] as unknown as [string, RequestInit];
   const sent = JSON.parse(init.body as string);
   expect(sent.question).toBe("What about its context window?");
   expect(sent.history).toHaveLength(1);
@@ -253,8 +258,9 @@ it("asks the backend, renders the answer with citation chips, citations and rela
   expect(screen.getByRole("link", { name: "Token Factory models overview" })).toBeInTheDocument();
 
   // The chat request itself.
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  const chatCalls = callsTo(fetchMock, "/api/chat");
+  expect(chatCalls).toHaveLength(1);
+  const [url, init] = chatCalls[0] as unknown as [string, RequestInit];
   expect(url).toBe("/api/chat");
   expect(init.method).toBe("POST");
   const sent = JSON.parse(init.body as string);
@@ -287,16 +293,16 @@ it("submits feedback with the correct payload after an answer", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Helpful" }));
 
   await waitFor(() => {
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(callsTo(fetchMock, "/api/feedback")).toHaveLength(1);
   });
   expect(
     await screen.findByText("Thank you — your feedback was recorded."),
   ).toBeInTheDocument();
 
-  const [url, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+  const [url, init] = callsTo(fetchMock, "/api/feedback")[0] as unknown as [string, RequestInit];
   expect(url).toBe("/api/feedback");
   expect(init.method).toBe("POST");
-  const chatSent = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+  const chatSent = JSON.parse((callsTo(fetchMock, "/api/chat")[0] as unknown as [string, RequestInit])[1].body as string);
   const payload = JSON.parse(init.body as string);
   expect(payload).toEqual({
     question: "What is Sarvam 105B?",
@@ -325,10 +331,10 @@ it("reports an issue with an optional message", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
   await waitFor(() => {
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(callsTo(fetchMock, "/api/feedback")).toHaveLength(1);
   });
 
-  const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+  const [, init] = callsTo(fetchMock, "/api/feedback")[0] as unknown as [string, RequestInit];
   const payload = JSON.parse(init.body as string);
   expect(payload.feedback_type).toBe("issue");
   expect(payload.message).toBe("The citation points to the wrong section.");
@@ -609,7 +615,7 @@ it("loads a stored shared answer from ?a= without re-running the question", asyn
   ).toBeInTheDocument();
   expect(screen.getByLabelText("Your question")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ask your own question" })).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(callsTo(fetchMock, "/api/answers/abc123")).toHaveLength(1);
   expect(fetchMock.mock.calls[0][0]).toBe("/api/answers/abc123");
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/chat")).toBe(false);
 });
@@ -790,4 +796,97 @@ it("keeps the answer actions in a sticky bar and announces copy feedback", async
     await screen.findByText("Link copied to clipboard."),
   ).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("Link copied to clipboard.");
+});
+
+it("shows the three first-viewport paths, live stats and demo question chips", async () => {
+  const fetchMock = vi.fn().mockImplementation(async (input: string) => {
+    if (input === "/api/stats") {
+      return jsonResponse({
+        documents_total: 1515,
+        sources_total: 12,
+        sources_active: 12,
+        models_total: 9,
+        apis_total: 42,
+        updates_total: 120,
+        changes_total: 30,
+        examples_total: 715,
+        last_successful_sync_at: "2027-01-01T06:00:00Z",
+        ingestion_job_counts: { completed: 5 },
+        generated_at: "2027-01-01T06:05:00Z",
+      });
+    }
+    if (input === "/api/chat") {
+      return jsonResponse(chatResponse());
+    }
+    return jsonResponse({ status: "recorded" });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  const start = screen.getByRole("region", { name: "Start here" });
+  expect(within(start).getByRole("button", { name: /Ask with citations/ })).toBeInTheDocument();
+  expect(within(start).getByRole("link", { name: /Track changes/ })).toHaveAttribute(
+    "href",
+    "/updates",
+  );
+  expect(within(start).getByRole("link", { name: /Compare models/ })).toHaveAttribute(
+    "href",
+    "/compare",
+  );
+
+  const statsStrip = await within(start).findByLabelText("Knowledge base stats");
+  expect(statsStrip).toHaveTextContent("1515 documents indexed");
+  expect(statsStrip).toHaveTextContent("9 models");
+  expect(statsStrip).toHaveTextContent("42 APIs");
+  expect(statsStrip).toHaveTextContent("12 sources enabled");
+  expect(statsStrip).toHaveTextContent("Last sync: 2027-01-01 06:00 UTC");
+
+  // Demo questions are a single row of chips; clicking one asks it.
+  const chip = within(start).getByRole("button", {
+    name: "What is Sarvam-105B's context window?",
+  });
+  expect(chip.className).toContain("rounded-full");
+  fireEvent.click(chip);
+  await waitFor(() => expect(callsTo(fetchMock, "/api/chat")).toHaveLength(1));
+});
+
+it("focuses the composer from the Ask with citations path", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: /Ask with citations/ }));
+  expect(screen.getByLabelText("Your question")).toHaveFocus();
+});
+
+it("shows a mobile follow-up bar with an answer that returns to the composer", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(fetchMock, chatResponse());
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+  const bar = screen.getByRole("button", { name: "Ask a follow-up" }).parentElement;
+  expect(bar?.className).toContain("fixed");
+  expect(bar?.className).toContain("sm:hidden");
+  expect(bar?.className).toContain("safe-area-inset-bottom");
+
+  fireEvent.click(screen.getByRole("button", { name: "Ask a follow-up" }));
+  expect(screen.getByLabelText("Your question")).toHaveFocus();
 });
