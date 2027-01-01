@@ -10,8 +10,8 @@
  */
 
 import type {
-  ApiDocItem,
   ApiErrorBody,
+  ApiPage,
   ChangeDetail,
   ChangeItem,
   ChatRequest,
@@ -19,10 +19,10 @@ import type {
   FeedbackRequest,
   FeedbackResponse,
   HealthResponse,
-  ModelItem,
+  ModelPage,
   Paged,
-  Source,
   SourceDetail,
+  SourcePage,
   TranscribeResponse,
   TtsRequest,
   UpdateItem,
@@ -211,25 +211,63 @@ export interface SearchParams extends ListParams {
   q?: string;
 }
 
-export function getModels(params: SearchParams = {}): Promise<Paged<ModelItem>> {
-  return request<Paged<ModelItem>>("/models", {
-    query: { q: params.q, page: params.page, per_page: params.perPage },
+export interface ModelsParams extends SearchParams {
+  modality?: string;
+  language?: string;
+  minContext?: number;
+  sort?: string;
+}
+
+export function getModels(params: ModelsParams = {}): Promise<ModelPage> {
+  return request<ModelPage>("/models", {
+    query: {
+      q: params.q,
+      modality: params.modality,
+      language: params.language,
+      min_context: params.minContext,
+      sort: params.sort,
+      page: params.page,
+      per_page: params.perPage,
+    },
   });
 }
 
 // --- GET /api/apis ---
 
-export function getApis(params: SearchParams = {}): Promise<Paged<ApiDocItem>> {
-  return request<Paged<ApiDocItem>>("/apis", {
-    query: { q: params.q, page: params.page, per_page: params.perPage },
+export interface ApisParams extends SearchParams {
+  product?: string;
+  method?: string;
+}
+
+export function getApis(params: ApisParams = {}): Promise<ApiPage> {
+  return request<ApiPage>("/apis", {
+    query: {
+      q: params.q,
+      product: params.product,
+      method: params.method,
+      page: params.page,
+      per_page: params.perPage,
+    },
   });
 }
 
 // --- GET /api/changes ---
 
-export function getChanges(params: ListParams = {}): Promise<Paged<ChangeItem>> {
+export interface ChangesParams extends ListParams {
+  category?: string;
+  q?: string;
+  source?: string;
+}
+
+export function getChanges(params: ChangesParams = {}): Promise<Paged<ChangeItem>> {
   return request<Paged<ChangeItem>>("/changes", {
-    query: { page: params.page, per_page: params.perPage },
+    query: {
+      page: params.page,
+      per_page: params.perPage,
+      category: params.category,
+      q: params.q,
+      source: params.source,
+    },
   });
 }
 
@@ -239,8 +277,8 @@ export function getChange(id: string): Promise<ChangeDetail> {
 
 // --- GET /api/sources ---
 
-export function getSources(params: SearchParams = {}): Promise<Paged<Source>> {
-  return request<Paged<Source>>("/sources", {
+export function getSources(params: SearchParams = {}): Promise<SourcePage> {
+  return request<SourcePage>("/sources", {
     query: { q: params.q, page: params.page, per_page: params.perPage },
   });
 }

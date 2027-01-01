@@ -6,7 +6,7 @@ import { DitheredArt } from "../components/DitheredArt";
 import { KnowledgeFreshness } from "../components/KnowledgeFreshness";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { Wordmark } from "../components/Wordmark";
-import { prefetchRoute } from "../services/prefetch";
+import { prefetchListRoutes, prefetchRoute } from "../services/prefetch";
 
 const NAV_ITEMS = [
   { to: "/", label: "Ask", end: true },
@@ -65,6 +65,12 @@ export function AppLayout() {
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
+
+  // Warm the list caches after first paint so section pages open on data
+  // instead of a skeleton; hover/focus prefetch still runs for immediate clicks.
+  useEffect(() => {
+    prefetchListRoutes();
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">

@@ -23,8 +23,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import text
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import Document, DocumentVersion
 
 
 @dataclass
@@ -151,6 +153,19 @@ def _keyword_terms(query: str) -> list[str]:
     return [t for t in query.lower().split() if len(t) >= 2][:20]
 
 
+# Common question words that carry no topical signal for related documents.
+_RELATED_STOPWORDS = {
+    "the", "and", "for", "with", "how", "what", "why", "can", "use",
+    "using", "from", "that", "this", "are", "is", "of", "to", "in",
+    "on", "do", "does", "my", "me", "it", "its", "about", "which",
+    "when", "where", "who", "you", "your", "be", "or", "by", "as",
+    "at", "if", "not", "but", "we", "they", "them", "their", "there",
+    "here", "more", "most", "some", "any", "all", "into", "than",
+    "then", "so", "such", "no", "yes", "please", "tell", "show",
+    "give", "need", "want", "get", "make", "difference", "between",
+}
+
+
 async def keyword_search(db: AsyncSession, query_text: str, top_k: int) -> list[RetrievedChunk]:
     terms = _keyword_terms(query_text)
     if not terms:
@@ -200,23 +215,72 @@ async def document_titles(db: AsyncSession) -> list[str]:
     return [row.title for row in result.all()]
 
 
-async def related_documents(db: AsyncSession, document_ids: list[str], limit: int = 5) -> list[dict]:
-    """Documents adjacent to the evidence set (same or related categories)."""
+async def related_documents(
+    db: AsyncSession,
+    document_ids: list[str],
+    query: str | None = None,
+    limit: int = 5,
+) -> list[dict]:
+    """Documents genuinely related to the question, excluding the evidence set.
+
+    Candidates must match at least one question term in their title or current
+    content; title matches score higher than body matches, and the evidence
+    documents themselves are never returned as "related".
+    """
     if not document_ids:
         return []
-    unique_ids = list(dict.fromkeys(document_ids))[:limit]
-    placeholders = ", ".join(f":id{i}" for i in range(len(unique_ids)))
-    params = {f"id{i}": doc_id for i, doc_id in enumerate(unique_ids)}
-    params["limit"] = limit
-    sql = text(
-        f"""
-        SELECT d.id, d.title, d.canonical_url, d.category, v.last_changed_at
-        FROM documents d
-        JOIN document_versions v ON v.id = d.current_version_id
-        WHERE d.id IN ({placeholders})
-        ORDER BY v.last_changed_at DESC
-        LIMIT :limit
-        """
+    terms = [
+        term
+        for term in _keyword_terms(query or "")[:20]
+        if len(term) >= 3 and term not in _RELATED_STOPWORDS
+    ][:8]
+    if not terms:
+        return []
+
+    term_filters = []
+    for term in terms:
+        like = f"%{term}%"
+        term_filters.append(
+            or_(Document.title.ilike(like), DocumentVersion.content.ilike(like))
+        )
+    stmt = (
+        select(
+            Document.id,
+            Document.title,
+            Document.canonical_url,
+            Document.category,
+            DocumentVersion.last_changed_at,
+            DocumentVersion.content,
+        )
+        .join(DocumentVersion, DocumentVersion.id == Document.current_version_id)
+        .where(Document.id.notin_(document_ids), or_(*term_filters))
+        .order_by(DocumentVersion.last_changed_at.desc())
+        .limit(80)
     )
-    result = await db.execute(sql, params)
-    return [dict(r) for r in result.mappings().all()]
+    rows = (await db.execute(stmt)).all()
+
+    scored: list[tuple[int, float, object]] = []
+    for row in rows:
+        title = (row.title or "").lower()
+        content = (row.content or "").lower()
+        score = 0
+        for term in terms:
+            if term in title:
+                score += 3
+            elif term in content:
+                score += 1
+        if score <= 0:
+            continue
+        changed = row.last_changed_at.timestamp() if row.last_changed_at else 0.0
+        scored.append((score, changed, row))
+    scored.sort(key=lambda item: (-item[0], -item[1]))
+    return [
+        {
+            "id": row.id,
+            "title": row.title,
+            "canonical_url": row.canonical_url,
+            "category": row.category,
+            "last_changed_at": row.last_changed_at,
+        }
+        for _score, _changed, row in scored[:limit]
+    ]

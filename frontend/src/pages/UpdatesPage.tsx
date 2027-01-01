@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 
 import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
+import { KnowledgeFreshness } from "../components/KnowledgeFreshness";
 import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
 import { PageHeader } from "../components/PageHeader";
@@ -14,32 +15,24 @@ import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
 import { getUpdates } from "../services/api";
 import { formatUtc, formatUtcDate, summaryKindLabel } from "../utils/format";
-import { UPDATE_CATEGORIES, type UpdateCategory, type UpdateItem } from "../types";
+import {
+  UPDATE_CATEGORIES,
+  UPDATE_CATEGORY_LABELS,
+  type UpdateCategory,
+  type UpdateItem,
+} from "../types";
 
 const PER_PAGE = 20;
-
-const CATEGORY_LABELS: Record<UpdateCategory, string> = {
-  all: "All",
-  blog: "Blog",
-  documentation: "Documentation",
-  api_reference: "API reference",
-  model_doc: "Model docs",
-  pricing: "Pricing",
-  legal: "Legal",
-  github: "GitHub",
-  github_release: "GitHub releases",
-  changelog: "Changelog",
-};
 
 /** Status derived from the fields the crawler actually records. */
 function updateStatus(item: UpdateItem): { label: string; tone: Tone } {
   if (item.kind === "changed") return { label: "updated", tone: "neutral" };
   if (item.category === "github_release") return { label: "release", tone: "ok" };
-  return { label: "new", tone: "accent" };
+  return { label: "newly indexed", tone: "accent" };
 }
 
 function categoryLabel(category: string): string {
-  return CATEGORY_LABELS[category as UpdateCategory] ?? category;
+  return UPDATE_CATEGORY_LABELS[category as UpdateCategory] ?? category;
 }
 
 interface UpdateGroup {
@@ -48,17 +41,19 @@ interface UpdateGroup {
   items: UpdateItem[];
 }
 
-/** Group updates by UTC detection date, preserving the API's newest-first order. */
-function groupByDetectedDate(items: UpdateItem[]): UpdateGroup[] {
+/** Group updates by publication date when known, otherwise by detection date,
+ * preserving the API's newest-published-first order. */
+function groupByDate(items: UpdateItem[]): UpdateGroup[] {
   const groups: UpdateGroup[] = [];
   const index = new Map<string, UpdateGroup>();
   for (const item of items) {
-    const key = formatUtc(item.detected_at).slice(0, 10) || "unknown";
+    const dateValue = item.publication_date ?? item.detected_at;
+    const key = formatUtc(dateValue).slice(0, 10) || "unknown";
     let group = index.get(key);
     if (!group) {
       group = {
         key,
-        label: key === "unknown" ? "Unknown date" : formatUtcDate(item.detected_at),
+        label: key === "unknown" ? "Unknown date" : formatUtcDate(dateValue),
         items: [],
       };
       index.set(key, group);
@@ -89,7 +84,7 @@ export function UpdatesPage() {
     [category, query],
   );
   const list = usePagedList<UpdateItem>(fetchPage, [category, query], "updates");
-  const groups = useMemo(() => groupByDetectedDate(list.items), [list.items]);
+  const groups = useMemo(() => groupByDate(list.items), [list.items]);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -125,13 +120,17 @@ export function UpdatesPage() {
                       : "text-muted hover:text-ink"
                   }`}
                 >
-                  {CATEGORY_LABELS[value]}
+                  {UPDATE_CATEGORY_LABELS[value]}
                 </button>
               );
             })}
           </div>
         </div>
       </PageHeader>
+
+      <div className="mb-6">
+        <KnowledgeFreshness />
+      </div>
 
       {list.status === "loading" ? (
         <ListSkeleton rows={6} />
@@ -144,7 +143,7 @@ export function UpdatesPage() {
               ? `No updates match “${query}”.`
               : category === "all"
                 ? "No updates have been detected yet."
-                : `No ${CATEGORY_LABELS[category]} updates have been detected yet.`
+                : `No ${UPDATE_CATEGORY_LABELS[category]} updates have been detected yet.`
           }
           hint={
             query

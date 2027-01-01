@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
@@ -11,7 +11,7 @@ import { Timestamp } from "../components/Timestamp";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
 import { getSources } from "../services/api";
-import type { Source } from "../types";
+import type { Source, SourceSummary } from "../types";
 
 const PER_PAGE = 20;
 
@@ -57,10 +57,10 @@ function SourceCard({ source }: { source: Source }) {
       </div>
       <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <span>
-          Checked: <Timestamp value={source.last_checked_at} /> (every {source.check_interval_hours}h)
+          Last checked: <Timestamp value={source.last_checked_at} /> (every {source.check_interval_hours}h)
         </span>
         <span>
-          Last sync: <Timestamp value={source.last_successful_sync_at} />
+          Last successful sync: <Timestamp value={source.last_successful_sync_at} />
         </span>
         {source.document_count !== null ? <span>{source.document_count} docs</span> : null}
       </p>
@@ -86,6 +86,11 @@ export function SourcesPage() {
     [debouncedSearch],
   );
   const list = usePagedList<Source>(fetchPage, [debouncedSearch], "sources");
+  const [summary, setSummary] = useState<SourceSummary | null>(null);
+  useEffect(() => {
+    const next = list.extra?.summary as SourceSummary | undefined;
+    if (next) setSummary(next);
+  }, [list.extra]);
 
   return (
     <div>
@@ -118,6 +123,34 @@ export function SourcesPage() {
         />
       ) : (
         <>
+          {summary ? (
+            <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3">
+              <div>
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  Indexed documents
+                </p>
+                <p className="mt-1 font-display text-xl font-[460] text-ink">
+                  {summary.total_documents}
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  Active sources
+                </p>
+                <p className="mt-1 font-display text-xl font-[460] text-ink">
+                  {summary.active_sources} of {summary.total_sources}
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  Last successful sync
+                </p>
+                <p className="mt-1 text-sm text-ink">
+                  <Timestamp value={summary.last_successful_sync_at} />
+                </p>
+              </div>
+            </div>
+          ) : null}
           {/* Desktop (xl+): the full registry table, showing the column set
               that fits each width. Rows stay compact and uniformly sized. */}
           <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-soft xl:block">
@@ -140,10 +173,10 @@ export function SourcesPage() {
                     Active
                   </th>
                   <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-medium 2xl:table-cell">
-                    Checked
+                    Last checked
                   </th>
                   <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-medium">
-                    Last sync
+                    Last successful sync
                   </th>
                   <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-medium xl:table-cell">
                     Docs

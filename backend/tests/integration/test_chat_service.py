@@ -175,7 +175,7 @@ async def test_hindi_question_uses_translation_for_retrieval(db_session, indexed
     assert response.retrieval_metadata.query_translated is True
     assert response.retrieval_metadata.translated_query
     assert calls["translate"]["model"] == "sarvam-translate:v1"
-    assert calls["translate"]["source_language_code"] == "auto"
+    assert calls["translate"]["source_language_code"] == "hi-IN"
     # Both original and translated queries were embedded.
     assert len(calls["embed_inputs"]) >= 2
     assert any("task: search result | query:" in item for item in calls["embed_inputs"])

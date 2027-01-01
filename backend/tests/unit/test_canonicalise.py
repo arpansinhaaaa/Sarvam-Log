@@ -39,3 +39,25 @@ class TestFirstExcerpt:
     def test_caps_length(self):
         excerpt = first_excerpt("x" * 500, max_chars=400)
         assert len(excerpt) <= 401
+
+    def test_strips_raw_markdown_syntax(self):
+        text = "## What changed\n\n> Note: replaced with `sarvam-105b`.\n\nMore detail."
+        excerpt = first_excerpt(text)
+        assert "##" not in excerpt
+        assert ">" not in excerpt
+        assert "`" not in excerpt
+        assert "sarvam-105b" in excerpt
+        assert "Note:" in excerpt
+
+    def test_keeps_link_and_image_text(self):
+        text = "See [sarvam-105b](https://docs.sarvam.ai) and ![sarvam-vision](badge.png)."
+        excerpt = first_excerpt(text)
+        assert "sarvam-105b" in excerpt
+        assert "sarvam-vision" in excerpt
+        assert "https://" not in excerpt
+
+    def test_drops_code_fences(self):
+        text = "Intro.\n\n```python\nprint('x')\n```\n\nOutro."
+        excerpt = first_excerpt(text)
+        assert "```" not in excerpt
+        assert "print" not in excerpt

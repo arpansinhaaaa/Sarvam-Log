@@ -12,6 +12,8 @@ export interface PagedListState<T> {
   total: number;
   page: number;
   error: ApiError | null;
+  /** Extra response fields beyond items/meta (facets, summary). */
+  extra: Record<string, unknown> | null;
 }
 
 interface FetcherParams {
@@ -45,6 +47,7 @@ export function usePagedList<T>(
     total: 0,
     page: 1,
     error: null,
+    extra: null,
   });
   const [requestedPage, setRequestedPage] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -75,6 +78,7 @@ export function usePagedList<T>(
       total: cached ? cached.total : 0,
       error: null,
       page: requestedPage,
+      extra: null,
     }));
 
     fetchPageRef.current({ page: requestedPage })
@@ -83,12 +87,14 @@ export function usePagedList<T>(
         if (key) {
           writeListCache(key, result.items, result.meta.total, result.meta.page);
         }
+        const { items, meta, ...extra } = result as Paged<T> & Record<string, unknown>;
         setState({
           status: "ready",
-          items: result.items,
-          total: result.meta.total,
-          page: result.meta.page,
+          items,
+          total: meta.total,
+          page: meta.page,
           error: null,
+          extra,
         });
       })
       .catch((error: unknown) => {

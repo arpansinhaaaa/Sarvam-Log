@@ -55,10 +55,16 @@ export interface ApiErrorBody {
 
 // --- chat.py ---
 
+export interface ChatTurn {
+  question: string;
+  answer: string;
+}
+
 export interface ChatRequest {
   question: string;
   response_language: string;
   conversation_id?: string;
+  history?: ChatTurn[];
 }
 
 export interface Citation {
@@ -157,6 +163,17 @@ export interface SourceDetail extends Source {
   last_job_status: string | null;
 }
 
+export interface SourceSummary {
+  total_documents: number;
+  total_sources: number;
+  active_sources: number;
+  last_successful_sync_at: string | null;
+}
+
+export interface SourcePage extends Paged<Source> {
+  summary: SourceSummary | null;
+}
+
 // --- browse.py: updates (What's New) ---
 
 export type UpdateKind = "new" | "changed";
@@ -190,9 +207,24 @@ export const UPDATE_CATEGORIES = [
   "github",
   "github_release",
   "changelog",
+  "website",
 ] as const;
 
 export type UpdateCategory = (typeof UPDATE_CATEGORIES)[number];
+
+export const UPDATE_CATEGORY_LABELS: Record<UpdateCategory, string> = {
+  all: "All",
+  blog: "Blog",
+  documentation: "Documentation",
+  api_reference: "API reference",
+  model_doc: "Model docs",
+  pricing: "Pricing",
+  legal: "Legal",
+  github: "GitHub",
+  github_release: "GitHub releases",
+  changelog: "Changelog",
+  website: "Website",
+};
 
 // --- browse.py: changes (Change Tracker) ---
 
@@ -202,6 +234,7 @@ export interface ChangeItem {
   document_title: string;
   url: string;
   category: string;
+  source_title: string | null;
   old_version_id: string | null;
   new_version_id: string;
   old_version_number: number | null;
@@ -213,6 +246,8 @@ export interface ChangeItem {
   removed_headings: string[];
   added_lines: string[];
   removed_lines: string[];
+  added_count: number;
+  removed_count: number;
 }
 
 export interface ChangeDetail extends ChangeItem {
@@ -231,10 +266,21 @@ export interface ModelItem {
   capabilities: string[];
   /** Language codes mentioned as supported, if any. */
   documented_languages: string[];
+  modalities: string[];
+  context_window: number | null;
   url: string;
   document_id: string;
   indexed_at: string | null;
   last_changed_at: string | null;
+}
+
+export interface ModelFacets {
+  modalities: string[];
+  languages: string[];
+}
+
+export interface ModelPage extends Paged<ModelItem> {
+  facets: ModelFacets;
 }
 
 // --- browse.py: API Explorer ---
@@ -250,11 +296,21 @@ export interface ApiDocItem {
   title: string;
   url: string;
   category: string;
+  product: string;
   description: string | null;
   /** e.g. "POST /v2/chat/completions" found in the page. */
   endpoints: string[];
   examples: CodeExample[];
   indexed_at: string | null;
+}
+
+export interface ApiFacets {
+  products: string[];
+  methods: string[];
+}
+
+export interface ApiPage extends Paged<ApiDocItem> {
+  facets: ApiFacets;
 }
 
 // --- browse.py: feedback ---

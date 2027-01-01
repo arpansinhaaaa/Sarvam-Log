@@ -6,15 +6,17 @@ change events — no hardcoded model or pricing claims (Rules §13 UI data rules
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from urllib.parse import urlparse
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models import ChangeEvent, Document, DocumentVersion, Feedback, Source
+from app.ingestion.diffing import diff_lines, non_empty_lines
 from app.schemas.browse import (
     ApiEndpointDoc,
+    ApiFacets,
     ApiPage,
     ChangeDetail,
     ChangeOut,
@@ -22,17 +24,19 @@ from app.schemas.browse import (
     CodeExample,
     DocumentSummary,
     FeedbackType,
+    ModelFacets,
     ModelOut,
     ModelPage,
     PageMeta,
     SourceDetail,
     SourceOut,
     SourcePage,
+    SourceSummary,
     UpdateKind,
     UpdateOut,
     UpdatePage,
 )
-from app.schemas.common import SUPPORTED_LANGUAGES
+from app.services.freshness import last_successful_sync_at
 
 # --- Update categories (What's New filters, PRD §7.2) ---
 UPDATE_FILTERS = {
@@ -46,18 +50,38 @@ UPDATE_FILTERS = {
     "github",
     "github_release",
     "changelog",
+    "website",
 }
 
 # Model documentation pages (Model Explorer data source).
 _MODEL_URL_PATTERNS = [
-    re.compile(r"docs\.sarvam\.ai/api/token-factory/models/([a-z0-9.\-]+)$"),
-    re.compile(r"docs\.sarvam\.ai/api/api-guides-tutorials/models/([a-z0-9.\-]+)$"),
+    re.compile(r"docs\.sarvam\.ai/(?:.*/)?models/([a-z0-9.\-]+)$"),
 ]
 # API documentation pages (API Explorer data source).
 _API_URL_PATTERN = re.compile(r"docs\.sarvam\.ai/(api-reference|api/api-guides-tutorials)/.+")
 _ENDPOINT_PATTERN = re.compile(r"`?(GET|POST|PUT|PATCH|DELETE)\s+(/[A-Za-z0-9_\-./{}]+)`?")
 _CODE_FENCE = re.compile(r"```(\w+)?\n(.*?)```", re.DOTALL)
-_LANGUAGES_RE = re.compile(r"\b(en|hi|bn|ta|pa|mr|gu|kn|ml|or|te|as)\b")
+_LANGUAGE_CODE_RE = re.compile(r"\b([a-z]{2,3})-IN\b", re.IGNORECASE)
+_LANGUAGE_SECTION_RE = re.compile(
+    r"^#{1,4}\s+.*(?:language|supported languages|language support).*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+_KNOWN_LANGUAGE_PREFIXES = {
+    "en", "hi", "bn", "ta", "pa", "mr", "gu", "kn", "ml", "or", "od",
+    "te", "as", "ur", "ne", "kok", "ks", "sd", "sa", "sat", "mni",
+    "brx", "mai", "doi",
+}
+_LANGUAGE_ORDER = [
+    "en", "hi", "bn", "gu", "kn", "ml", "mr", "od", "or", "pa", "ta",
+    "te", "as", "ur", "ne", "kok", "ks", "sd", "sa", "sat", "mni",
+    "brx", "mai", "doi",
+]
+_CONTEXT_TOKEN_RE = re.compile(r"(\d[\d,]*)\s*(?:-|\s)?(?:token|tokens)\b", re.IGNORECASE)
+_CONTEXT_SHORT_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*([kKmM])\s*(?:-|\s)?(?:token|tokens|context)",
+    re.IGNORECASE,
+)
+_MODALITY_ORDER = ["text", "tts", "asr", "translation", "vision", "embeddings"]
 
 
 async def _page_meta(db: AsyncSession, table, page: int, per_page: int, count: int) -> PageMeta:
@@ -96,7 +120,22 @@ async def list_sources(db: AsyncSession, page: int, per_page: int, q: str | None
         SourceOut(document_count=doc_count, **_source_kwargs(source))
         for source, doc_count, _total in rows
     ]
-    return SourcePage(items=items, meta=PageMeta(page=page, per_page=per_page, total=total))
+    total_documents = (await db.execute(select(func.count()).select_from(Document))).scalar() or 0
+    total_sources = (await db.execute(select(func.count()).select_from(Source))).scalar() or 0
+    active_sources = (
+        await db.execute(select(func.count()).select_from(Source).where(Source.is_active.is_(True)))
+    ).scalar() or 0
+    summary = SourceSummary(
+        total_documents=total_documents,
+        total_sources=total_sources,
+        active_sources=active_sources,
+        last_successful_sync_at=await last_successful_sync_at(db),
+    )
+    return SourcePage(
+        items=items,
+        meta=PageMeta(page=page, per_page=per_page, total=total),
+        summary=summary,
+    )
 
 
 def _source_kwargs(source: Source) -> dict:
@@ -158,6 +197,10 @@ async def list_updates(
     filters = []
     if category and category != "all":
         filters.append(Document.category == category)
+    else:
+        # Website/SEO landing pages are excluded by default so real docs,
+        # changelog and blog updates surface first; the Website filter opts in.
+        filters.append(Document.category != "website")
     if q and q.strip():
         term = q.strip()
         like = f"%{term}%"
@@ -180,7 +223,11 @@ async def list_updates(
         .join(Document, Document.id == DocumentVersion.document_id)
         .join(Source, Source.id == Document.source_id)
         .where(Document.current_version_id == DocumentVersion.id, *filters)
-        .order_by(DocumentVersion.last_changed_at.desc())
+        .order_by(
+            func.coalesce(
+                DocumentVersion.publication_date, DocumentVersion.last_changed_at
+            ).desc()
+        )
     )
 
     rows = (
@@ -289,9 +336,33 @@ async def get_update(db: AsyncSession, update_id: str) -> UpdateOut | None:
     )
 
 
-async def list_changes(db: AsyncSession, page: int, per_page: int) -> ChangePage:
+async def list_changes(
+    db: AsyncSession,
+    page: int,
+    per_page: int,
+    category: str | None = None,
+    q: str | None = None,
+    source: str | None = None,
+) -> ChangePage:
     # One query: the page rows, both versions (aliased outer/inner joins) and
     # the total (window count). Previously three round trips per request.
+    filters = []
+    if category and category != "all":
+        filters.append(Document.category == category)
+    else:
+        filters.append(Document.category != "website")
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        filters.append(
+            or_(
+                Document.title.ilike(like),
+                ChangeEvent.change_summary.ilike(like),
+                Source.title.ilike(like),
+            )
+        )
+    if source and source != "all":
+        filters.append(or_(Source.id == source, Source.title == source))
+
     old_version = aliased(DocumentVersion)
     new_version = aliased(DocumentVersion)
     stmt = (
@@ -307,18 +378,27 @@ async def list_changes(db: AsyncSession, page: int, per_page: int) -> ChangePage
         .join(Source, Source.id == Document.source_id)
         .outerjoin(old_version, old_version.id == ChangeEvent.old_version_id)
         .join(new_version, new_version.id == ChangeEvent.new_version_id)
+        .where(*filters)
         .order_by(ChangeEvent.detected_at.desc())
     )
     rows = (await db.execute(stmt.offset((page - 1) * per_page).limit(per_page))).all()
     total = rows[0].total if rows else 0
     if not rows and page > 1:
-        total = (await db.execute(select(func.count()).select_from(ChangeEvent))).scalar() or 0
+        count_stmt = (
+            select(func.count())
+            .select_from(ChangeEvent)
+            .join(Document, Document.id == ChangeEvent.document_id)
+            .join(Source, Source.id == Document.source_id)
+            .where(*filters)
+        )
+        total = (await db.execute(count_stmt)).scalar() or 0
 
     items: list[ChangeOut] = []
     for event, document, source, old_v, new_v, _total in rows:
-        added_headings, removed_headings = _heading_diff(
-            old_v.content if old_v else "", new_v.content if new_v else ""
-        )
+        old_content = old_v.content if old_v else ""
+        new_content = new_v.content if new_v else ""
+        added_headings, removed_headings = _heading_diff(old_content, new_content)
+        added_all, removed_all = diff_lines(old_content, new_content)
         items.append(
             ChangeOut(
                 id=event.id,
@@ -326,6 +406,7 @@ async def list_changes(db: AsyncSession, page: int, per_page: int) -> ChangePage
                 document_title=document.title,
                 url=document.canonical_url,
                 category=document.category,
+                source_title=source.title or source.domain,
                 old_version_id=event.old_version_id,
                 new_version_id=event.new_version_id,
                 old_version_number=old_v.version_number if old_v else None,
@@ -335,8 +416,10 @@ async def list_changes(db: AsyncSession, page: int, per_page: int) -> ChangePage
                 detected_at=event.detected_at,
                 added_headings=added_headings,
                 removed_headings=removed_headings,
-                added_lines=_line_sample(new_v.content if new_v else ""),
-                removed_lines=_line_sample(old_v.content if old_v else ""),
+                added_lines=non_empty_lines(added_all)[:5],
+                removed_lines=non_empty_lines(removed_all)[:5],
+                added_count=len(added_all),
+                removed_count=len(removed_all),
             )
         )
     return ChangePage(items=items, meta=PageMeta(page=page, per_page=per_page, total=total))
@@ -347,17 +430,20 @@ async def get_change(db: AsyncSession, change_id: str) -> ChangeDetail | None:
     if event is None:
         return None
     document = await db.get(Document, event.document_id)
+    source = await db.get(Source, document.source_id)
     old_version = await db.get(DocumentVersion, event.old_version_id) if event.old_version_id else None
     new_version = await db.get(DocumentVersion, event.new_version_id)
-    added_headings, removed_headings = _heading_diff(
-        old_version.content if old_version else "", new_version.content if new_version else ""
-    )
+    old_content = old_version.content if old_version else ""
+    new_content = new_version.content if new_version else ""
+    added_headings, removed_headings = _heading_diff(old_content, new_content)
+    added_all, removed_all = diff_lines(old_content, new_content)
     return ChangeDetail(
         id=event.id,
         document_id=document.id,
         document_title=document.title,
         url=document.canonical_url,
         category=document.category,
+        source_title=source.title or source.domain,
         old_version_id=event.old_version_id,
         new_version_id=event.new_version_id,
         old_version_number=old_version.version_number if old_version else None,
@@ -367,8 +453,10 @@ async def get_change(db: AsyncSession, change_id: str) -> ChangeDetail | None:
         detected_at=event.detected_at,
         added_headings=added_headings,
         removed_headings=removed_headings,
-        added_lines=_line_sample(new_version.content if new_version else ""),
-        removed_lines=_line_sample(old_version.content if old_version else ""),
+        added_lines=non_empty_lines(added_all)[:5],
+        removed_lines=non_empty_lines(removed_all)[:5],
+        added_count=len(added_all),
+        removed_count=len(removed_all),
         old_content_excerpt=(old_version.content[:800] if old_version else None),
         new_content_excerpt=(new_version.content[:800] if new_version else None),
     )
@@ -384,93 +472,89 @@ def _heading_diff(old: str, new: str) -> tuple[list[str], list[str]]:
     return added, removed
 
 
-def _line_sample(content: str) -> list[str]:
-    lines = [l.strip() for l in content.splitlines() if l.strip() and not l.startswith("#")]
-    return lines[:3]
+def _model_id_for_url(url: str) -> str | None:
+    for pattern in _MODEL_URL_PATTERNS:
+        match = pattern.search(url)
+        if match:
+            return match.group(1)
+    return None
 
 
-async def list_models(db: AsyncSession, page: int, per_page: int, q: str | None = None) -> ModelPage:
+async def list_models(
+    db: AsyncSession,
+    page: int,
+    per_page: int,
+    q: str | None = None,
+    modality: str | None = None,
+    language: str | None = None,
+    min_context: int | None = None,
+    sort: str | None = None,
+) -> ModelPage:
     """Model Explorer: derived exclusively from indexed model documentation pages."""
-    dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
-
-    if dialect == "postgresql":
-        # Filtering, counting and pagination in SQL: the corpus has thousands of
-        # versions and shipping every content blob to Python per request was
-        # the slow path. The URL regex equals the two Python patterns below.
-        conditions = [
-            Document.current_version_id == DocumentVersion.id,
-            Document.canonical_url.op("~")(
-                r"docs\.sarvam\.ai/api/(token-factory|api-guides-tutorials)/models/[a-z0-9.\-]+$"
-            ),
-        ]
-        if q:
-            like = f"%{q}%"
-            conditions.append(
-                or_(
-                    Document.canonical_url.ilike(like),
-                    Document.title.ilike(like),
-                    DocumentVersion.content.ilike(like),
-                )
-            )
-        joined = DocumentVersion.__table__.join(
-            Document.__table__, Document.id == DocumentVersion.document_id
-        )
-        rows = (
-            await db.execute(
-                select(DocumentVersion, Document, func.count().over().label("total"))
-                .join(Document, Document.id == DocumentVersion.document_id)
-                .where(*conditions)
-                .order_by(Document.updated_at.desc())
-                .offset((page - 1) * per_page)
-                .limit(per_page)
-            )
-        ).all()
-        total = rows[0].total if rows else 0
-        if not rows and page > 1:
-            total = (
-                await db.execute(select(func.count()).select_from(joined).where(*conditions))
-            ).scalar() or 0
-        items = []
-        for version, document, _total in rows:
-            model_id = None
-            for pattern in _MODEL_URL_PATTERNS:
-                match = pattern.search(document.canonical_url)
-                if match:
-                    model_id = match.group(1)
-                    break
-            if model_id is None:
-                continue
-            items.append(_version_to_model(model_id, version, document))
-        return ModelPage(
-            items=items, meta=PageMeta(page=page, per_page=per_page, total=total)
-        )
-
-    # SQLite test fallback: small corpora, filtering in Python keeps one path.
     stmt = (
         select(DocumentVersion, Document)
         .join(Document, Document.id == DocumentVersion.document_id)
-        .where(Document.current_version_id == DocumentVersion.id)
+        .where(
+            Document.current_version_id == DocumentVersion.id,
+            Document.canonical_url.ilike("%/models/%"),
+        )
         .order_by(Document.updated_at.desc())
     )
     rows = (await db.execute(stmt)).all()
 
-    items: list[ModelOut] = []
+    all_rows: list[tuple[ModelOut, str]] = []
     for version, document in rows:
-        model_id = None
-        for pattern in _MODEL_URL_PATTERNS:
-            match = pattern.search(document.canonical_url)
-            if match:
-                model_id = match.group(1)
-                break
+        model_id = _model_id_for_url(document.canonical_url)
         if model_id is None:
             continue
-        if q and q.lower() not in f"{model_id} {document.title} {version.content}".lower():
+        all_rows.append((_version_to_model(model_id, version, document), version.content))
+
+    facets = ModelFacets(
+        modalities=[
+            value
+            for value in _MODALITY_ORDER
+            if any(value in item.modalities for item, _content in all_rows)
+        ],
+        languages=_sorted_languages(
+            {code for item, _content in all_rows for code in item.documented_languages}
+        ),
+    )
+
+    items: list[ModelOut] = []
+    for item, content in all_rows:
+        if q and q.lower() not in f"{item.model_id} {item.name} {item.description or ''} {content}".lower():
             continue
-        items.append(_version_to_model(model_id, version, document))
+        if modality and modality != "all" and modality not in item.modalities:
+            continue
+        if language and language != "all" and language not in item.documented_languages:
+            continue
+        if min_context and (item.context_window is None or item.context_window < min_context):
+            continue
+        items.append(item)
+
+    sort_key = sort or "recent"
+    if sort_key == "name":
+        items.sort(key=lambda item: item.name.lower())
+    elif sort_key == "languages":
+        items.sort(key=lambda item: (-len(item.documented_languages), item.name.lower()))
+    elif sort_key == "context":
+        items.sort(key=lambda item: (-(item.context_window or 0), item.name.lower()))
+    else:
+        items.sort(
+            key=lambda item: (
+                item.last_changed_at is None,
+                -(item.last_changed_at.timestamp() if item.last_changed_at else 0),
+                item.name.lower(),
+            )
+        )
 
     total = len(items)
     start = (page - 1) * per_page
-    return ModelPage(items=items[start : start + per_page], meta=PageMeta(page=page, per_page=per_page, total=total))
+    return ModelPage(
+        items=items[start : start + per_page],
+        meta=PageMeta(page=page, per_page=per_page, total=total),
+        facets=facets,
+    )
 
 
 def _version_to_model(model_id: str, version: DocumentVersion, document: Document) -> ModelOut:
@@ -483,6 +567,8 @@ def _version_to_model(model_id: str, version: DocumentVersion, document: Documen
         category=document.category,
         capabilities=capabilities,
         documented_languages=languages,
+        modalities=_modalities(model_id, document.title or model_id, version.content),
+        context_window=_context_window(version.content),
         url=document.canonical_url,
         document_id=document.id,
         indexed_at=version.indexed_at,
@@ -490,90 +576,93 @@ def _version_to_model(model_id: str, version: DocumentVersion, document: Documen
     )
 
 
-async def list_apis(db: AsyncSession, page: int, per_page: int, q: str | None = None) -> ApiPage:
+async def list_apis(
+    db: AsyncSession,
+    page: int,
+    per_page: int,
+    q: str | None = None,
+    product: str | None = None,
+    method: str | None = None,
+) -> ApiPage:
     """API Explorer: derived exclusively from indexed API documentation pages."""
-    dialect = db.bind.dialect.name if db.bind is not None else "sqlite"
-
-    if dialect == "postgresql":
-        # Same pushdown as list_models: only the requested page's content
-        # leaves the database.
-        conditions = [
-            Document.current_version_id == DocumentVersion.id,
-            Document.canonical_url.op("~")(r"docs\.sarvam\.ai/(api-reference|api/api-guides-tutorials)/.+"),
-        ]
-        if q:
-            like = f"%{q}%"
-            conditions.append(
-                or_(
-                    Document.canonical_url.ilike(like),
-                    Document.title.ilike(like),
-                    DocumentVersion.content.ilike(like),
-                )
-            )
-        joined = DocumentVersion.__table__.join(
-            Document.__table__, Document.id == DocumentVersion.document_id
-        )
-        rows = (
-            await db.execute(
-                select(DocumentVersion, Document, func.count().over().label("total"))
-                .join(Document, Document.id == DocumentVersion.document_id)
-                .where(*conditions)
-                .order_by(Document.updated_at.desc())
-                .offset((page - 1) * per_page)
-                .limit(per_page)
-            )
-        ).all()
-        total = rows[0].total if rows else 0
-        if not rows and page > 1:
-            total = (
-                await db.execute(select(func.count()).select_from(joined).where(*conditions))
-            ).scalar() or 0
-        items: list[ApiEndpointDoc] = []
-        for version, document, _total in rows:
-            items.append(
-                ApiEndpointDoc(
-                    id=document.id,
-                    title=document.title or document.canonical_url,
-                    url=document.canonical_url,
-                    category=document.category,
-                    description=_first_paragraph(version.content),
-                    endpoints=_endpoints_in(version.content),
-                    examples=_code_examples(version.content),
-                    indexed_at=version.indexed_at,
-                )
-            )
-        return ApiPage(items=items, meta=PageMeta(page=page, per_page=per_page, total=total))
-
-    # SQLite test fallback: small corpora, filtering in Python keeps one path.
     stmt = (
         select(DocumentVersion, Document)
         .join(Document, Document.id == DocumentVersion.document_id)
-        .where(Document.current_version_id == DocumentVersion.id)
+        .where(
+            Document.current_version_id == DocumentVersion.id,
+            or_(
+                Document.canonical_url.ilike("%/api-reference/%"),
+                Document.canonical_url.ilike("%/api/api-guides-tutorials/%"),
+            ),
+        )
         .order_by(Document.updated_at.desc())
     )
     rows = (await db.execute(stmt)).all()
 
-    items = []
+    all_items: list[ApiEndpointDoc] = []
     for version, document in rows:
         if not _API_URL_PATTERN.search(document.canonical_url):
             continue
-        if q and q.lower() not in f"{document.title} {version.content}".lower():
+        all_items.append(_api_doc(document, version))
+
+    facets = ApiFacets(
+        products=sorted({item.product for item in all_items if item.product}),
+        methods=sorted({m for item in all_items for m in _methods_in(item.endpoints)}),
+    )
+
+    items: list[ApiEndpointDoc] = []
+    for item in all_items:
+        if q and q.lower() not in (
+            f"{item.title} {item.description or ''} {' '.join(item.endpoints)} {item.product}"
+        ).lower():
             continue
-        items.append(
-            ApiEndpointDoc(
-                id=document.id,
-                title=document.title or document.canonical_url,
-                url=document.canonical_url,
-                category=document.category,
-                description=_first_paragraph(version.content),
-                endpoints=_endpoints_in(version.content),
-                examples=_code_examples(version.content),
-                indexed_at=version.indexed_at,
-            )
-        )
+        if product and product != "all" and item.product != product:
+            continue
+        if method and method != "all" and method not in _methods_in(item.endpoints):
+            continue
+        items.append(item)
+
     total = len(items)
     start = (page - 1) * per_page
-    return ApiPage(items=items[start : start + per_page], meta=PageMeta(page=page, per_page=per_page, total=total))
+    return ApiPage(
+        items=items[start : start + per_page],
+        meta=PageMeta(page=page, per_page=per_page, total=total),
+        facets=facets,
+    )
+
+
+def _api_doc(document: Document, version: DocumentVersion) -> ApiEndpointDoc:
+    return ApiEndpointDoc(
+        id=document.id,
+        title=document.title or document.canonical_url,
+        url=document.canonical_url,
+        category=document.category,
+        product=_product_for_url(document.canonical_url),
+        description=_first_paragraph(version.content),
+        endpoints=_endpoints_in(version.content),
+        examples=_code_examples(version.content),
+        indexed_at=version.indexed_at,
+    )
+
+
+def _product_for_url(url: str) -> str:
+    parts = [part for part in urlparse(url).path.strip("/").split("/") if part]
+    if len(parts) >= 3 and parts[0] == "api-reference":
+        return parts[1]
+    if len(parts) >= 4 and parts[0] == "api" and parts[1] == "api-guides-tutorials":
+        return parts[2]
+    if len(parts) >= 3 and parts[0] == "api" and parts[1] == "token-factory":
+        return parts[2]
+    return parts[1] if len(parts) >= 2 else (parts[0] if parts else "")
+
+
+def _methods_in(endpoints: list[str]) -> list[str]:
+    methods: list[str] = []
+    for endpoint in endpoints:
+        method = endpoint.split(" ", 1)[0].upper()
+        if method and method not in methods:
+            methods.append(method)
+    return methods
 
 
 def _section_headings(content: str) -> list[str]:
@@ -589,8 +678,84 @@ def _first_paragraph(content: str) -> str | None:
 
 
 def _documented_languages(content: str) -> list[str]:
-    found = {f"{m}-IN" for m in _LANGUAGES_RE.findall(content[:4000])}
-    return [code for code in SUPPORTED_LANGUAGES if code in found]
+    section = _language_section(content)
+    codes = _language_codes(section)
+    if not codes:
+        codes = _language_codes(content)
+    return _sorted_languages(codes)
+
+
+def _language_section(content: str) -> str:
+    match = _LANGUAGE_SECTION_RE.search(content)
+    if not match:
+        return content
+    rest = content[match.end() :]
+    next_heading = re.search(r"\n#{1,4}\s+", rest)
+    return rest[: next_heading.start()] if next_heading else rest
+
+
+def _language_codes(text: str) -> set[str]:
+    found: set[str] = set()
+    for prefix in _LANGUAGE_CODE_RE.findall(text):
+        lower = prefix.lower()
+        if lower in _KNOWN_LANGUAGE_PREFIXES:
+            found.add(f"{lower}-IN")
+    return found
+
+
+def _sorted_languages(codes: set[str]) -> list[str]:
+    def key(code: str) -> tuple[int, str]:
+        prefix = code.split("-")[0]
+        try:
+            return (_LANGUAGE_ORDER.index(prefix), code)
+        except ValueError:
+            return (len(_LANGUAGE_ORDER), code)
+
+    return sorted(codes, key=key)
+
+
+def _modalities(model_id: str, name: str, content: str) -> list[str]:
+    haystack = f"{model_id} {name} {content[:6000]}".lower()
+    found: set[str] = set()
+    if any(token in haystack for token in ("text-to-speech", "tts", "bulbul")):
+        found.add("tts")
+    if any(token in haystack for token in ("speech-to-text", "asr", "saaras", "transcribe")):
+        found.add("asr")
+    if any(token in haystack for token in ("translation", "translate", "mayura")):
+        found.add("translation")
+    if any(token in haystack for token in ("vision", "document understanding", "vlm", "image")):
+        found.add("vision")
+    if "embedding" in haystack:
+        found.add("embeddings")
+    if any(
+        token in haystack
+        for token in ("chat", "llm", "language model", "reasoning", "context window", "text generation")
+    ):
+        found.add("text")
+    if not found:
+        found.add("text")
+    return [value for value in _MODALITY_ORDER if value in found]
+
+
+def _context_window(content: str) -> int | None:
+    values: list[int] = []
+    for match in _CONTEXT_TOKEN_RE.finditer(content):
+        try:
+            value = int(match.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        if value >= 1000:
+            values.append(value)
+    for match in _CONTEXT_SHORT_RE.finditer(content):
+        try:
+            number = float(match.group(1))
+        except ValueError:
+            continue
+        unit = match.group(2).lower()
+        value = int(number * (1_000_000 if unit == "m" else 1000))
+        if value >= 1000:
+            values.append(value)
+    return max(values) if values else None
 
 
 def _endpoints_in(content: str) -> list[str]:

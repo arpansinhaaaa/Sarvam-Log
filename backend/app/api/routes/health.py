@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.db.models import IngestionJob
 from app.db.session import get_db
 from app.schemas.common import HealthResponse
+from app.services.freshness import last_successful_sync_at
 
 router = APIRouter()
 
@@ -22,21 +23,14 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
     last_sync: datetime | None = None
     job_counts: dict[str, int] = {}
     try:
-        # One grouped query covers connectivity, job counts and the latest
-        # completed sync (previously three round trips per health check).
+        # One grouped query covers connectivity and job counts; the shared
+        # freshness helper supplies the latest successful sync timestamp.
         rows = await db.execute(
-            select(
-                IngestionJob.status,
-                func.count(),
-                func.max(IngestionJob.completed_at),
-            ).group_by(IngestionJob.status)
+            select(IngestionJob.status, func.count()).group_by(IngestionJob.status)
         )
-        for status, count, max_completed in rows.all():
+        for status, count in rows.all():
             job_counts[status] = count
-            if status == "completed" and max_completed is not None:
-                last_sync = max_completed
-        if last_sync and last_sync.tzinfo is None:
-            last_sync = last_sync.replace(tzinfo=timezone.utc)
+        last_sync = await last_successful_sync_at(db)
     except Exception:  # noqa: BLE001 - health must never raise
         database = "down"
 

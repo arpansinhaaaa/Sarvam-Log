@@ -45,7 +45,7 @@ class TranslationService:
             return TranslationResult(None, used=False, error="provider_not_configured")
         try:
             translated = await self.client.translate(
-                question, source_language_code="auto", target_language_code="en-IN"
+                question, source_language_code=detected_language, target_language_code="en-IN"
             )
             return TranslationResult(translated, used=True)
         except SarvamError as exc:

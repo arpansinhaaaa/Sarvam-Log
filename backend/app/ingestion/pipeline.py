@@ -39,6 +39,7 @@ from app.ingestion.extractors.content import (
 from app.ingestion.fetcher import Fetcher
 from app.ingestion.github import GitHubClient, release_to_page, repo_to_page
 from app.ingestion.registry import DOCS_DOMAIN, category_for, docs_md_url
+from app.ingestion.source_matching import source_for_url
 from app.ingestion.url_utils import normalise_url
 from app.ingestion.versioning import VersioningResult, upsert_document
 from app.services.sarvam_client import SarvamClient, SarvamError
@@ -72,15 +73,8 @@ class IngestionRunStats:
 
 
 def _source_for_url(sources: list[Source], url: str) -> Source | None:
-    """Find the owning source row for a URL (domain match, then sarvam.ai fallback)."""
-    from urllib.parse import urlparse
-
-    domain = urlparse(url).netloc.lower()
-    source = next((s for s in sources if s.domain == domain), None)
-    if source is None:
-        # Allow a same-organisation fallback so discovery can reach all seeded domains.
-        source = next((s for s in sources if domain.endswith("sarvam.ai")), None)
-    return source
+    """Find the owning source row for a URL (longest path prefix wins)."""
+    return source_for_url(sources, url)
 
 
 async def _load_active_sources(db: AsyncSession) -> list[Source]:
@@ -371,11 +365,9 @@ async def ingestion_summary(db: AsyncSession) -> dict:
     sources_result = await db.execute(select(Source).order_by(Source.url))
     sources = sources_result.scalars().all()
     doc_count = (await db.execute(select(func.count()).select_from(Document))).scalar() or 0
-    last_success = None
-    for job in jobs:
-        if job.status == "completed":
-            last_success = job.completed_at
-            break
+    from app.services.freshness import last_successful_sync_at
+
+    last_success = await last_successful_sync_at(db)
     return {
         "last_successful_sync_at": last_success,
         "document_count": doc_count,

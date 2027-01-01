@@ -6,8 +6,8 @@ Detection strategy (documented in docs/TECHNICAL_RESEARCH.md §1.5):
 - When detection is needed, Unicode script ranges distinguish Bengali, Tamil,
   Gurmukhi (Punjabi) and Latin (English) deterministically and for free.
 - Hindi and Marathi share the Devanagari script; the selector resolves them and
-  the default is the selected language. Sarvam Translate's `source_language_code:
-  "auto"` provides a provider-side check on the translation path.
+  the default is the selected language. The detected language code is passed to
+  Sarvam Translate as `source_language_code` on the translation path.
 """
 
 from __future__ import annotations

@@ -174,11 +174,11 @@ class TestTranslate:
             return translate_response("Translated text.")
 
         client = SarvamClient(api_key="k1", transport=MockTransport(handler))
-        translated = await client.translate("सवाल", source_language_code="auto", target_language_code="en-IN")
+        translated = await client.translate("सवाल", source_language_code="hi-IN", target_language_code="en-IN")
         assert translated == "Translated text."
         assert captured["path"] == "/translate"
         assert captured["body"]["model"] == "sarvam-translate:v1"
-        assert captured["body"]["source_language_code"] == "auto"
+        assert captured["body"]["source_language_code"] == "hi-IN"
         assert captured["body"]["target_language_code"] == "en-IN"
 
     async def test_long_input_truncated_to_2000(self):
@@ -189,12 +189,12 @@ class TestTranslate:
             return translate_response("t")
 
         client = SarvamClient(api_key="k1", transport=MockTransport(handler))
-        await client.translate("x" * 2500)
+        await client.translate("x" * 2500, source_language_code="hi-IN")
         assert len(captured["body"]["input"]) == 2000
 
     async def test_empty_text_short_circuits(self):
         client = SarvamClient(api_key="k1")
-        assert await client.translate("   ") == "   "
+        assert await client.translate("   ", source_language_code="hi-IN") == "   "
 
 
 class TestSpeechToText:

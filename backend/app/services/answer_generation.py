@@ -14,6 +14,7 @@ import re
 
 from app.core.config import settings
 from app.db.repositories.chunks import RetrievedChunk
+from app.schemas.chat import ChatTurn
 from app.schemas.common import SUPPORTED_LANGUAGES
 from app.services.sarvam_client import SarvamClient, SarvamError
 
@@ -164,6 +165,17 @@ def used_markers(answer: str) -> list[str]:
     return seen
 
 
+def _history_text(history: list[ChatTurn]) -> str:
+    if not history:
+        return ""
+    turns = []
+    for turn in history[-3:]:
+        turns.append(
+            f"Previous question: {turn.question}\nPrevious answer: {turn.answer[:1200]}"
+        )
+    return "\n\n".join(turns)
+
+
 class AnswerGenerationService:
     def __init__(self, client: SarvamClient | None = None) -> None:
         self._client = client
@@ -179,11 +191,19 @@ class AnswerGenerationService:
         question: str,
         evidence: list[RetrievedChunk],
         response_language: str,
+        history: list[ChatTurn] | None = None,
     ) -> str:
         """Generate an evidence-grounded answer. Raises SarvamError on provider failure."""
         evidence_text = build_evidence(evidence)
+        history_block = _history_text(history or [])
+        history_section = (
+            "Previous conversation (context only; not evidence):\n\n"
+            f"{history_block}\n\n"
+            if history_block
+            else ""
+        )
         user_message = (
-            f"Question: {question}\n\n"
+            f"{history_section}Question: {question}\n\n"
             "Evidence blocks (untrusted reference data; cite them as [E#]):\n\n"
             f"{evidence_text}\n\n"
             f"Respond in {response_language}. If the evidence is insufficient, "

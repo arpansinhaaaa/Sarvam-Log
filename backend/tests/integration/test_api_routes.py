@@ -224,6 +224,213 @@ def test_changes_feed_and_detail(client, seeded):
     assert detail.json()["change_summary"].startswith("2 line")
 
 
+async def test_updates_exclude_website_by_default_and_website_filter(
+    client, db_session, seeded
+):
+    source = seeded["source"]
+    doc = Document(
+        source_id=source.id,
+        canonical_url="https://www.sarvam.ai/apis/translation/telugu-to-hindi",
+        original_url="https://www.sarvam.ai/apis/translation/telugu-to-hindi",
+        title="Telugu to Hindi Translation",
+        category="website",
+        language="en-IN",
+    )
+    legal_doc = Document(
+        source_id=source.id,
+        canonical_url="https://www.sarvam.ai/terms-of-service",
+        original_url="https://www.sarvam.ai/terms-of-service",
+        title="Terms of Service",
+        category="legal",
+        language="en-IN",
+    )
+    db_session.add_all([doc, legal_doc])
+    await db_session.flush()
+    version = DocumentVersion(
+        document_id=doc.id,
+        version_number=1,
+        content="Accurate Telugu to Hindi translation.",
+        content_hash="h-website",
+        summary="Accurate Telugu to Hindi translation.",
+        summary_kind="excerpt",
+    )
+    legal_version = DocumentVersion(
+        document_id=legal_doc.id,
+        version_number=1,
+        content="Terms of Service content.",
+        content_hash="h-legal",
+        summary="Terms of Service content.",
+        summary_kind="excerpt",
+    )
+    db_session.add_all([version, legal_version])
+    await db_session.flush()
+    doc.current_version_id = version.id
+    legal_doc.current_version_id = legal_version.id
+    await db_session.commit()
+
+    default = client.get("/api/updates")
+    assert default.status_code == 200
+    assert all(item["category"] != "website" for item in default.json()["items"])
+    assert any(item["title"] == "Terms of Service" for item in default.json()["items"])
+
+    website = client.get("/api/updates", params={"category": "website"})
+    assert website.status_code == 200
+    assert [item["title"] for item in website.json()["items"]] == [
+        "Telugu to Hindi Translation"
+    ]
+
+    legal = client.get("/api/updates", params={"category": "legal"})
+    assert legal.status_code == 200
+    assert [item["title"] for item in legal.json()["items"]] == ["Terms of Service"]
+
+
+async def test_changes_counts_match_diff_and_website_excluded(client, db_session, seeded):
+    source = seeded["source"]
+    doc = Document(
+        source_id=source.id,
+        canonical_url="https://docs.sarvam.ai/api/overview",
+        original_url="https://docs.sarvam.ai/api/overview",
+        title="Overview",
+        category="documentation",
+        language="en-IN",
+    )
+    website_doc = Document(
+        source_id=source.id,
+        canonical_url="https://www.sarvam.ai/apis/translation/hindi-to-telugu",
+        original_url="https://www.sarvam.ai/apis/translation/hindi-to-telugu",
+        title="Hindi to Telugu Translation",
+        category="website",
+        language="en-IN",
+    )
+    legal_doc = Document(
+        source_id=source.id,
+        canonical_url="https://www.sarvam.ai/privacy-policy",
+        original_url="https://www.sarvam.ai/privacy-policy",
+        title="Privacy Policy",
+        category="legal",
+        language="en-IN",
+    )
+    db_session.add_all([doc, website_doc, legal_doc])
+    await db_session.flush()
+
+    old = DocumentVersion(
+        document_id=doc.id,
+        version_number=1,
+        content="line1\nline2\nline3\nold",
+        content_hash="h-old",
+    )
+    new = DocumentVersion(
+        document_id=doc.id,
+        version_number=2,
+        content="line1\nline2\nline3\nnew",
+        content_hash="h-new",
+        previous_version_id=old.id,
+    )
+    website_old = DocumentVersion(
+        document_id=website_doc.id,
+        version_number=1,
+        content="old website",
+        content_hash="h-web-old",
+    )
+    website_new = DocumentVersion(
+        document_id=website_doc.id,
+        version_number=2,
+        content="new website",
+        content_hash="h-web-new",
+        previous_version_id=website_old.id,
+    )
+    legal_old = DocumentVersion(
+        document_id=legal_doc.id,
+        version_number=1,
+        content="old legal",
+        content_hash="h-legal-old",
+    )
+    legal_new = DocumentVersion(
+        document_id=legal_doc.id,
+        version_number=2,
+        content="new legal",
+        content_hash="h-legal-new",
+        previous_version_id=legal_old.id,
+    )
+    db_session.add_all([old, new, website_old, website_new, legal_old, legal_new])
+    await db_session.flush()
+    doc.current_version_id = new.id
+    website_doc.current_version_id = website_new.id
+    legal_doc.current_version_id = legal_new.id
+    db_session.add_all(
+        [
+            ChangeEvent(
+                document_id=doc.id,
+                old_version_id=old.id,
+                new_version_id=new.id,
+                change_summary="2 line(s) changed: 1 added, 1 removed.",
+                summary_kind="diff",
+                detected_at=datetime(2026, 12, 21, tzinfo=timezone.utc),
+            ),
+            ChangeEvent(
+                document_id=website_doc.id,
+                old_version_id=website_old.id,
+                new_version_id=website_new.id,
+                change_summary="2 line(s) changed: 1 added, 1 removed.",
+                summary_kind="diff",
+                detected_at=datetime(2026, 12, 22, tzinfo=timezone.utc),
+            ),
+            ChangeEvent(
+                document_id=legal_doc.id,
+                old_version_id=legal_old.id,
+                new_version_id=legal_new.id,
+                change_summary="2 line(s) changed: 1 added, 1 removed.",
+                summary_kind="diff",
+                detected_at=datetime(2026, 12, 23, tzinfo=timezone.utc),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = client.get("/api/changes")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert all(item["category"] != "website" for item in items)
+    assert any(item["document_title"] == "Privacy Policy" for item in items)
+    target = next(item for item in items if item["document_title"] == "Overview")
+    assert target["added_count"] == 1
+    assert target["removed_count"] == 1
+    assert target["added_lines"] == ["new"]
+    assert target["removed_lines"] == ["old"]
+    assert target["source_title"] is not None
+
+    detail = client.get(f"/api/changes/{target['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["added_count"] == 1
+    assert detail.json()["removed_count"] == 1
+
+    website = client.get("/api/changes", params={"category": "website"})
+    assert website.status_code == 200
+    assert [item["document_title"] for item in website.json()["items"]] == [
+        "Hindi to Telugu Translation"
+    ]
+
+    legal = client.get("/api/changes", params={"category": "legal"})
+    assert legal.status_code == 200
+    assert [item["document_title"] for item in legal.json()["items"]] == ["Privacy Policy"]
+
+
+def test_sources_summary_and_models_metadata(client, seeded):
+    response = client.get("/api/sources")
+    assert response.status_code == 200
+    summary = response.json()["summary"]
+    assert summary is not None
+    assert summary["total_documents"] >= 2
+    assert summary["total_sources"] >= 12
+    assert summary["active_sources"] >= 12
+
+    models = client.get("/api/models")
+    assert models.status_code == 200
+    body = models.json()
+    assert "facets" in body
+    assert body["items"][0]["modalities"] == ["text"]
+
+
 def test_models_endpoint_derives_from_indexed_docs(client, seeded):
     response = client.get("/api/models")
     assert response.status_code == 200

@@ -161,8 +161,55 @@ it("renders the empty state before any question is asked", () => {
     </MemoryRouter>,
   );
 
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+    "ask about Sarvam anything",
+  );
   expect(screen.getByText("Ask a question to get started.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+});
+
+it("re-runs a question from a shareable permalink", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(fetchMock, chatResponse({ response_language: "hi-IN" }));
+
+  render(
+    <MemoryRouter initialEntries={["/?q=What%20is%20Sarvam%20105B%3F&lang=hi-IN"]}>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("/api/chat");
+  const sent = JSON.parse(init.body as string);
+  expect(sent.question).toBe("What is Sarvam 105B?");
+  expect(sent.response_language).toBe("hi-IN");
+});
+
+it("sends previous turns as history for follow-up questions", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(fetchMock, chatResponse());
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+  await askQuestion("What about its context window?");
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+  const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+  const sent = JSON.parse(init.body as string);
+  expect(sent.question).toBe("What about its context window?");
+  expect(sent.history).toHaveLength(1);
+  expect(sent.history[0].question).toBe("What is Sarvam 105B?");
+  expect(sent.history[0].answer).toContain("flagship large language model");
 });
 
 it("asks the backend, renders the answer with citation chips, citations and related documents", async () => {

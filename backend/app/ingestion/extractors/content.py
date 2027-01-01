@@ -16,10 +16,17 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 logger = logging.getLogger("sarvam_intelligence.extractors")
 
 _MD_TITLE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
+_MD_H2 = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
+_CHANGELOG_PATH = re.compile(r"/changelog/(\d{4})/(\d{1,2})/(\d{1,2})(?:/|$)")
+_MONTHS = (
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+)
 _DATE_PATTERNS = [
     re.compile(r"(20\d{2})-(\d{2})-(\d{2})"),
 ]
@@ -37,7 +44,10 @@ class ExtractedContent:
 def extract_markdown(url: str, body: str) -> ExtractedContent:
     """Clean Markdown page (docs.sarvam.ai `.md` form)."""
     title_match = _MD_TITLE.search(body)
-    title = title_match.group(1).strip() if title_match else _title_from_url(url)
+    if title_match:
+        title = title_match.group(1).strip()
+    else:
+        title = changelog_title(url, body) or _title_from_url(url)
     # Drop the repeated H1 and editorial boilerplate lines at the top.
     body = _MD_TITLE.sub("", body, count=1).strip()
     body = _strip_md_notes(body)
@@ -48,6 +58,27 @@ def extract_markdown(url: str, body: str) -> ExtractedContent:
         content_type="markdown",
         publication_date=publication,
     )
+
+
+def changelog_title(url: str, body: str) -> str | None:
+    """Readable title for a dated changelog page (its `.md` form has no H1).
+
+    `/changelog/2026/12/21` becomes `Sarvam Changelog — 21 Dec 2026: <first H2>`
+    instead of the bare URL segment `21`.
+    """
+    match = _CHANGELOG_PATH.search(urlparse(url).path)
+    if not match:
+        return None
+    year, month, day = (int(group) for group in match.groups())
+    try:
+        datetime(year, month, day, tzinfo=timezone.utc)
+    except ValueError:
+        return None
+    date_label = f"{day} {_MONTHS[month - 1]} {year}"
+    heading = _MD_H2.search(body)
+    if heading:
+        return f"Sarvam Changelog — {date_label}: {heading.group(1).strip()}"
+    return f"Sarvam Changelog — {date_label}"
 
 
 def _strip_md_notes(body: str) -> str:

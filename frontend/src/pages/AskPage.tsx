@@ -1,5 +1,5 @@
-import { Suspense, lazy, useRef, useState, type MouseEvent } from "react";
-import { Link } from "react-router-dom";
+import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 
 import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
@@ -16,6 +16,7 @@ import {
   LANGUAGE_CODES,
   SUPPORTED_LANGUAGES,
   type ChatResponse,
+  type ChatTurn,
   type FeedbackType,
 } from "../types";
 
@@ -113,9 +114,30 @@ export function AskPage() {
   const [feedback, setFeedback] = useState<FeedbackState>({ type: null, status: "idle" });
   const [issueOpen, setIssueOpen] = useState(false);
   const [issueText, setIssueText] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [askedAsFollowUp, setAskedAsFollowUp] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const autoRanRef = useRef(false);
 
   const trimmed = question.trim();
   const canAsk = trimmed.length >= MIN_QUESTION_LENGTH && !loading;
+
+  // Shareable permalink: /?q=...&lang=... re-runs the question on load.
+  useEffect(() => {
+    if (autoRanRef.current) return;
+    const initialQuestion = searchParams.get("q")?.trim() ?? "";
+    if (initialQuestion.length < MIN_QUESTION_LENGTH) return;
+    autoRanRef.current = true;
+    const requestedLanguage = searchParams.get("lang") ?? "";
+    const initialLanguage = LANGUAGE_CODES.includes(requestedLanguage)
+      ? requestedLanguage
+      : DEFAULT_LANGUAGE;
+    setQuestion(initialQuestion);
+    setResponseLanguage(initialLanguage);
+    void ask(initialQuestion, initialLanguage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
+  }, []);
 
   /** Voice transcript goes into the question box for review; never auto-submits. */
   function handleTranscript(text: string) {
@@ -147,6 +169,12 @@ export function AskPage() {
   async function ask(questionText: string, language: string) {
     const text = questionText.trim();
     if (text.length < MIN_QUESTION_LENGTH) return;
+    const historyTurns = turns.slice(-3);
+    setAskedAsFollowUp(historyTurns.length > 0);
+    const currentParams = new URLSearchParams(window.location.search);
+    if (currentParams.get("q") !== text || currentParams.get("lang") !== language) {
+      setSearchParams({ q: text, lang: language }, { replace: false });
+    }
     setLoading(true);
     setError(null);
     setFeedback({ type: null, status: "idle" });
@@ -157,9 +185,12 @@ export function AskPage() {
         question: text,
         response_language: language,
         conversation_id: conversationId,
+        history: historyTurns.length > 0 ? historyTurns : undefined,
       });
       setResult(response);
       setAskedQuestion(text);
+      setTurns((prev) => [...prev, { question: text, answer: response.answer }].slice(-3));
+      setLinkCopied(false);
       setSourcesOpen(false);
       setHistory((prev) => {
         if (prev.length > 0 && prev[0].question === text && prev[0].responseLanguage === language) {
@@ -199,6 +230,25 @@ export function AskPage() {
     }
   }
 
+  function copyPermalink() {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(window.location.href).then(() => {
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    });
+  }
+
+  function startNewConversation() {
+    setTurns([]);
+    setResult(null);
+    setAskedQuestion("");
+    setError(null);
+    setQuestion("");
+    setAskedAsFollowUp(false);
+    setLinkCopied(false);
+    setSearchParams({}, { replace: true });
+  }
+
   const abstained = result !== null && !result.retrieval_metadata.sufficient_evidence;
   const meta = result?.retrieval_metadata;
   // Landing mode: nothing has been asked in this visit yet, so the headline
@@ -225,7 +275,7 @@ export function AskPage() {
               </span>
             </div>
             <h1 className="font-display text-[clamp(2.5rem,6vw,5rem)] font-[460] lowercase leading-[0.98] tracking-tight text-ink">
-              ask <span className="hl hl-peach">Sarvam</span> anything
+              ask about <span className="hl hl-peach">Sarvam</span> anything
             </h1>
             <p className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-muted">
               Sarvam Log is a{" "}
@@ -347,7 +397,27 @@ export function AskPage() {
             transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
           >
-            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">You asked</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">
+                You asked{askedAsFollowUp ? " · follow-up" : ""}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={copyPermalink}
+                  className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
+                >
+                  {linkCopied ? "Link copied" : "Copy link"}
+                </button>
+                <button
+                  type="button"
+                  onClick={startNewConversation}
+                  className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
+                >
+                  New conversation
+                </button>
+              </div>
+            </div>
             <p className="mt-1 text-sm leading-relaxed text-muted">{askedQuestion}</p>
 
             <h2 className="mt-5 font-display text-lg font-[460] text-ink">Answer</h2>

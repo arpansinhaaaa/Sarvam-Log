@@ -78,7 +78,7 @@ it("shows the loading state, then renders the updates feed from the API", async 
 
   // Status and category badges: status is derived from the actual kind/category,
   // and the category badge uses the human-readable label, not the raw value.
-  expect(screen.getByText("new")).toBeInTheDocument();
+  expect(screen.getByText("newly indexed")).toBeInTheDocument();
   expect(screen.getByText("updated")).toBeInTheDocument();
   expect(screen.queryByText("model_doc")).not.toBeInTheDocument();
 
@@ -151,6 +151,33 @@ it("filters the feed by category using the backend's category parameter", async 
   expect(url).toBe("/api/updates?page=1&per_page=20&category=pricing");
 });
 
+it("offers a Website filter for the excluded website/SEO pages", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
+
+  render(<UpdatesPage />);
+  expect(screen.getByRole("button", { name: "Legal" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Website" }));
+
+  await screen.findByText("No Website updates have been detected yet.");
+  const [url] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
+  expect(url).toBe("/api/updates?page=1&per_page=20&category=website");
+});
+
+it("offers a Legal filter for legal pages", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
+
+  render(<UpdatesPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Legal" }));
+
+  await screen.findByText("No Legal updates have been detected yet.");
+  const [url] = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
+  expect(url).toBe("/api/updates?page=1&per_page=20&category=legal");
+});
+
 it("removes the excerpt label and shows a release status for GitHub releases", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
@@ -208,15 +235,30 @@ it("searches updates, combines the query with the category filter, and restores 
   );
 });
 
-it("groups updates by UTC detection date without repeating a date heading", async () => {
+it("groups undated updates by UTC detection date without repeating a date heading", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockResolvedValue(
     jsonResponse(
       updatesPage([
-        updateItem({ id: "v:a", title: "Newest item", detected_at: "2026-12-21T08:00:00Z" }),
-        updateItem({ id: "v:b", title: "Older item", detected_at: "2026-12-20T09:00:00Z" }),
-        updateItem({ id: "v:c", title: "Same day item", detected_at: "2026-12-21T01:00:00Z" }),
+        updateItem({
+          id: "v:a",
+          title: "Newest item",
+          detected_at: "2026-12-21T08:00:00Z",
+          publication_date: null,
+        }),
+        updateItem({
+          id: "v:b",
+          title: "Older item",
+          detected_at: "2026-12-20T09:00:00Z",
+          publication_date: null,
+        }),
+        updateItem({
+          id: "v:c",
+          title: "Same day item",
+          detected_at: "2026-12-21T01:00:00Z",
+          publication_date: null,
+        }),
       ]),
     ),
   );

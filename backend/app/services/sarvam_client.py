@@ -17,7 +17,8 @@ Verified API behaviour (docs.sarvam.ai, 2026-12-22; see docs/TECHNICAL_RESEARCH.
 - Embeddings: POST /v2/embeddings — OpenAI-compatible; model `embeddinggemma-2`
   returns 768-dimension unit vectors; task prefixes must be prepended by the caller.
 - Translate: POST /translate — model `sarvam-translate:v1`; input capped at
-  2,000 characters; `source_language_code: "auto"` is supported; response field
+  2,000 characters; `source_language_code` must be a concrete code such as
+  `hi-IN` (the live API rejects `"auto"` with 400); response field
   `translated_text`.
 
 The client takes an injectable httpx transport so tests mock the HTTP layer
@@ -260,7 +261,7 @@ class SarvamClient:
     async def translate(
         self,
         text: str,
-        source_language_code: str = "auto",
+        source_language_code: str,
         target_language_code: str = "en-IN",
     ) -> str:
         if not text.strip():

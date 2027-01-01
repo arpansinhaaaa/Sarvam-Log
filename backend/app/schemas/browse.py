@@ -29,9 +29,17 @@ class SourceOut(OrmModel):
     document_count: int | None = None
 
 
+class SourceSummary(BaseModel):
+    total_documents: int = 0
+    total_sources: int = 0
+    active_sources: int = 0
+    last_successful_sync_at: datetime | None = None
+
+
 class SourcePage(BaseModel):
     items: list[SourceOut]
     meta: PageMeta
+    summary: SourceSummary | None = None
 
 
 class DocumentSummary(OrmModel):
@@ -89,6 +97,7 @@ class ChangeOut(BaseModel):
     document_title: str
     url: str
     category: str
+    source_title: str | None = None
     old_version_id: str | None = None
     new_version_id: str
     old_version_number: int | None = None
@@ -100,6 +109,8 @@ class ChangeOut(BaseModel):
     removed_headings: list[str] = []
     added_lines: list[str] = []
     removed_lines: list[str] = []
+    added_count: int = 0
+    removed_count: int = 0
 
 
 class ChangeDetail(ChangeOut):
@@ -122,15 +133,23 @@ class ModelOut(BaseModel):
     category: str
     capabilities: list[str] = []  # heading sections of the indexed model page
     documented_languages: list[str] = []  # language codes mentioned as supported, if any
+    modalities: list[str] = []  # text | tts | asr | translation | vision | embeddings
+    context_window: int | None = None  # documented token context window, if any
     url: str
     document_id: str
     indexed_at: datetime | None = None
     last_changed_at: datetime | None = None
 
 
+class ModelFacets(BaseModel):
+    modalities: list[str] = []
+    languages: list[str] = []
+
+
 class ModelPage(BaseModel):
     items: list[ModelOut]
     meta: PageMeta
+    facets: ModelFacets = ModelFacets()
 
 
 # --- API Explorer (grounded in indexed documents only) ---
@@ -146,15 +165,22 @@ class ApiEndpointDoc(BaseModel):
     title: str
     url: str
     category: str
+    product: str = ""
     description: str | None = None
     endpoints: list[str] = []  # e.g. "POST /v2/chat/completions" found in the page
     examples: list[CodeExample] = []
     indexed_at: datetime | None = None
 
 
+class ApiFacets(BaseModel):
+    products: list[str] = []
+    methods: list[str] = []
+
+
 class ApiPage(BaseModel):
     items: list[ApiEndpointDoc]
     meta: PageMeta
+    facets: ApiFacets = ApiFacets()
 
 
 # --- Feedback ---

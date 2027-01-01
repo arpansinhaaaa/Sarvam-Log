@@ -321,19 +321,25 @@ async def test_one_failed_page_does_not_mark_every_source_failed(db_session):
     assert job.status == "completed_with_errors"
 
     sources = (await db_session.execute(select(Source))).scalars().all()
-    # The pipeline maps a URL to the first source with its domain (existing
-    # behaviour), so assert on those owning rows.
     www = next(s for s in sources if s.url == "https://www.sarvam.ai/")
+    blog = next(s for s in sources if s.url == "https://www.sarvam.ai/blogs")
     docs = next(s for s in sources if s.url == "https://docs.sarvam.ai/")
+    api_guides = next(s for s in sources if s.url == "https://docs.sarvam.ai/api/")
     api_github = next(s for s in sources if s.url == "https://api.github.com/orgs/sarvamai/repos")
-    # The blog page failed on www.sarvam.ai: that source records the failure
-    # (and still advances its success timestamp for the pages that worked).
-    assert www.last_failure_at is not None
-    assert "400" in (www.last_failure_reason or "")
+    # The failed blog page belongs to the blog source (longest path prefix),
+    # not to the home source that shares its domain.
+    assert blog.last_failure_at is not None
+    assert "400" in (blog.last_failure_reason or "")
+    assert blog.last_successful_sync_at is None
+    # The home source had no failures: no failure timestamp, success advanced.
+    assert www.last_failure_at is None
     assert www.last_successful_sync_at is not None
-    # The docs source had no failures: no failure timestamp, success advanced.
+    # The model page belongs to the API guides source, which succeeded.
+    assert api_guides.last_failure_at is None
+    assert api_guides.last_successful_sync_at is not None
+    # The docs root had no pages this run: neither failed nor advanced.
     assert docs.last_failure_at is None
-    assert docs.last_successful_sync_at is not None
+    assert docs.last_successful_sync_at is None
     # A source with no pages this run is not marked failed either.
     assert api_github.last_failure_at is None
 

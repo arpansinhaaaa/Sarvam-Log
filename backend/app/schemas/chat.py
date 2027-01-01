@@ -9,10 +9,16 @@ from pydantic import BaseModel, Field
 from app.schemas.common import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
 
 
+class ChatTurn(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=8000)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     response_language: str = Field(default=DEFAULT_LANGUAGE)
     conversation_id: str | None = Field(default=None, max_length=64)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=6)
 
     @property
     def supported(self) -> bool:

@@ -12,7 +12,6 @@ Guarantees (Rules §10):
 
 from __future__ import annotations
 
-import difflib
 import logging
 from datetime import datetime, timezone
 
@@ -21,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChangeEvent, Document, DocumentVersion, Source
 from app.ingestion.canonicalise import canonicalise, content_hash, first_excerpt
+from app.ingestion.diffing import diff_lines, non_empty_lines
 
 logger = logging.getLogger("sarvam_intelligence.versioning")
 
@@ -47,19 +47,10 @@ class VersioningResult:
 
 def summarize_diff(old_content: str, new_content: str) -> tuple[str, list[str], list[str]]:
     """Honest diff summary: counts plus up to 5 added and 5 removed line samples."""
-    old_lines = old_content.splitlines()
-    new_lines = new_content.splitlines()
-    matcher = difflib.SequenceMatcher(a=old_lines, b=new_lines, autojunk=True)
-    added: list[str] = []
-    removed: list[str] = []
-    for tag, _i1, _i2, j1, j2 in matcher.get_opcodes():
-        if tag in ("insert", "replace"):
-            added.extend(new_lines[j1:j2])
-        if tag in ("delete", "replace"):
-            removed.extend(old_lines[_i1:_i2])  # noqa: SLF001 - opcodes positions
+    added, removed = diff_lines(old_content, new_content)
     total = len(added) + len(removed)
-    parts = [f"{total} line(s) changed: {len(added)} added, {len(removed)} removed."]
-    return " ".join(parts), [l.strip() for l in added[:5] if l.strip()], [l.strip() for l in removed[:5] if l.strip()]
+    summary = f"{total} line(s) changed: {len(added)} added, {len(removed)} removed."
+    return summary, non_empty_lines(added)[:5], non_empty_lines(removed)[:5]
 
 
 async def upsert_document(

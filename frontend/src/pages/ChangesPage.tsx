@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "motion/react";
 
 import { Badge } from "../components/Badge";
@@ -7,12 +7,21 @@ import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
 import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
+import { SearchInput } from "../components/SearchInput";
 import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
-import { ApiError, getChange, getChanges } from "../services/api";
+import { ApiError, getChange, getChanges, getSources } from "../services/api";
 import { summaryKindLabel } from "../utils/format";
-import type { ChangeDetail, ChangeItem } from "../types";
+import {
+  UPDATE_CATEGORIES,
+  UPDATE_CATEGORY_LABELS,
+  type ChangeDetail,
+  type ChangeItem,
+  type Source,
+  type UpdateCategory,
+} from "../types";
 
 const PER_PAGE = 20;
 
@@ -32,11 +41,39 @@ export function ChangesPage() {
     path: "/changes",
   });
 
+  const [category, setCategory] = useState<UpdateCategory>("all");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
+  const query = debouncedSearch.trim();
+  const [source, setSource] = useState("all");
+  const [sources, setSources] = useState<Source[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSources({ page: 1, perPage: 100 })
+      .then((result) => {
+        if (!cancelled) setSources(result.items);
+      })
+      .catch(() => {
+        // The source filter is optional; the list still works without it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const fetchPage = useCallback(
-    ({ page }: { page: number }) => getChanges({ page, perPage: PER_PAGE }),
-    [],
+    ({ page }: { page: number }) =>
+      getChanges({
+        page,
+        perPage: PER_PAGE,
+        category,
+        q: query || undefined,
+        source: source === "all" ? undefined : source,
+      }),
+    [category, query, source],
   );
-  const list = usePagedList<ChangeItem>(fetchPage, [], "changes");
+  const list = usePagedList<ChangeItem>(fetchPage, [category, query, source], "changes");
   const [rows, setRows] = useState<Record<string, ChangeRowState>>({});
 
   async function toggleDetail(item: ChangeItem) {
@@ -77,7 +114,59 @@ export function ChangesPage() {
         eyebrow="Diff log"
         title="Change Tracker"
         description="Changes detected between stored document versions. Old versions are never overwritten, so every change keeps its full trail."
-      />
+      >
+        <div className="space-y-4">
+          <SearchInput
+            id="changes-search"
+            label="Search changes"
+            placeholder="Search changes by title, summary or source..."
+            value={search}
+            onChange={setSearch}
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              role="group"
+              aria-label="Filter changes by category"
+              className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible"
+            >
+              {UPDATE_CATEGORIES.map((value) => {
+                const active = category === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCategory(value)}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
+                      active
+                        ? "bg-accent font-semibold text-accent-ink"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {UPDATE_CATEGORY_LABELS[value]}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="sr-only" htmlFor="changes-source">
+              Filter changes by source
+            </label>
+            <select
+              id="changes-source"
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
+              className="rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none"
+            >
+              <option value="all">All sources</option>
+              {sources.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </PageHeader>
 
       {list.status === "loading" ? (
         <ListSkeleton rows={6} />
@@ -85,7 +174,13 @@ export function ChangesPage() {
         <ErrorMessage error={list.error} onRetry={list.reload} />
       ) : list.items.length === 0 ? (
         <EmptyMessage
-          title="No document changes have been detected yet."
+          title={
+            query
+              ? `No changes match “${query}”.`
+              : category === "all"
+                ? "No document changes have been detected yet."
+                : `No ${UPDATE_CATEGORY_LABELS[category]} changes have been detected yet.`
+          }
           hint="When a crawled page changes meaningfully, a new version is recorded here with a summary of what moved between versions."
         />
       ) : (
@@ -145,11 +240,12 @@ export function ChangesPage() {
                   ) : null}
 
                   <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted">
+                    {item.source_title ? <span>Source: {item.source_title}</span> : null}
                     <span>
                       Detected: <Timestamp value={item.detected_at} />
                     </span>
                     <span>
-                      {item.added_lines.length} added / {item.removed_lines.length} removed lines
+                      {item.added_count} added / {item.removed_count} removed lines
                     </span>
                     <button
                       type="button"
@@ -213,7 +309,10 @@ export function ChangesPage() {
                               </pre>
                             </div>
                           ) : null}
-                          {!row.detail.old_content_excerpt && !row.detail.new_content_excerpt ? (
+                          {!row.detail.old_content_excerpt &&
+                          !row.detail.new_content_excerpt &&
+                          row.detail.added_lines.length === 0 &&
+                          row.detail.removed_lines.length === 0 ? (
                             <p className="text-sm text-muted">
                               No content excerpts are stored for this change.
                             </p>

@@ -59,6 +59,22 @@ class TestBuildCitations:
         citations = build_citations(answer, [chunk("E1")])
         assert citations[0].url == "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b"
 
+    def test_citations_are_sorted_by_evidence_number(self):
+        answer = "First [E2] then [E1]."
+        citations = build_citations(answer, [chunk("E1"), chunk("E2")])
+        assert [c.evidence_id for c in citations] == ["E1", "E2"]
+
+    def test_every_cited_marker_is_present_in_order(self):
+        evidence = [chunk(f"E{i}") for i in range(1, 7)]
+        answer = "Uses [E1] and [E2]."
+        citations = build_citations(answer, evidence)
+        assert [c.evidence_id for c in citations] == ["E1", "E2", "E3", "E4", "E5", "E6"]
+
+    def test_uncited_e1_is_not_invented(self):
+        evidence = [chunk(f"E{i}") for i in range(2, 7)]
+        citations = build_citations("Uses [E2].", evidence)
+        assert [c.evidence_id for c in citations] == ["E2", "E3", "E4", "E5", "E6"]
+
 
 class TestValidateCitations:
     def test_valid_when_all_resolve(self):

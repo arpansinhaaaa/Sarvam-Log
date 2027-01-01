@@ -8,6 +8,8 @@ its evidence block was actually supplied to the model.
 
 from __future__ import annotations
 
+import re
+
 from app.db.repositories.chunks import RetrievedChunk
 from app.schemas.chat import Citation
 from app.services.answer_generation import used_markers
@@ -40,7 +42,15 @@ def build_citations(
                 continue
             seen.add(chunk.evidence_id)
             citations.append(_to_citation(chunk))
+    # Sources are always listed in evidence order (E1, E2, ...), regardless of
+    # the order the model happened to place its inline markers.
+    citations.sort(key=_evidence_number)
     return citations
+
+
+def _evidence_number(citation: Citation) -> int:
+    match = re.search(r"(\d+)$", citation.evidence_id)
+    return int(match.group(1)) if match else 10**9
 
 
 def _to_citation(chunk: RetrievedChunk) -> Citation:

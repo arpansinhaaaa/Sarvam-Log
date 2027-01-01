@@ -199,6 +199,11 @@ class ChatService:
 
             t_retrieve = time.perf_counter()
             keyword_original = await chunk_repo.keyword_search(self.db, question, settings.retrieval_top_k)
+            history_keyword = None
+            if request.history:
+                history_keyword = await chunk_repo.keyword_search(
+                    self.db, request.history[-1].question, settings.retrieval_top_k
+                )
             if translated_vector_task is not None:
                 try:
                     translated_vector = await translated_vector_task
@@ -214,6 +219,8 @@ class ChatService:
                     await chunk_repo.vector_search(self.db, vector, settings.retrieval_top_k)
                 )
             result_lists = [*vector_lists, keyword_original]
+            if history_keyword:
+                result_lists.append(history_keyword)
             if translated_query:
                 result_lists.append(
                     await chunk_repo.keyword_search(self.db, translated_query, settings.retrieval_top_k)
@@ -280,7 +287,11 @@ class ChatService:
         # database is idle during the provider call, so this leaves the
         # critical path.
         related_task = asyncio.create_task(
-            chunk_repo.related_documents(self.db, [c.document_id for c in evidence])
+            chunk_repo.related_documents(
+                self.db,
+                [c.document_id for c in evidence],
+                query=translated_query or question,
+            )
         )
 
         # 7. Grounded generation.
@@ -290,6 +301,7 @@ class ChatService:
                 question=question,
                 evidence=evidence,
                 response_language=response_language,
+                history=request.history,
             )
         except SarvamError:
             related_task.cancel()
