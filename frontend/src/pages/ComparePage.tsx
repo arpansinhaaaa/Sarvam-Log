@@ -1,0 +1,330 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+
+import { Badge } from "../components/Badge";
+import { ExternalLink } from "../components/ExternalLink";
+import { PageHeader } from "../components/PageHeader";
+import { SITE_URL, useSeo } from "../components/Seo";
+import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
+import { Timestamp } from "../components/Timestamp";
+import { ApiError, compareModels, getModels } from "../services/api";
+import type { ModelCompareEntry, ModelCompareResponse, ModelItem } from "../types";
+
+const SELECT_CLASS =
+  "rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none";
+
+function formatContext(value: number | null): string {
+  if (!value) return "not documented";
+  if (value >= 1_000_000) {
+    const millions = value / 1_000_000;
+    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M tokens`;
+  }
+  if (value >= 1000) return `${Math.round(value / 1000)}K tokens`;
+  return `${value} tokens`;
+}
+
+function statusTone(status: ModelCompareEntry["status"]): "ok" | "warn" | "neutral" {
+  if (status === "active") return "ok";
+  if (status === "deprecated") return "warn";
+  return "neutral";
+}
+
+/** GET /api/models/compare — side-by-side comparison of 2 to 3 models. */
+export function ComparePage() {
+  useSeo({
+    title: "Compare Sarvam AI Models — Modality, Context, Pricing | Sarvam Log",
+    description:
+      "Compare 2 to 3 Sarvam AI models side by side: modality, context window, documented languages, pricing, rate limits and status, grounded in indexed public documentation.",
+    path: "/compare",
+  });
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [models, setModels] = useState<ModelItem[]>([]);
+  const [modelsError, setModelsError] = useState<ApiError | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [initialized, setInitialized] = useState(false);
+  const [comparison, setComparison] = useState<ModelCompareResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getModels({ page: 1, perPage: 100 })
+      .then((result) => {
+        if (!cancelled) setModels(result.items);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setModelsError(
+            err instanceof ApiError
+              ? err
+              : new ApiError(0, "unknown_error", "The model list could not be loaded."),
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (initialized || models.length === 0) return;
+    const fromUrl = (searchParams.get("models") ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const valid = fromUrl.filter((id) => models.some((model) => model.model_id === id));
+    const initial =
+      valid.length >= 2 ? valid.slice(0, 3) : models.slice(0, 2).map((model) => model.model_id);
+    setSelected(initial);
+    setInitialized(true);
+  }, [models, initialized, searchParams]);
+
+  useEffect(() => {
+    if (!initialized || selected.length < 2) return;
+    setSearchParams({ models: selected.join(",") }, { replace: true });
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    compareModels(selected)
+      .then((result) => {
+        if (!cancelled) {
+          setComparison(result);
+          setLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setComparison(null);
+          setError(
+            err instanceof ApiError
+              ? err
+              : new ApiError(0, "unknown_error", "The comparison could not be loaded."),
+          );
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, initialized, setSearchParams]);
+
+  function setSlot(index: number, value: string) {
+    setSelected((prev) => {
+      const next = [...prev];
+      if (value) {
+        next[index] = value;
+      } else if (index === 2) {
+        next.splice(2, 1);
+      }
+      return next.filter(Boolean).slice(0, 3);
+    });
+    setLinkCopied(false);
+  }
+
+  function copyLink() {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard
+      .writeText(`${SITE_URL}/compare?models=${selected.join(",")}`)
+      .then(() => {
+        setLinkCopied(true);
+        window.setTimeout(() => setLinkCopied(false), 2000);
+      });
+  }
+
+  const entries = comparison?.items ?? [];
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Compare"
+        title="Model Comparison"
+        description="Compare 2 to 3 models side by side. Every value comes from indexed public documentation; missing values are shown as not documented."
+      >
+        {modelsError ? (
+          <ErrorMessage error={modelsError} />
+        ) : models.length === 0 ? (
+          <p role="status" className="text-sm text-muted">
+            Loading models…
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {[0, 1, 2].map((index) => (
+                <label key={index} className="flex items-center gap-2 text-sm text-muted">
+                  <span className="sr-only">Model {index + 1}</span>
+                  <select
+                    aria-label={`Model ${index + 1}`}
+                    value={selected[index] ?? ""}
+                    onChange={(event) => setSlot(index, event.target.value)}
+                    className={SELECT_CLASS}
+                  >
+                    {index === 2 ? <option value="">None</option> : null}
+                    {models.map((model) => (
+                      <option key={model.model_id} value={model.model_id}>
+                        {model.name} ({model.model_id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <button type="button" onClick={copyLink} className="btn-secondary">
+                {linkCopied ? "Link copied" : "Copy link"}
+              </button>
+            </div>
+          </div>
+        )}
+      </PageHeader>
+
+      {loading ? (
+        <ListSkeleton rows={5} />
+      ) : error ? (
+        <ErrorMessage error={error} />
+      ) : entries.length === 0 ? (
+        <EmptyMessage
+          title="Select 2 or 3 models to compare."
+          hint="Comparison rows are built from indexed model documentation, pricing and rate-limit pages."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-soft">
+          <table className="w-full min-w-[640px] text-left text-sm">
+            <thead className="bg-surface-2">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-mono text-xs uppercase tracking-wide text-muted">
+                  Attribute
+                </th>
+                {entries.map((entry) => (
+                  <th key={entry.model_id} scope="col" className="px-4 py-3 align-top">
+                    <span className="block font-display text-base font-[460] text-ink">
+                      {entry.name}
+                    </span>
+                    <span className="block font-mono text-xs text-faint">{entry.model_id}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Status
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3">
+                    <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
+                    {entry.status_note ? (
+                      <p className="mt-1 text-xs text-muted">{entry.status_note}</p>
+                    ) : null}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Modality
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3">
+                    {entry.modalities.length > 0 ? (
+                      <span className="flex flex-wrap gap-1.5">
+                        {entry.modalities.map((value) => (
+                          <Badge key={value} tone="accent">
+                            {value}
+                          </Badge>
+                        ))}
+                      </span>
+                    ) : (
+                      "not documented"
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Context window
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3 text-ink">
+                    {formatContext(entry.context_window)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Documented languages
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3 text-ink">
+                    {entry.documented_languages.length > 0
+                      ? entry.documented_languages.join(", ")
+                      : "not documented"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Pricing
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3 text-ink">
+                    {entry.pricing.length > 0 ? (
+                      <ul className="space-y-1">
+                        {entry.pricing.map((line) => (
+                          <li key={line} className="font-mono text-xs">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      "not documented"
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Rate limits
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3 text-ink">
+                    {entry.rate_limits.length > 0 ? (
+                      <ul className="space-y-1">
+                        {entry.rate_limits.map((line) => (
+                          <li key={line} className="font-mono text-xs">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      "not documented"
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row" className="px-4 py-3 font-medium text-muted">
+                  Source
+                </th>
+                {entries.map((entry) => (
+                  <td key={entry.model_id} className="px-4 py-3 text-xs text-muted">
+                    {entry.url ? (
+                      <>
+                        <ExternalLink href={entry.url} className="hl-link text-xs">
+                          Documentation
+                        </ExternalLink>
+                        <p className="mt-1">
+                          Last changed: <Timestamp value={entry.last_changed_at} />
+                        </p>
+                      </>
+                    ) : (
+                      "not documented"
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

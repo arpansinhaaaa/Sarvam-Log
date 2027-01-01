@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from "react";
+import { motion } from "motion/react";
+
+import { Badge } from "../components/Badge";
+import { ExternalLink } from "../components/ExternalLink";
+import { PageHeader } from "../components/PageHeader";
+import { Pagination } from "../components/Pagination";
+import { SearchInput } from "../components/SearchInput";
+import { useSeo } from "../components/Seo";
+import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMessage";
+import { Timestamp } from "../components/Timestamp";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { usePagedList } from "../hooks/usePagedList";
+import { getPricing } from "../services/api";
+import type { PricingEntry, PricingSummary } from "../types";
+
+const PER_PAGE = 20;
+
+const KINDS = [
+  { value: "all", label: "All" },
+  { value: "price", label: "Pricing" },
+  { value: "rate_limit", label: "Rate limits" },
+];
+
+/** GET /api/pricing — source-linked pricing and rate-limit lines from indexed pages. */
+export function PricingPage() {
+  useSeo({
+    title: "Sarvam AI Pricing & Rate Limits — Source-Linked Dashboard | Sarvam Log",
+    description:
+      "Pricing and rate-limit lines extracted from indexed Sarvam AI pricing and documentation pages, with source links and last verified timestamps.",
+    path: "/pricing",
+  });
+
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
+  const query = debouncedSearch.trim();
+  const [kind, setKind] = useState("all");
+  const [summary, setSummary] = useState<PricingSummary | null>(null);
+
+  const fetchPage = useCallback(
+    ({ page }: { page: number }) =>
+      getPricing({ page, perPage: PER_PAGE, q: query || undefined, kind }),
+    [query, kind],
+  );
+  const list = usePagedList<PricingEntry>(fetchPage, [query, kind], "pricing");
+  useEffect(() => {
+    const next = list.extra?.summary as PricingSummary | undefined;
+    if (next) setSummary(next);
+  }, [list.extra]);
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Pricing"
+        title="Pricing & Rate Limits"
+        description="Exact price and rate-limit lines quoted from indexed public pages, with the source link and when the page was last verified. Always confirm on the official page before relying on a number."
+      >
+        <div className="space-y-4">
+          <SearchInput
+            id="pricing-search"
+            label="Search pricing and rate limits"
+            placeholder="Search by model, product or price line"
+            value={search}
+            onChange={setSearch}
+          />
+          <div role="group" aria-label="Filter by kind" className="flex flex-wrap gap-2.5">
+            {KINDS.map((item) => {
+              const active = kind === item.value;
+              return (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setKind(item.value)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
+                    active ? "bg-accent font-semibold text-accent-ink" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </PageHeader>
+
+      {summary ? (
+        <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3">
+          <div>
+            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              Entries
+            </p>
+            <p className="mt-1 font-display text-xl font-[460] text-ink">{summary.total_entries}</p>
+          </div>
+          <div>
+            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              Sources
+            </p>
+            <p className="mt-1 font-display text-xl font-[460] text-ink">{summary.sources_count}</p>
+          </div>
+          <div>
+            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              Last verified from source
+            </p>
+            <p className="mt-1 text-sm text-ink">
+              <Timestamp value={summary.last_verified_at} />
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {list.status === "loading" ? (
+        <ListSkeleton rows={5} />
+      ) : list.status === "error" && list.error ? (
+        <ErrorMessage error={list.error} onRetry={list.reload} />
+      ) : list.items.length === 0 ? (
+        <EmptyMessage
+          title={
+            query
+              ? `No pricing entries match “${query}”.`
+              : "No pricing or rate-limit lines were found in the indexed sources."
+          }
+          hint="Entries appear here only when an indexed pricing or documentation page contains a price or rate-limit line. Nothing is invented to fill this page."
+        />
+      ) : (
+        <>
+          <p className="mb-4 text-sm text-muted">{list.total} entries</p>
+          <ul className="space-y-4">
+            {list.items.map((entry, index) => (
+              <motion.li
+                key={entry.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.15,
+                  ease: [0.16, 1, 0.3, 1],
+                  delay: Math.min(index * 0.02, 0.16),
+                }}
+                className="rounded-xl border border-line bg-surface p-5 shadow-soft"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={entry.kind === "rate_limit" ? "accent" : "ok"}>
+                    {entry.kind === "rate_limit" ? "rate limit" : "price"}
+                  </Badge>
+                  {entry.label ? (
+                    <span className="font-display text-base font-[460] text-ink">{entry.label}</span>
+                  ) : null}
+                </div>
+                <p className="mt-2 break-words font-mono text-sm leading-relaxed text-ink">
+                  {entry.value_text}
+                </p>
+                <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-faint">
+                  <span>Source: {entry.source_title}</span>
+                  <span>
+                    Last verified: <Timestamp value={entry.last_verified_at} />
+                  </span>
+                  <ExternalLink href={entry.url} className="ml-auto hl-link text-xs">
+                    View original source
+                  </ExternalLink>
+                </p>
+              </motion.li>
+            ))}
+          </ul>
+          <Pagination
+            page={list.page}
+            perPage={PER_PAGE}
+            total={list.total}
+            onPageChange={list.setPage}
+          />
+        </>
+      )}
+    </div>
+  );
+}

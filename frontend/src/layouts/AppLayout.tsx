@@ -32,9 +32,20 @@ const FOOTER_RESOURCE_LINKS = [
   { to: "/terms", label: "Terms & Attribution", end: false },
 ];
 
+const FOOTER_TOOL_LINKS = [
+  { to: "/case-study", label: "Case study" },
+  { to: "/digest", label: "Weekly digest" },
+  { to: "/deprecations", label: "Deprecations" },
+  { to: "/compare", label: "Compare models" },
+  { to: "/pricing", label: "Pricing" },
+  { to: "/errors", label: "Error codes" },
+  { to: "/playground", label: "Playground" },
+  { to: "/examples", label: "Examples" },
+];
+
 /** Data-dense list pages get the full kivi 1160px column; prose pages keep a
  * comfortable reading width. */
-const WIDE_PATHS = /^\/(sources|models|apis|changes|updates)\/?$/;
+const WIDE_PATHS = /^\/(sources|models|apis|changes|updates|digest|compare|pricing|examples|deprecations)\/?$/;
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -190,7 +201,7 @@ export function AppLayout() {
 
         <footer className="border-t border-line">
           <div className="mx-auto w-full max-w-[1160px] px-4 py-12 sm:px-6 lg:px-8">
-            <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr]">
+            <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]">
               <div className="max-w-sm">
                 <Wordmark />
                 <p className="mt-3 text-sm leading-relaxed text-muted lowercase">
@@ -234,6 +245,32 @@ export function AppLayout() {
                       </NavLink>
                     </li>
                   ))}
+                </ul>
+              </nav>
+
+              <nav aria-label="Tools">
+                <h2 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                  tools
+                </h2>
+                <ul className="mt-3 space-y-2.5 text-sm">
+                  {FOOTER_TOOL_LINKS.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                      >
+                        {item.label}
+                      </NavLink>
+                    </li>
+                  ))}
+                  <li>
+                    <a
+                      href="/api/rss.xml"
+                      className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                    >
+                      RSS feed
+                    </a>
+                  </li>
                 </ul>
               </nav>
             </div>

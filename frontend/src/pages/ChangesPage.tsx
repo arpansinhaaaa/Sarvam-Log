@@ -12,7 +12,7 @@ import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMes
 import { Timestamp } from "../components/Timestamp";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
-import { ApiError, getChange, getChanges, getSources } from "../services/api";
+import { ApiError, getChange, getChanges, getSources, rssChangesUrl } from "../services/api";
 import { summaryKindLabel } from "../utils/format";
 import {
   UPDATE_CATEGORIES,
@@ -165,6 +165,16 @@ export function ChangesPage() {
               ))}
             </select>
           </div>
+          <p className="text-xs text-muted">
+            <a
+              href={rssChangesUrl(category, source)}
+              className="hl-link font-medium"
+              aria-label="RSS feed for these changes"
+            >
+              RSS feed
+            </a>{" "}
+            for this filter (pull-only, no email).
+          </p>
         </div>
       </PageHeader>
 

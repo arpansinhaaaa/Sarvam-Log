@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 
 import { Badge } from "../components/Badge";
@@ -117,6 +118,12 @@ export function ApisPage() {
                 );
               })}
             </div>
+            <Link to="/examples" className="btn-secondary">
+              Examples
+            </Link>
+            <Link to="/playground" className="btn-secondary">
+              Playground
+            </Link>
           </div>
         </div>
       </PageHeader>

@@ -135,6 +135,10 @@ async def test_english_chat_returns_grounded_answer_with_citations(db_session, i
     assert response.retrieval_metadata.query_translated is False
     assert response.retrieval_metadata.evidence_count >= 1
     assert response.retrieval_metadata.sufficient_evidence is True
+    assert response.retrieval_metadata.confidence is not None
+    assert response.retrieval_metadata.confidence.level in ("low", "medium", "high")
+    assert response.follow_up_questions, "follow-up suggestions are returned"
+    assert len(response.follow_up_questions) <= 3
     assert response.citations, "citations must be built from retrieval records"
     citation = response.citations[0]
     assert citation.url == "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b"
@@ -205,6 +209,9 @@ async def test_insufficient_evidence_abstains_without_calling_the_llm(db_session
     assert response.provider_used is False
     assert response.citations == []
     assert response.retrieval_metadata.sufficient_evidence is False
+    assert response.retrieval_metadata.confidence is not None
+    assert response.retrieval_metadata.confidence.level == "none"
+    assert response.follow_up_questions, "follow-up suggestions are returned on abstention"
     assert llm_called["n"] == 0, "no generation call on the abstention path"
     assert "அட்டவணைப்படுத்தப்பட்ட" in response.answer  # localized abstention copy
 

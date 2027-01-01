@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     # Optional Redis URL for a shared rate-limit window across multiple workers.
     # Empty keeps the in-process limiter (single-worker deployments).
     redis_url: str = ""
+    site_url: str = "https://sarvamlog.mrsinhaaaa.in"
     # Short TTL for the browse list-endpoint cache (seconds; 0 disables).
     browse_cache_ttl_seconds: int = 30
 
@@ -123,6 +124,7 @@ class Settings(BaseSettings):
     # --- Rate limits (requests per minute, per client IP) ---
     chat_rate_limit_per_minute: int = 10
     feedback_rate_limit_per_minute: int = 5
+    answers_rate_limit_per_minute: int = 10
     transcribe_rate_limit_per_minute: int = 10
     tts_rate_limit_per_minute: int = 10
 

@@ -36,7 +36,7 @@ from app.schemas.browse import (
     UpdateOut,
     UpdatePage,
 )
-from app.services.freshness import last_successful_sync_at
+from app.services.freshness import index_health, last_successful_sync_at
 
 # --- Update categories (What's New filters, PRD §7.2) ---
 UPDATE_FILTERS = {
@@ -125,11 +125,16 @@ async def list_sources(db: AsyncSession, page: int, per_page: int, q: str | None
     active_sources = (
         await db.execute(select(func.count()).select_from(Source).where(Source.is_active.is_(True)))
     ).scalar() or 0
+    health = await index_health(db)
     summary = SourceSummary(
         total_documents=total_documents,
         total_sources=total_sources,
         active_sources=active_sources,
         last_successful_sync_at=await last_successful_sync_at(db),
+        stale_sources=health.get("sources_stale", 0),
+        failed_sources=health.get("sources_failed", 0),
+        last_job_status=health.get("last_job_status"),
+        last_job_completed_at=health.get("last_job_completed_at"),
     )
     return SourcePage(
         items=items,

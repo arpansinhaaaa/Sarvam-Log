@@ -3,13 +3,14 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 
 import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
+import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
 import { ListenControl } from "../components/ListenControl";
 import { VoiceInput } from "../components/VoiceInput";
-import { useSeo } from "../components/Seo";
+import { SITE_URL, useSeo } from "../components/Seo";
 import { Timestamp } from "../components/Timestamp";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { ApiError, sendChat, submitFeedback } from "../services/api";
+import { ApiError, getSharedAnswer, sendChat, shareAnswer, submitFeedback } from "../services/api";
 import { truncate } from "../utils/format";
 import {
   DEFAULT_LANGUAGE,
@@ -91,6 +92,13 @@ interface FeedbackState {
   status: FeedbackStatus;
 }
 
+function confidenceTone(level: string): Tone {
+  if (level === "high") return "ok";
+  if (level === "medium") return "accent";
+  if (level === "low") return "warn";
+  return "bad";
+}
+
 /** POST /api/chat — the multilingual, evidence-first assistant. */
 export function AskPage() {
   useSeo({
@@ -118,14 +126,49 @@ export function AskPage() {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [askedAsFollowUp, setAskedAsFollowUp] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [shareStatus, setShareStatus] = useState<"idle" | "sending" | "copied" | "error">("idle");
+  const [sharedView, setSharedView] = useState(false);
+  const [sharedLoading, setSharedLoading] = useState(false);
   const autoRanRef = useRef(false);
 
   const trimmed = question.trim();
   const canAsk = trimmed.length >= MIN_QUESTION_LENGTH && !loading;
 
-  // Shareable permalink: /?q=...&lang=... re-runs the question on load.
+  // Shareable links: /?a=<id> loads a stored answer; /?q=...&lang=... re-runs the question.
   useEffect(() => {
     if (autoRanRef.current) return;
+    const sharedId = searchParams.get("a")?.trim() ?? "";
+    if (sharedId) {
+      autoRanRef.current = true;
+      setSharedLoading(true);
+      getSharedAnswer(sharedId)
+        .then((shared) => {
+          setSharedView(true);
+          setAskedQuestion(shared.question);
+          setResponseLanguage(shared.response_language);
+          setResult({
+            answer: shared.answer,
+            detected_language: shared.detected_language ?? shared.response_language,
+            response_language: shared.response_language,
+            citations: shared.citations,
+            related_documents: shared.related_documents,
+            retrieval_metadata: shared.retrieval_metadata,
+            conversation_id: null,
+            generated_at: shared.created_at,
+            provider_used: shared.provider_used,
+            follow_up_questions: [],
+          });
+        })
+        .catch((err: unknown) => {
+          setError(
+            err instanceof ApiError
+              ? err
+              : new ApiError(0, "unknown_error", "The shared answer could not be loaded."),
+          );
+        })
+        .finally(() => setSharedLoading(false));
+      return;
+    }
     const initialQuestion = searchParams.get("q")?.trim() ?? "";
     if (initialQuestion.length < MIN_QUESTION_LENGTH) return;
     autoRanRef.current = true;
@@ -171,6 +214,8 @@ export function AskPage() {
     if (text.length < MIN_QUESTION_LENGTH) return;
     const historyTurns = turns.slice(-3);
     setAskedAsFollowUp(historyTurns.length > 0);
+    setSharedView(false);
+    setShareStatus("idle");
     const currentParams = new URLSearchParams(window.location.search);
     if (currentParams.get("q") !== text || currentParams.get("lang") !== language) {
       setSearchParams({ q: text, lang: language }, { replace: false });
@@ -238,6 +283,31 @@ export function AskPage() {
     });
   }
 
+  async function shareCurrentAnswer() {
+    if (!result) return;
+    setShareStatus("sending");
+    try {
+      const shared = await shareAnswer({
+        question: askedQuestion,
+        answer: result.answer,
+        response_language: result.response_language,
+        detected_language: result.detected_language,
+        citations: result.citations,
+        related_documents: result.related_documents,
+        retrieval_metadata: result.retrieval_metadata,
+        provider_used: result.provider_used,
+      });
+      setSearchParams({ a: shared.id }, { replace: false });
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(`${SITE_URL}${shared.share_path}`);
+      }
+      setShareStatus("copied");
+      window.setTimeout(() => setShareStatus("idle"), 2500);
+    } catch {
+      setShareStatus("error");
+    }
+  }
+
   function startNewConversation() {
     setTurns([]);
     setResult(null);
@@ -246,6 +316,8 @@ export function AskPage() {
     setQuestion("");
     setAskedAsFollowUp(false);
     setLinkCopied(false);
+    setSharedView(false);
+    setShareStatus("idle");
     setSearchParams({}, { replace: true });
   }
 
@@ -253,7 +325,7 @@ export function AskPage() {
   const meta = result?.retrieval_metadata;
   // Landing mode: nothing has been asked in this visit yet, so the headline
   // owns the page. The first question fades it out in favour of reading mode.
-  const landing = !loading && error === null && result === null;
+  const landing = !loading && !sharedLoading && error === null && result === null;
 
   return (
     <div>
@@ -382,7 +454,7 @@ export function AskPage() {
       </p>
 
       <div aria-live="polite" className="mt-8">
-        {loading ? (
+        {loading || sharedLoading ? (
           <LoadingSteps />
         ) : error ? (
           <ErrorMessage
@@ -399,9 +471,23 @@ export function AskPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">
-                You asked{askedAsFollowUp ? " · follow-up" : ""}
+                {sharedView ? "Shared answer" : `You asked${askedAsFollowUp ? " · follow-up" : ""}`}
               </p>
               <div className="flex flex-wrap items-center gap-2">
+                {!sharedView ? (
+                  <button
+                    type="button"
+                    onClick={() => void shareCurrentAnswer()}
+                    disabled={shareStatus === "sending"}
+                    className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2 disabled:opacity-50"
+                  >
+                    {shareStatus === "sending"
+                      ? "Sharing…"
+                      : shareStatus === "copied"
+                        ? "Share link copied"
+                        : "Share answer"}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={copyPermalink}
@@ -414,10 +500,15 @@ export function AskPage() {
                   onClick={startNewConversation}
                   className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
                 >
-                  New conversation
+                  {sharedView ? "Ask your own question" : "New conversation"}
                 </button>
               </div>
             </div>
+            {shareStatus === "error" ? (
+              <p role="alert" className="mt-2 text-xs text-bad">
+                The answer could not be shared. Please try again.
+              </p>
+            ) : null}
             <p className="mt-1 text-sm leading-relaxed text-muted">{askedQuestion}</p>
 
             <h2 className="mt-5 font-display text-lg font-[460] text-ink">Answer</h2>
@@ -519,6 +610,25 @@ export function AskPage() {
               </motion.section>
             ) : null}
 
+            {!sharedView && (result.follow_up_questions?.length ?? 0) > 0 ? (
+              <section aria-label="Follow-up questions" className="mt-6">
+                <h3 className="font-display text-base font-[460] text-ink">Follow-up questions</h3>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {result.follow_up_questions?.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void ask(suggestion, responseLanguage)}
+                      className="rounded-full border border-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 ease-smooth hover:border-line-strong disabled:opacity-50"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             <div className="mt-6 border-t border-line pt-4">
               <dl className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-[0.6875rem] text-faint">
                 <div className="flex gap-1.5">
@@ -543,7 +653,20 @@ export function AskPage() {
                     <dd>{meta.evidence_count} of {meta.candidate_count} candidates</dd>
                   </div>
                 ) : null}
+                {meta?.confidence ? (
+                  <div className="flex items-center gap-1.5">
+                    <dt>Confidence:</dt>
+                    <dd>
+                      <Badge tone={confidenceTone(meta.confidence.level)}>
+                        {meta.confidence.level}
+                      </Badge>
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
+              {meta?.confidence ? (
+                <p className="mt-1.5 text-xs text-faint">{meta.confidence.reason}</p>
+              ) : null}
 
               <div className="mt-4">
                 {feedback.status === "sent" ? (

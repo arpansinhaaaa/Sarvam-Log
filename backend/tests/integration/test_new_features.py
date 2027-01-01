@@ -1,0 +1,426 @@
+"""Integration tests for the new insight features: RSS, stats, digest,
+deprecations, pricing, error codes, examples, model comparison, shared answers,
+admin feedback analytics and the extended health payload.
+"""
+
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.db.models import ChangeEvent, Document, DocumentVersion, Feedback, Source
+from app.db.session import get_session_factory
+from app.main import create_app
+
+
+@pytest.fixture
+def app(db_engine):
+    get_session_factory()
+    return create_app()
+
+
+@pytest.fixture
+async def seeded(db_session):
+    docs_source = Source(
+        url="https://docs.sarvam.ai/",
+        domain="docs.sarvam.ai",
+        title="Sarvam Docs",
+        category="documentation",
+        source_type="index",
+        reliability="official",
+    )
+    pricing_source = Source(
+        url="https://www.sarvam.ai/api-pricing",
+        domain="www.sarvam.ai",
+        title="Sarvam API Pricing",
+        category="pricing",
+        source_type="website",
+        reliability="official",
+    )
+    db_session.add_all([docs_source, pricing_source])
+    await db_session.flush()
+
+    model_doc = Document(
+        source_id=docs_source.id,
+        canonical_url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        original_url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        title="Sarvam-105B",
+        category="model_doc",
+        language="en-IN",
+    )
+    api_doc = Document(
+        source_id=docs_source.id,
+        canonical_url="https://docs.sarvam.ai/api-reference/authentication",
+        original_url="https://docs.sarvam.ai/api-reference/authentication",
+        title="Authentication",
+        category="api_reference",
+        language="en-IN",
+    )
+    changelog_doc = Document(
+        source_id=docs_source.id,
+        canonical_url="https://docs.sarvam.ai/changelog/2026/12/21",
+        original_url="https://docs.sarvam.ai/changelog/2026/12/21",
+        title="Sarvam Changelog — 21 Dec 2026: Deprecate old endpoint",
+        category="changelog",
+        language="en-IN",
+    )
+    pricing_doc = Document(
+        source_id=pricing_source.id,
+        canonical_url="https://www.sarvam.ai/api-pricing",
+        original_url="https://www.sarvam.ai/api-pricing",
+        title="Sarvam API Pricing",
+        category="pricing",
+        language="en-IN",
+    )
+    db_session.add_all([model_doc, api_doc, changelog_doc, pricing_doc])
+    await db_session.flush()
+
+    model_v1 = DocumentVersion(
+        document_id=model_doc.id,
+        version_number=1,
+        content="# Sarvam-105B\n\nOld content.",
+        content_hash="m1",
+        publication_date=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        last_changed_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+    model_v2 = DocumentVersion(
+        document_id=model_doc.id,
+        version_number=2,
+        content=(
+            "# Sarvam-105B\n\n"
+            "Flagship 105B-parameter chat model with a 128K context window.\n\n"
+            "## Pricing\n\n"
+            "Input Rs 10 per 1000 tokens.\n\n"
+            "## Rate limits\n\n"
+            "Sarvam-105B rate limit: 100 requests per minute per key.\n\n"
+            "```python\nprint(\"hello\")\n```\n"
+        ),
+        content_hash="m2",
+        previous_version_id=model_v1.id,
+        publication_date=datetime(2026, 12, 21, 10, tzinfo=timezone.utc),
+        last_changed_at=datetime(2026, 12, 23, 12, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 23, 12, tzinfo=timezone.utc),
+        summary="Flagship 105B-parameter chat model.",
+        summary_kind="excerpt",
+    )
+    api_v1 = DocumentVersion(
+        document_id=api_doc.id,
+        version_number=1,
+        content=(
+            "# Authentication\n\n"
+            "Use the api-subscription-key header. A missing key returns 401 Unauthorized.\n"
+            "Too many calls return 429 Too Many Requests.\n\n"
+            "```bash\ncurl https://api.sarvam.ai/v2/chat/completions\n```\n"
+        ),
+        content_hash="a1",
+        publication_date=datetime(2026, 12, 22, 10, tzinfo=timezone.utc),
+        last_changed_at=datetime(2026, 12, 22, 10, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 22, 10, tzinfo=timezone.utc),
+        summary="Use the api-subscription-key header.",
+        summary_kind="excerpt",
+    )
+    changelog_v1 = DocumentVersion(
+        document_id=changelog_doc.id,
+        version_number=1,
+        content=(
+            "# Changelog\n\n"
+            "## Deprecation\n\n"
+            "The `GET /v1/old` endpoint is deprecated and will be shut down on 2026-06-30. "
+            "Use `GET /v2/new` instead.\n\n"
+            "```python\nclient.get(\"/v2/new\")\n```\n"
+        ),
+        content_hash="c1",
+        publication_date=datetime(2026, 12, 21, 9, tzinfo=timezone.utc),
+        last_changed_at=datetime(2026, 12, 21, 9, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 21, 9, tzinfo=timezone.utc),
+        summary="Deprecate old endpoint.",
+        summary_kind="excerpt",
+    )
+    pricing_v1 = DocumentVersion(
+        document_id=pricing_doc.id,
+        version_number=1,
+        content=(
+            "# Pricing\n\n"
+            "| Model | Price |\n"
+            "|---|---|\n"
+            "| Sarvam-105B | Rs 10 per 1M tokens |\n\n"
+            "Rate limit: 100 requests per minute.\n"
+        ),
+        content_hash="p1",
+        publication_date=datetime(2026, 12, 24, 9, tzinfo=timezone.utc),
+        last_changed_at=datetime(2026, 12, 24, 9, tzinfo=timezone.utc),
+        indexed_at=datetime(2026, 12, 24, 9, tzinfo=timezone.utc),
+        summary="Pricing and rate limits.",
+        summary_kind="excerpt",
+    )
+    db_session.add_all([model_v1, model_v2, api_v1, changelog_v1, pricing_v1])
+    await db_session.flush()
+    model_doc.current_version_id = model_v2.id
+    api_doc.current_version_id = api_v1.id
+    changelog_doc.current_version_id = changelog_v1.id
+    pricing_doc.current_version_id = pricing_v1.id
+    db_session.add(
+        ChangeEvent(
+            document_id=model_doc.id,
+            old_version_id=model_v1.id,
+            new_version_id=model_v2.id,
+            change_summary="2 line(s) changed: 1 added, 1 removed.",
+            summary_kind="diff",
+            detected_at=datetime(2026, 12, 23, 12, tzinfo=timezone.utc),
+        )
+    )
+    await db_session.commit()
+    return {
+        "docs_source": docs_source,
+        "pricing_source": pricing_source,
+        "model_doc": model_doc,
+        "api_doc": api_doc,
+        "changelog_doc": changelog_doc,
+        "pricing_doc": pricing_doc,
+    }
+
+
+@pytest.fixture
+def client(app, db_engine, db_session):
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
+
+
+def test_rss_updates_feed_and_category_filter(client, seeded):
+    response = client.get("/api/rss.xml")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/rss+xml")
+    root = ET.fromstring(response.text)
+    channel = root.find("channel")
+    assert channel is not None
+    assert channel.findtext("title") == "Sarvam Log — What's New"
+    items = channel.findall("item")
+    assert len(items) >= 3
+    titles = [item.findtext("title") for item in items]
+    assert "Sarvam-105B" in titles
+
+    filtered = client.get("/api/rss.xml", params={"category": "model_doc"})
+    assert filtered.status_code == 200
+    filtered_root = ET.fromstring(filtered.text)
+    categories = {item.findtext("category") for item in filtered_root.findall("channel/item")}
+    assert categories == {"model_doc"}
+
+    assert client.get("/api/rss.xml", params={"category": "bogus"}).status_code == 422
+
+
+def test_rss_changes_feed(client, seeded):
+    response = client.get("/api/rss/changes.xml")
+    assert response.status_code == 200
+    root = ET.fromstring(response.text)
+    items = root.findall("channel/item")
+    assert len(items) == 1
+    assert items[0].findtext("title") == "Sarvam-105B"
+    assert "1 added" in items[0].findtext("description")
+
+
+def test_stats_endpoint(client, seeded):
+    response = client.get("/api/stats")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["documents_total"] == 4
+    assert body["sources_total"] == 2
+    assert body["models_total"] == 1
+    assert body["apis_total"] == 1
+    assert body["updates_total"] == 4
+    assert body["changes_total"] == 1
+    assert body["generated_at"]
+
+
+def test_digest_week_and_validation(client, seeded):
+    response = client.get("/api/digest", params={"week": "2026-W52"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["week"] == "2026-W52"
+    assert body["share_path"] == "/digest?week=2026-W52"
+    assert body["top_changes"]
+    titles = [item["title"] for item in body["top_changes"]]
+    assert "Sarvam-105B" in titles
+    assert body["changed_count"] >= 1
+    assert body["new_count"] >= 1
+    assert body["by_category"]["model_doc"] >= 1
+    assert body["top_sources"]
+
+    quiet = client.get("/api/digest", params={"week": "2026-W01"})
+    assert quiet.status_code == 200
+    assert quiet.json()["top_changes"] == []
+
+    assert client.get("/api/digest", params={"week": "nope"}).status_code == 422
+
+
+def test_deprecations_endpoint(client, seeded):
+    response = client.get("/api/deprecations")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert len(items) == 1
+    guide = items[0]
+    assert guide["deprecated_item"] == "GET /v1/old"
+    assert guide["kind"] == "api"
+    assert guide["shutdown_date"] == "2026-06-30"
+    assert guide["replacement"] == "GET /v2/new"
+    assert guide["code_changes"][0]["language"] == "python"
+    assert guide["url"] == "https://docs.sarvam.ai/changelog/2026/12/21"
+    assert guide["last_verified_at"]
+
+
+def test_pricing_endpoint_and_kind_filter(client, seeded):
+    response = client.get("/api/pricing")
+    assert response.status_code == 200
+    body = response.json()
+    kinds = {item["kind"] for item in body["items"]}
+    assert "price" in kinds
+    assert "rate_limit" in kinds
+    assert body["summary"]["total_entries"] == len(body["items"])
+    assert body["summary"]["sources_count"] >= 1
+    assert body["summary"]["last_verified_at"]
+
+    rate_only = client.get("/api/pricing", params={"kind": "rate_limit"})
+    assert rate_only.status_code == 200
+    assert all(item["kind"] == "rate_limit" for item in rate_only.json()["items"])
+    assert client.get("/api/pricing", params={"kind": "bogus"}).status_code == 422
+
+
+def test_error_codes_endpoint(client, seeded):
+    response = client.get("/api/error-codes")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["codes"] == [401, 403, 429]
+    by_code = {item["code"]: item for item in body["items"]}
+    assert by_code[429]["retryable"] is True
+    assert "Retry-After" in by_code[429]["python_code"]
+    assert "fetch" in by_code[429]["javascript_code"]
+    assert by_code[401]["retryable"] is False
+    assert any("401 Unauthorized" in source["snippet"] for source in by_code[401]["sources"])
+    assert by_code[401]["last_verified_at"]
+
+    single = client.get("/api/error-codes/429")
+    assert single.status_code == 200
+    assert single.json()["code"] == 429
+    assert client.get("/api/error-codes/999").status_code == 404
+
+
+def test_examples_endpoint_and_filters(client, seeded):
+    response = client.get("/api/examples")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["meta"]["total"] >= 2
+    languages = {item["language"] for item in body["items"]}
+    assert "python" in languages
+    assert "bash" in languages
+    assert "python" in body["facets"]["languages"]
+
+    python_only = client.get("/api/examples", params={"language": "python"})
+    assert python_only.status_code == 200
+    assert all(item["language"] == "python" for item in python_only.json()["items"])
+
+
+def test_compare_models_endpoint(client, seeded):
+    response = client.get("/api/models/compare", params={"ids": "sarvam-105b,unknown-model"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["missing_ids"] == ["unknown-model"]
+    found = body["items"][0]
+    assert found["found"] is True
+    assert found["model_id"] == "sarvam-105b"
+    assert found["context_window"] == 128000
+    assert found["modalities"]
+    assert found["pricing"]
+    assert found["rate_limits"]
+    assert found["status"] == "active"
+    missing = body["items"][1]
+    assert missing["found"] is False
+    assert missing["status"] == "unknown"
+
+    assert client.get("/api/models/compare", params={"ids": "only-one"}).status_code == 422
+    assert (
+        client.get("/api/models/compare", params={"ids": "a,b,c,d"}).status_code == 422
+    )
+
+
+def test_shared_answers_roundtrip(client, seeded):
+    payload = {
+        "question": "What is the Sarvam 105B context window?",
+        "answer": "Sarvam 105B has a 128K context window [E1].",
+        "response_language": "en-IN",
+        "detected_language": "en-IN",
+        "citations": [
+            {
+                "evidence_id": "E1",
+                "source_title": "Sarvam Docs",
+                "url": "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+                "heading": "Sarvam-105B",
+                "document_id": "doc-1",
+                "version_id": "ver-1",
+                "version_number": 2,
+                "publication_date": None,
+                "indexed_at": "2026-12-23T12:00:00Z",
+                "snippet": "128K context window",
+            }
+        ],
+        "related_documents": [],
+        "retrieval_metadata": {"evidence_count": 1, "sufficient_evidence": True},
+        "provider_used": True,
+    }
+    created = client.post("/api/answers", json=payload)
+    assert created.status_code == 200
+    body = created.json()
+    assert body["id"]
+    assert body["share_path"] == f"/?a={body['id']}"
+    assert body["question"] == payload["question"]
+
+    fetched = client.get(f"/api/answers/{body['id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["answer"] == payload["answer"]
+    assert fetched.json()["citations"][0]["evidence_id"] == "E1"
+
+    assert client.get("/api/answers/does-not-exist").status_code == 404
+
+
+async def test_admin_feedback_analytics_requires_token(client, db_session, seeded):
+    db_session.add_all(
+        [
+            Feedback(question="Q1", feedback_type="helpful"),
+            Feedback(question="Q2", feedback_type="not_helpful"),
+            Feedback(question="Q3", feedback_type="issue", message="Wrong citation"),
+        ]
+    )
+    await db_session.commit()
+
+    settings.admin_api_token = ""
+    assert client.get("/api/admin/feedback/analytics").status_code == 503
+
+    settings.admin_api_token = "secret-token"
+    assert client.get("/api/admin/feedback/analytics").status_code == 401
+
+    response = client.get(
+        "/api/admin/feedback/analytics", headers={"X-Admin-Token": "secret-token"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 3
+    assert body["by_type"] == {"helpful": 1, "not_helpful": 1, "issue": 1}
+    assert body["helpful_rate"] == 0.5
+    assert body["recent_issues"][0]["message"] == "Wrong citation"
+    assert body["daily"]
+
+
+def test_health_includes_index_health_fields(client, seeded):
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["documents_total"] == 4
+    assert body["sources_total"] == 2
+    assert body["sources_active"] == 2
+    assert "sources_stale" in body
+    assert "sources_failed" in body
+    assert "last_job" in body

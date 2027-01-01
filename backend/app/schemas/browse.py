@@ -34,6 +34,10 @@ class SourceSummary(BaseModel):
     total_sources: int = 0
     active_sources: int = 0
     last_successful_sync_at: datetime | None = None
+    stale_sources: int = 0
+    failed_sources: int = 0
+    last_job_status: str | None = None
+    last_job_completed_at: datetime | None = None
 
 
 class SourcePage(BaseModel):

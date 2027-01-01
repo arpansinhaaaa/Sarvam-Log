@@ -165,3 +165,23 @@ class ChangeEvent(UUIDMixin, Base):
     change_summary: Mapped[str | None] = mapped_column(Text, default=None)
     summary_kind: Mapped[str | None] = mapped_column(String(16), default=None)  # diff | generated
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SharedAnswer(UUIDMixin, Base):
+    """An anonymously stored Ask answer with a random share id.
+
+    No user id and no IP address are stored; the row only holds the question,
+    answer, citations and retrieval metadata the user chose to share.
+    """
+
+    __tablename__ = "shared_answers"
+
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    response_language: Mapped[str] = mapped_column(String(16), nullable=False, default="en-IN")
+    detected_language: Mapped[str | None] = mapped_column(String(16), default=None)
+    citations: Mapped[list | None] = mapped_column(JSON, default=list)
+    related_documents: Mapped[list | None] = mapped_column(JSON, default=list)
+    retrieval_metadata: Mapped[dict | None] = mapped_column(JSON, default=dict)
+    provider_used: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

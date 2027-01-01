@@ -1,0 +1,458 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+import { AdminFeedbackPage } from "./AdminFeedbackPage";
+import { CaseStudyPage } from "./CaseStudyPage";
+import { ComparePage } from "./ComparePage";
+import { DeprecationsPage } from "./DeprecationsPage";
+import { DigestPage } from "./DigestPage";
+import { ErrorCodesPage } from "./ErrorCodesPage";
+import { ExamplesPage } from "./ExamplesPage";
+import { PlaygroundPage } from "./PlaygroundPage";
+import { PricingPage } from "./PricingPage";
+import type {
+  DeprecationGuide,
+  DigestResponse,
+  ErrorCodePage,
+  ExamplePage,
+  FeedbackAnalytics,
+  ModelCompareResponse,
+  ModelPage,
+  PricingPage as PricingPageData,
+  StatsResponse,
+} from "../types";
+
+function jsonResponse(body: unknown, init?: { status?: number }): Response {
+  const status = init?.status ?? 200;
+  return {
+    ok: status < 400,
+    status,
+    headers: { get: () => null },
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  } as unknown as Response;
+}
+
+function stubClipboard() {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  return writeText;
+}
+
+afterEach(() => {
+  window.sessionStorage.clear();
+});
+
+it("case study renders the build story and live metrics", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const stats: StatsResponse = {
+    documents_total: 1515,
+    sources_total: 12,
+    sources_active: 12,
+    models_total: 17,
+    apis_total: 338,
+    updates_total: 1200,
+    changes_total: 42,
+    last_successful_sync_at: "2027-01-01T06:25:37Z",
+    ingestion_job_counts: { completed: 2, completed_with_errors: 3 },
+    generated_at: "2027-01-01T08:00:00Z",
+  };
+  fetchMock.mockResolvedValue(jsonResponse(stats));
+
+  render(
+    <MemoryRouter>
+      <CaseStudyPage />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByText("The problem")).toBeInTheDocument();
+  expect(screen.getByText("Architecture")).toBeInTheDocument();
+  expect(screen.getByText("Ingestion")).toBeInTheDocument();
+  expect(screen.getByText("Citations")).toBeInTheDocument();
+  expect(screen.getByText("Fixes that mattered")).toBeInTheDocument();
+  expect(await screen.findByText("1515")).toBeInTheDocument();
+  expect(screen.getByText("12 of 12")).toBeInTheDocument();
+  expect(screen.getByText("17")).toBeInTheDocument();
+  expect(screen.getByText("338")).toBeInTheDocument();
+});
+
+it("deprecation guides render shutdown date, replacement and code changes", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const guide: DeprecationGuide = {
+    id: "doc-1:0",
+    deprecated_item: "GET /v1/old",
+    kind: "api",
+    shutdown_date: "2026-06-30",
+    replacement: "GET /v2/new",
+    summary: "The GET /v1/old endpoint is deprecated and will be shut down on 2026-06-30.",
+    code_changes: [{ language: "python", code: "client.get('/v2/new')" }],
+    source_title: "Sarvam Changelog",
+    url: "https://docs.sarvam.ai/changelog/2026/12/21",
+    category: "changelog",
+    document_id: "doc-1",
+    version_id: "ver-1",
+    last_verified_at: "2026-12-21T09:00:00Z",
+  };
+  fetchMock.mockResolvedValue(
+    jsonResponse({ items: [guide], meta: { page: 1, per_page: 20, total: 1 } }),
+  );
+
+  render(<DeprecationsPage />);
+
+  expect(await screen.findByText("GET /v1/old")).toBeInTheDocument();
+  expect(screen.getByText("2026-06-30")).toBeInTheDocument();
+  expect(screen.getByText("GET /v2/new")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Show python code change" }));
+  expect(screen.getByText("client.get('/v2/new')")).toBeInTheDocument();
+});
+
+it("weekly digest renders top changes and updates the shareable week link", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const writeText = stubClipboard();
+  const digest: DigestResponse = {
+    week: "2026-W52",
+    week_start: "2026-12-21T00:00:00Z",
+    week_end: "2026-12-28T00:00:00Z",
+    top_changes: [
+      {
+        id: "c:evt-1",
+        kind: "changed",
+        title: "Sarvam-105B",
+        category: "model_doc",
+        source_title: "Sarvam Docs",
+        url: "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        summary: "2 line(s) changed.",
+        summary_kind: "diff",
+        detected_at: "2026-12-23T12:00:00Z",
+        publication_date: "2026-12-21T10:00:00Z",
+      },
+    ],
+    new_count: 2,
+    changed_count: 1,
+    by_category: { model_doc: 2, changelog: 1 },
+    top_sources: [{ source_title: "Sarvam Docs", count: 3 }],
+    share_path: "/digest?week=2026-W52",
+    generated_at: "2027-01-01T08:00:00Z",
+  };
+  fetchMock.mockResolvedValue(jsonResponse(digest));
+
+  render(
+    <MemoryRouter initialEntries={["/digest?week=2026-W52"]}>
+      <DigestPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("Sarvam-105B")).toBeInTheDocument();
+  expect(screen.getByText("2 line(s) changed.")).toBeInTheDocument();
+  expect(screen.getByText("2026-W52")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith("https://sarvamlog.mrsinhaaaa.in/digest?week=2026-W52"),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Previous week" }));
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.some((url) => url.includes("week=2026-W51"))).toBe(true);
+  });
+});
+
+it("model comparison renders the side-by-side table and share link", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const writeText = stubClipboard();
+  const models: ModelPage = {
+    items: [
+      {
+        model_id: "sarvam-105b",
+        name: "Sarvam-105B",
+        description: null,
+        category: "model_doc",
+        capabilities: [],
+        documented_languages: ["en-IN", "hi-IN"],
+        modalities: ["text"],
+        context_window: 128000,
+        url: "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        document_id: "doc-1",
+        indexed_at: "2026-12-23T12:00:00Z",
+        last_changed_at: "2026-12-23T12:00:00Z",
+      },
+      {
+        model_id: "sarvam-33b",
+        name: "Sarvam-33B",
+        description: null,
+        category: "model_doc",
+        capabilities: [],
+        documented_languages: ["en-IN"],
+        modalities: ["text"],
+        context_window: 64000,
+        url: "https://docs.sarvam.ai/api/token-factory/models/sarvam-33b",
+        document_id: "doc-2",
+        indexed_at: "2026-12-23T12:00:00Z",
+        last_changed_at: "2026-12-23T12:00:00Z",
+      },
+    ],
+    meta: { page: 1, per_page: 100, total: 2 },
+    facets: { modalities: ["text"], languages: ["en-IN", "hi-IN"] },
+  };
+  const comparison: ModelCompareResponse = {
+    items: [
+      {
+        model_id: "sarvam-105b",
+        name: "Sarvam-105B",
+        found: true,
+        modalities: ["text"],
+        context_window: 128000,
+        documented_languages: ["en-IN", "hi-IN"],
+        pricing: ["Sarvam-105B | Rs 10 per 1M tokens"],
+        rate_limits: ["Sarvam-105B rate limit: 100 requests per minute"],
+        status: "active",
+        status_note: null,
+        url: "https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        indexed_at: "2026-12-23T12:00:00Z",
+        last_changed_at: "2026-12-23T12:00:00Z",
+      },
+      {
+        model_id: "sarvam-33b",
+        name: "Sarvam-33B",
+        found: true,
+        modalities: ["text"],
+        context_window: 64000,
+        documented_languages: ["en-IN"],
+        pricing: [],
+        rate_limits: [],
+        status: "active",
+        status_note: null,
+        url: "https://docs.sarvam.ai/api/token-factory/models/sarvam-33b",
+        indexed_at: "2026-12-23T12:00:00Z",
+        last_changed_at: "2026-12-23T12:00:00Z",
+      },
+    ],
+    missing_ids: [],
+  };
+  fetchMock.mockImplementation(async (input: string) => {
+    if (input.includes("/api/models/compare")) return jsonResponse(comparison);
+    return jsonResponse(models);
+  });
+
+  render(
+    <MemoryRouter initialEntries={["/compare"]}>
+      <ComparePage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("128K tokens")).toBeInTheDocument();
+  expect(screen.getByText("64K tokens")).toBeInTheDocument();
+  expect(screen.getByText("Sarvam-105B | Rs 10 per 1M tokens")).toBeInTheDocument();
+  expect(screen.getAllByText("not documented").length).toBeGreaterThan(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith(
+      "https://sarvamlog.mrsinhaaaa.in/compare?models=sarvam-105b,sarvam-33b",
+    ),
+  );
+});
+
+it("pricing dashboard renders source-linked entries and filters by kind", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const page: PricingPageData = {
+    items: [
+      {
+        id: "doc-1:0",
+        kind: "price",
+        label: "Sarvam-105B",
+        value_text: "Sarvam-105B | Rs 10 per 1M tokens",
+        source_title: "Sarvam API Pricing",
+        url: "https://www.sarvam.ai/api-pricing",
+        category: "pricing",
+        document_id: "doc-1",
+        version_id: "ver-1",
+        last_verified_at: "2026-12-24T09:00:00Z",
+      },
+    ],
+    meta: { page: 1, per_page: 20, total: 1 },
+    summary: {
+      total_entries: 1,
+      sources_count: 1,
+      last_verified_at: "2026-12-24T09:00:00Z",
+      last_successful_sync_at: "2027-01-01T06:25:37Z",
+    },
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(<PricingPage />);
+
+  expect(await screen.findByText("Sarvam-105B | Rs 10 per 1M tokens")).toBeInTheDocument();
+  expect(screen.getByText(/Sarvam API Pricing/)).toBeInTheDocument();
+  expect(await screen.findByText("Last verified from source")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Rate limits" }));
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.some((url) => url.includes("kind=rate_limit"))).toBe(true);
+  });
+});
+
+it("error code lookup shows cause, fix, code tabs and source snippets", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const page: ErrorCodePage = {
+    codes: [401, 403, 429],
+    items: [
+      {
+        code: 401,
+        title: "Unauthorized",
+        cause: "Missing or invalid key.",
+        fix: "Check the api-subscription-key header.",
+        retryable: false,
+        python_code: "print('401')",
+        javascript_code: "console.log('401')",
+        sources: [],
+        last_verified_at: null,
+      },
+      {
+        code: 429,
+        title: "Too Many Requests",
+        cause: "Rate limit exceeded.",
+        fix: "Back off and retry.",
+        retryable: true,
+        python_code: "time.sleep(delay)",
+        javascript_code: "await new Promise((r) => setTimeout(r, delay))",
+        sources: [
+          {
+            source_title: "Authentication",
+            url: "https://docs.sarvam.ai/api-reference/authentication",
+            snippet: "Too many calls return 429 Too Many Requests.",
+            last_verified_at: "2026-12-22T10:00:00Z",
+          },
+        ],
+        last_verified_at: "2026-12-22T10:00:00Z",
+      },
+    ],
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(
+    <MemoryRouter initialEntries={["/errors?code=429"]}>
+      <ErrorCodesPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "429 Too Many Requests" })).toBeInTheDocument();
+  expect(screen.getByText("Rate limit exceeded.")).toBeInTheDocument();
+  expect(screen.getByText("time.sleep(delay)")).toBeInTheDocument();
+  expect(screen.getByText("Too many calls return 429 Too Many Requests.")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "JavaScript" }));
+  expect(screen.getByText("await new Promise((r) => setTimeout(r, delay))")).toBeInTheDocument();
+});
+
+it("playground keeps the key in sessionStorage and calls api.sarvam.ai directly", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockImplementation(async (input: string) => {
+    if (input.startsWith("https://api.sarvam.ai")) {
+      return jsonResponse({ choices: [{ message: { content: "Hello" } }] });
+    }
+    return jsonResponse({
+      items: [],
+      meta: { page: 1, per_page: 100, total: 0 },
+      facets: { modalities: [], languages: [] },
+    });
+  });
+
+  render(<PlaygroundPage />);
+
+  fireEvent.change(screen.getByLabelText("Your Sarvam API key"), {
+    target: { value: "sk-test-key" },
+  });
+  expect(window.sessionStorage.getItem("sarvam-log:playground-key")).toBe("sk-test-key");
+  expect(window.localStorage.getItem("sarvam-log:playground-key")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+
+  expect(await screen.findByText("HTTP 200")).toBeInTheDocument();
+  const sarvamCall = fetchMock.mock.calls.find((call) =>
+    String(call[0]).startsWith("https://api.sarvam.ai"),
+  );
+  expect(sarvamCall).toBeTruthy();
+  const init = sarvamCall?.[1] as RequestInit;
+  expect((init.headers as Record<string, string>)["api-subscription-key"]).toBe("sk-test-key");
+  const apiCalls = fetchMock.mock.calls.filter((call) => String(call[0]).startsWith("/api/"));
+  expect(apiCalls.every((call) => String(call[0]).startsWith("/api/models"))).toBe(true);
+});
+
+it("examples page renders code examples and filters by language", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const page: ExamplePage = {
+    items: [
+      {
+        id: "doc-1:0",
+        language: "python",
+        code: "print('hello')",
+        heading: "Chat",
+        doc_title: "Chat completions",
+        url: "https://docs.sarvam.ai/api-reference/chat",
+        product: "chat",
+        category: "api_reference",
+        indexed_at: "2026-12-22T10:00:00Z",
+      },
+    ],
+    meta: { page: 1, per_page: 20, total: 1 },
+    facets: { languages: ["python", "bash"], products: ["chat"] },
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(<ExamplesPage />);
+
+  expect(await screen.findByText("print('hello')")).toBeInTheDocument();
+  expect(screen.getByText("Chat completions")).toBeInTheDocument();
+
+  fireEvent.click(await screen.findByRole("button", { name: "python" }));
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls.some((url) => url.includes("language=python"))).toBe(true);
+  });
+});
+
+it("admin feedback analytics sends the token header and renders totals", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const analytics: FeedbackAnalytics = {
+    total: 3,
+    by_type: { helpful: 1, not_helpful: 1, issue: 1 },
+    helpful_rate: 0.5,
+    daily: [{ date: "2027-01-01", helpful: 1, not_helpful: 1, issue: 1 }],
+    recent_issues: [
+      {
+        question: "Why 429?",
+        message: "Wrong citation",
+        created_at: "2027-01-01T08:00:00Z",
+        answer_reference: "conv-1",
+      },
+    ],
+  };
+  fetchMock.mockResolvedValue(jsonResponse(analytics));
+
+  render(<AdminFeedbackPage />);
+
+  fireEvent.change(screen.getByLabelText("Admin token"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Load analytics" }));
+
+  expect(await screen.findByText("50%")).toBeInTheDocument();
+  expect(screen.getByText("Wrong citation")).toBeInTheDocument();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe("/api/admin/feedback/analytics");
+  expect((init.headers as Record<string, string>)["X-Admin-Token"]).toBe("secret");
+});

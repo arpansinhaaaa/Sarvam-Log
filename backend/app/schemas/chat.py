@@ -40,6 +40,14 @@ class Citation(BaseModel):
     snippet: str | None = None
 
 
+class Confidence(BaseModel):
+    """Deterministic confidence derived from the retrieval signals."""
+
+    level: str = "none"  # high | medium | low | none
+    score: float = 0.0
+    reason: str = ""
+
+
 class RetrievalMetadata(BaseModel):
     retrieval_method: str = "hybrid"
     detected_language: str | None = None
@@ -51,6 +59,7 @@ class RetrievalMetadata(BaseModel):
     sufficient_evidence: bool = True
     vector_top_score: float | None = None
     keyword_hit_count: int = 0
+    confidence: Confidence | None = None
 
 
 class RelatedDocument(BaseModel):
@@ -71,3 +80,4 @@ class ChatResponse(BaseModel):
     conversation_id: str | None = None
     generated_at: datetime
     provider_used: bool = False  # False when the abstention path answered without the LLM
+    follow_up_questions: list[str] = []

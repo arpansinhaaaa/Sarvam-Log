@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Badge } from "../components/Badge";
+import { CopyButton } from "../components/CopyButton";
+import { PageHeader } from "../components/PageHeader";
+import { useSeo } from "../components/Seo";
+import { getModels } from "../services/api";
+import type { ModelItem } from "../types";
+
+const KEY_STORAGE = "sarvam-log:playground-key";
+const SARVAM_BASE = "https://api.sarvam.ai";
+
+type EndpointId = "chat" | "translate" | "tts";
+
+interface EndpointDef {
+  id: EndpointId;
+  label: string;
+  path: string;
+  defaultBody: (model: string) => Record<string, unknown>;
+}
+
+const ENDPOINTS: EndpointDef[] = [
+  {
+    id: "chat",
+    label: "Chat completions",
+    path: "/v2/chat/completions",
+    defaultBody: (model) => ({
+      model,
+      messages: [{ role: "user", content: "Hello" }],
+    }),
+  },
+  {
+    id: "translate",
+    label: "Translate",
+    path: "/translate",
+    defaultBody: () => ({
+      input: "Hello",
+      source_language_code: "en-IN",
+      target_language_code: "hi-IN",
+      model: "sarvam-translate:v1",
+    }),
+  },
+  {
+    id: "tts",
+    label: "Text to speech",
+    path: "/text-to-speech",
+    defaultBody: () => ({
+      text: "Hello from Sarvam Log",
+      target_language_code: "en-IN",
+      model: "bulbul:v4-flash",
+    }),
+  },
+];
+
+const SELECT_CLASS =
+  "rounded border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors duration-150 ease-smooth hover:border-line-strong focus:border-accent focus:outline-none";
+
+function readStoredKey(): string {
+  try {
+    return window.sessionStorage.getItem(KEY_STORAGE) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function decodeAudio(audios: unknown): string | null {
+  if (!Array.isArray(audios) || typeof audios[0] !== "string") return null;
+  try {
+    const binary = window.atob(audios[0]);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+  } catch {
+    return null;
+  }
+}
+
+/** API playground: the user's own key stays in this browser tab and goes only to Sarvam. */
+export function PlaygroundPage() {
+  useSeo({
+    title: "Sarvam AI API Playground — Bring Your Own Key | Sarvam Log",
+    description:
+      "Try Sarvam AI chat, translation and text-to-speech endpoints with your own API key. The key stays in your browser tab and is never stored or logged by Sarvam Log.",
+    path: "/playground",
+  });
+
+  const [apiKey, setApiKey] = useState(readStoredKey);
+  const [models, setModels] = useState<ModelItem[]>([]);
+  const [model, setModel] = useState("sarvam-105b");
+  const [endpointId, setEndpointId] = useState<EndpointId>("chat");
+  const [bodyText, setBodyText] = useState(() =>
+    JSON.stringify(ENDPOINTS[0].defaultBody("sarvam-105b"), null, 2),
+  );
+  const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState<number | null>(null);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+  const [responseText, setResponseText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+
+  const endpoint = useMemo(
+    () => ENDPOINTS.find((item) => item.id === endpointId) ?? ENDPOINTS[0],
+    [endpointId],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    getModels({ page: 1, perPage: 100 })
+      .then((result) => {
+        if (cancelled) return;
+        setModels(result.items);
+        const preferred = result.items.find((item) => item.model_id === "sarvam-105b");
+        if (preferred) setModel(preferred.model_id);
+        else if (result.items[0]) setModel(result.items[0].model_id);
+      })
+      .catch(() => {
+        // The model list is optional; the playground still works with the default id.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    };
+  }, []);
+
+  function updateKey(value: string) {
+    setApiKey(value);
+    try {
+      if (value) window.sessionStorage.setItem(KEY_STORAGE, value);
+      else window.sessionStorage.removeItem(KEY_STORAGE);
+    } catch {
+      // Storage unavailable: keep the key in memory for this tab only.
+    }
+  }
+
+  function selectEndpoint(nextId: EndpointId) {
+    setEndpointId(nextId);
+    const next = ENDPOINTS.find((item) => item.id === nextId) ?? ENDPOINTS[0];
+    setBodyText(JSON.stringify(next.defaultBody(model), null, 2));
+    setStatus(null);
+    setLatencyMs(null);
+    setResponseText("");
+    setError(null);
+  }
+
+  function selectModel(nextModel: string) {
+    setModel(nextModel);
+    if (endpointId === "chat") {
+      setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
+    }
+  }
+
+  async function send() {
+    setError(null);
+    setStatus(null);
+    setLatencyMs(null);
+    setResponseText("");
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+      setAudioUrl(null);
+    }
+    if (!apiKey.trim()) {
+      setError("Enter your Sarvam API key first. It stays in this browser tab only.");
+      return;
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(bodyText);
+    } catch {
+      setError("The request body is not valid JSON.");
+      return;
+    }
+    setSending(true);
+    const started = performance.now();
+    try {
+      const response = await fetch(`${SARVAM_BASE}${endpoint.path}`, {
+        method: "POST",
+        headers: {
+          "api-subscription-key": apiKey.trim(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      setLatencyMs(Math.round(performance.now() - started));
+      setStatus(response.status);
+      const text = await response.text();
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+      setResponseText(parsed ? JSON.stringify(parsed, null, 2) : text);
+      if (response.ok && parsed && typeof parsed === "object") {
+        const url = decodeAudio((parsed as Record<string, unknown>).audios);
+        if (url) {
+          audioUrlRef.current = url;
+          setAudioUrl(url);
+        }
+      }
+    } catch {
+      setError(
+        "The request to api.sarvam.ai failed. Check your connection and key; the browser may also be blocked by CORS.",
+      );
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Playground"
+        title="API Playground"
+        description="Send a request to Sarvam AI with your own API key. The key is kept in this browser tab only and is sent directly to api.sarvam.ai — Sarvam Log never stores or logs it."
+      />
+
+      <div className="space-y-5">
+        <section className="rounded-xl border border-line bg-surface p-5 shadow-soft">
+          <label htmlFor="playground-key" className="block text-sm font-medium text-ink">
+            Your Sarvam API key
+          </label>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              id="playground-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={apiKey}
+              onChange={(event) => updateKey(event.target.value)}
+              placeholder="api-subscription-key"
+              className="input-field max-w-md flex-1"
+            />
+            <button type="button" onClick={() => updateKey("")} className="btn-secondary">
+              Clear key
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            Stored in sessionStorage for this tab only. Closing the tab clears it. No request with
+            your key is sent to Sarvam Log.
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-line bg-surface p-5 shadow-soft">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <span>Endpoint</span>
+              <select
+                aria-label="Endpoint"
+                value={endpointId}
+                onChange={(event) => selectEndpoint(event.target.value as EndpointId)}
+                className={SELECT_CLASS}
+              >
+                {ENDPOINTS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {endpointId === "chat" ? (
+              <label className="flex items-center gap-2 text-sm text-muted">
+                <span>Model</span>
+                <select
+                  aria-label="Model"
+                  value={model}
+                  onChange={(event) => selectModel(event.target.value)}
+                  className={SELECT_CLASS}
+                >
+                  {models.length === 0 ? (
+                    <option value={model}>{model}</option>
+                  ) : (
+                    models.map((item) => (
+                      <option key={item.model_id} value={item.model_id}>
+                        {item.model_id}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+            ) : null}
+            <span className="font-mono text-xs text-faint">POST {endpoint.path}</span>
+          </div>
+
+          <label htmlFor="playground-body" className="mt-4 block text-sm font-medium text-ink">
+            Request body (JSON)
+          </label>
+          <textarea
+            id="playground-body"
+            rows={8}
+            spellCheck={false}
+            value={bodyText}
+            onChange={(event) => setBodyText(event.target.value)}
+            className="input-field mt-1.5 w-full font-mono text-xs"
+          />
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => void send()} disabled={sending} className="btn-primary">
+              {sending ? "Sending…" : "Send request"}
+            </button>
+            <CopyButton text={bodyText} label="Copy request body" />
+          </div>
+        </section>
+
+        {error ? (
+          <p role="alert" className="rounded-xl border border-bad/30 bg-bad-soft px-4 py-3 text-sm text-bad">
+            {error}
+          </p>
+        ) : null}
+
+        {status !== null ? (
+          <section className="rounded-xl border border-line bg-surface p-5 shadow-soft">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={status < 400 ? "ok" : "bad"}>HTTP {status}</Badge>
+              {latencyMs !== null ? <Badge>{latencyMs} ms</Badge> : null}
+            </div>
+            {audioUrl ? (
+              <audio controls src={audioUrl} className="mt-3 w-full max-w-md">
+                Your browser does not support audio playback.
+              </audio>
+            ) : null}
+            <pre className="mt-3 max-h-96 max-w-full overflow-auto rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed text-ink">
+              <code>{responseText}</code>
+            </pre>
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}

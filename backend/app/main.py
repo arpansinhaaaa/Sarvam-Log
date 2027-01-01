@@ -15,13 +15,22 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
+    admin_feedback,
     admin_sync,
+    answers,
     changes,
     chat,
+    deprecations,
+    digest,
+    error_codes,
+    examples,
     feedback,
+    feeds,
     health,
     models,
+    pricing,
     sources,
+    stats,
     transcribe,
     tts,
     updates,
@@ -87,12 +96,31 @@ def create_app() -> FastAPI:
 
     install_error_handlers(app)
 
-    public_modules = (health, chat, transcribe, tts, models, updates, sources, changes, feedback)
+    public_modules = (
+        health,
+        chat,
+        transcribe,
+        tts,
+        models,
+        updates,
+        sources,
+        changes,
+        feedback,
+        feeds,
+        digest,
+        deprecations,
+        pricing,
+        error_codes,
+        examples,
+        answers,
+        stats,
+    )
     for module in public_modules:
         app.include_router(module.router, prefix="/api")
 
     # Admin routes carry their own token protection; explicitly namespaced.
     app.include_router(admin_sync.router, prefix="/api/admin")
+    app.include_router(admin_feedback.router, prefix="/api/admin")
 
     return app
 

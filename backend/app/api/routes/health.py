@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.db.models import IngestionJob
 from app.db.session import get_db
 from app.schemas.common import HealthResponse
-from app.services.freshness import last_successful_sync_at
+from app.services.freshness import index_health, last_successful_sync_at
 
 router = APIRouter()
 
@@ -22,6 +22,7 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
     database = "up"
     last_sync: datetime | None = None
     job_counts: dict[str, int] = {}
+    health_info: dict = {}
     try:
         # One grouped query covers connectivity and job counts; the shared
         # freshness helper supplies the latest successful sync timestamp.
@@ -31,6 +32,7 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
         for status, count in rows.all():
             job_counts[status] = count
         last_sync = await last_successful_sync_at(db)
+        health_info = await index_health(db)
     except Exception:  # noqa: BLE001 - health must never raise
         database = "down"
 
@@ -40,4 +42,10 @@ async def health(db: AsyncSession = Depends(get_db)) -> HealthResponse:
         database=database,
         last_successful_sync_at=last_sync,
         ingestion_job_counts=job_counts,
+        documents_total=health_info.get("documents_total", 0),
+        sources_total=health_info.get("sources_total", 0),
+        sources_active=health_info.get("sources_active", 0),
+        sources_stale=health_info.get("sources_stale", 0),
+        sources_failed=health_info.get("sources_failed", 0),
+        last_job=health_info.get("last_job"),
     )

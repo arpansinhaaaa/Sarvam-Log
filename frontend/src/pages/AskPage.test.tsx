@@ -519,3 +519,143 @@ it("fills the question box with a voice transcript for review without auto-submi
   // The transcript is for review; the chat endpoint is not called automatically.
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/chat")).toBe(false);
 });
+
+it("shares an answer by storing it and copying the share link", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+    if (input === "/api/chat") {
+      return jsonResponse(chatResponse());
+    }
+    if (input === "/api/answers") {
+      const sent = JSON.parse(init?.body as string) as { question: string; answer: string };
+      return jsonResponse({
+        id: "abc123",
+        question: sent.question,
+        answer: sent.answer,
+        response_language: "en-IN",
+        detected_language: "en-IN",
+        citations: [],
+        related_documents: [],
+        retrieval_metadata: {},
+        provider_used: true,
+        created_at: "2027-01-01T08:00:00Z",
+        share_path: "/?a=abc123",
+      });
+    }
+    return jsonResponse({ status: "recorded" });
+  });
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Share answer" }));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith("https://sarvamlog.mrsinhaaaa.in/?a=abc123"),
+  );
+  const shareCall = fetchMock.mock.calls.find(([url]) => url === "/api/answers") as unknown as [
+    string,
+    RequestInit,
+  ];
+  const sent = JSON.parse(shareCall[1].body as string);
+  expect(sent.question).toBe("What is Sarvam 105B?");
+  expect(sent.answer).toContain("Sarvam 105B");
+});
+
+it("loads a stored shared answer from ?a= without re-running the question", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(
+    jsonResponse({
+      id: "abc123",
+      question: "What is Sarvam 105B?",
+      answer: "Sarvam 105B is a 105B-parameter model [E1].",
+      response_language: "en-IN",
+      detected_language: "en-IN",
+      citations: chatResponse().citations,
+      related_documents: [],
+      retrieval_metadata: chatResponse().retrieval_metadata,
+      provider_used: true,
+      created_at: "2027-01-01T08:00:00Z",
+      share_path: "/?a=abc123",
+    }),
+  );
+
+  render(
+    <MemoryRouter initialEntries={["/?a=abc123"]}>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText("Shared answer")).toBeInTheDocument();
+  expect(screen.getByText("What is Sarvam 105B?")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ask your own question" })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/answers/abc123");
+  expect(fetchMock.mock.calls.some(([url]) => url === "/api/chat")).toBe(false);
+});
+
+it("renders follow-up suggestions and asks one when clicked", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  stubChat(
+    fetchMock,
+    chatResponse({ follow_up_questions: ["What is Token Factory overview?"] }),
+  );
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "What is Token Factory overview?" }));
+  await waitFor(() => {
+    const chatCalls = fetchMock.mock.calls.filter(([url]) => url === "/api/chat");
+    expect(chatCalls.length).toBe(2);
+    const second = JSON.parse((chatCalls[1][1] as RequestInit).body as string);
+    expect(second.question).toBe("What is Token Factory overview?");
+    expect(second.history).toHaveLength(1);
+  });
+});
+
+it("shows the confidence level and reason with the answer metadata", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const base = chatResponse();
+  stubChat(
+    fetchMock,
+    chatResponse({
+      retrieval_metadata: {
+        ...base.retrieval_metadata,
+        confidence: {
+          level: "high",
+          score: 0.86,
+          reason: "1 cited source(s), top semantic match 0.80, 4 keyword hit(s).",
+        },
+      },
+    }),
+  );
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+  await askQuestion("What is Sarvam 105B?");
+  expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
+  expect(screen.getByText("Confidence:")).toBeInTheDocument();
+  expect(screen.getByText("high")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 cited source(s), top semantic match 0.80, 4 keyword hit(s)."),
+  ).toBeInTheDocument();
+});

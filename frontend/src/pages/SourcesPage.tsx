@@ -124,7 +124,7 @@ export function SourcesPage() {
       ) : (
         <>
           {summary ? (
-            <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3">
+            <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3 lg:grid-cols-5">
               <div>
                 <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
                   Indexed documents
@@ -143,11 +143,32 @@ export function SourcesPage() {
               </div>
               <div>
                 <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  Stale / failed
+                </p>
+                <p className="mt-1 font-display text-xl font-[460] text-ink">
+                  {summary.stale_sources} / {summary.failed_sources}
+                </p>
+              </div>
+              <div>
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
                   Last successful sync
                 </p>
                 <p className="mt-1 text-sm text-ink">
                   <Timestamp value={summary.last_successful_sync_at} />
                 </p>
+              </div>
+              <div>
+                <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  Last job
+                </p>
+                <p className="mt-1 text-sm text-ink">
+                  {summary.last_job_status ?? "not available"}
+                </p>
+                {summary.last_job_completed_at ? (
+                  <p className="mt-0.5 text-xs text-muted">
+                    <Timestamp value={summary.last_job_completed_at} />
+                  </p>
+                ) : null}
               </div>
             </div>
           ) : null}

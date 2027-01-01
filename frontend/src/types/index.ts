@@ -44,6 +44,19 @@ export interface HealthResponse {
   database: string;
   last_successful_sync_at: string | null;
   ingestion_job_counts: Record<string, number> | null;
+  documents_total: number;
+  sources_total: number;
+  sources_active: number;
+  sources_stale: number;
+  sources_failed: number;
+  last_job: {
+    status: string;
+    trigger: string;
+    started_at: string | null;
+    completed_at: string | null;
+    pages_processed: number;
+    pages_changed: number;
+  } | null;
 }
 
 // --- Error bodies (app/core/errors.py) ---
@@ -81,6 +94,12 @@ export interface Citation {
   snippet: string | null;
 }
 
+export interface Confidence {
+  level: "high" | "medium" | "low" | "none";
+  score: number;
+  reason: string;
+}
+
 export interface RetrievalMetadata {
   retrieval_method: string;
   detected_language: string | null;
@@ -91,6 +110,7 @@ export interface RetrievalMetadata {
   sufficient_evidence: boolean;
   vector_top_score: number | null;
   keyword_hit_count: number;
+  confidence?: Confidence | null;
 }
 
 export interface RelatedDocument {
@@ -112,6 +132,7 @@ export interface ChatResponse {
   generated_at: string;
   /** False when the abstention path answered without calling the LLM. */
   provider_used: boolean;
+  follow_up_questions?: string[];
 }
 
 // --- transcribe.py ---
@@ -168,6 +189,10 @@ export interface SourceSummary {
   total_sources: number;
   active_sources: number;
   last_successful_sync_at: string | null;
+  stale_sources: number;
+  failed_sources: number;
+  last_job_status: string | null;
+  last_job_completed_at: string | null;
 }
 
 export interface SourcePage extends Paged<Source> {
@@ -326,4 +351,224 @@ export interface FeedbackRequest {
 
 export interface FeedbackResponse {
   status: string;
+}
+
+// --- insights.py: stats ---
+
+export interface StatsResponse {
+  documents_total: number;
+  sources_total: number;
+  sources_active: number;
+  models_total: number;
+  apis_total: number;
+  updates_total: number;
+  changes_total: number;
+  last_successful_sync_at: string | null;
+  ingestion_job_counts: Record<string, number>;
+  generated_at: string;
+}
+
+// --- insights.py: weekly digest ---
+
+export interface DigestItem {
+  id: string;
+  kind: "new" | "changed";
+  title: string;
+  category: string;
+  source_title: string;
+  url: string;
+  summary: string | null;
+  summary_kind: string | null;
+  detected_at: string;
+  publication_date: string | null;
+}
+
+export interface DigestSourceCount {
+  source_title: string;
+  count: number;
+}
+
+export interface DigestResponse {
+  week: string;
+  week_start: string;
+  week_end: string;
+  top_changes: DigestItem[];
+  new_count: number;
+  changed_count: number;
+  by_category: Record<string, number>;
+  top_sources: DigestSourceCount[];
+  share_path: string;
+  generated_at: string;
+}
+
+// --- insights.py: deprecations ---
+
+export interface CodeChange {
+  language: string;
+  code: string;
+}
+
+export interface DeprecationGuide {
+  id: string;
+  deprecated_item: string;
+  kind: string;
+  shutdown_date: string | null;
+  replacement: string | null;
+  summary: string;
+  code_changes: CodeChange[];
+  source_title: string;
+  url: string;
+  category: string;
+  document_id: string;
+  version_id: string;
+  last_verified_at: string | null;
+}
+
+// --- insights.py: pricing ---
+
+export interface PricingEntry {
+  id: string;
+  kind: "price" | "rate_limit";
+  label: string;
+  value_text: string;
+  source_title: string;
+  url: string;
+  category: string;
+  document_id: string;
+  version_id: string;
+  last_verified_at: string | null;
+}
+
+export interface PricingSummary {
+  total_entries: number;
+  sources_count: number;
+  last_verified_at: string | null;
+  last_successful_sync_at: string | null;
+}
+
+export interface PricingPage extends Paged<PricingEntry> {
+  summary: PricingSummary;
+}
+
+// --- insights.py: error codes ---
+
+export interface ErrorSourceSnippet {
+  source_title: string;
+  url: string;
+  snippet: string;
+  last_verified_at: string | null;
+}
+
+export interface ErrorCodeItem {
+  code: number;
+  title: string;
+  cause: string;
+  fix: string;
+  retryable: boolean;
+  python_code: string;
+  javascript_code: string;
+  sources: ErrorSourceSnippet[];
+  last_verified_at: string | null;
+}
+
+export interface ErrorCodePage {
+  items: ErrorCodeItem[];
+  codes: number[];
+}
+
+// --- insights.py: examples ---
+
+export interface ExampleItem {
+  id: string;
+  language: string;
+  code: string;
+  heading: string | null;
+  doc_title: string;
+  url: string;
+  product: string;
+  category: string;
+  indexed_at: string | null;
+}
+
+export interface ExampleFacets {
+  languages: string[];
+  products: string[];
+}
+
+export interface ExamplePage extends Paged<ExampleItem> {
+  facets: ExampleFacets;
+}
+
+// --- insights.py: model comparison ---
+
+export interface ModelCompareEntry {
+  model_id: string;
+  name: string;
+  found: boolean;
+  modalities: string[];
+  context_window: number | null;
+  documented_languages: string[];
+  pricing: string[];
+  rate_limits: string[];
+  status: "active" | "deprecated" | "unknown";
+  status_note: string | null;
+  url: string | null;
+  indexed_at: string | null;
+  last_changed_at: string | null;
+}
+
+export interface ModelCompareResponse {
+  items: ModelCompareEntry[];
+  missing_ids: string[];
+}
+
+// --- insights.py: shared answers ---
+
+export interface SharedAnswerCreate {
+  question: string;
+  answer: string;
+  response_language: string;
+  detected_language?: string | null;
+  citations: Citation[];
+  related_documents: RelatedDocument[];
+  retrieval_metadata: RetrievalMetadata;
+  provider_used: boolean;
+}
+
+export interface SharedAnswer {
+  id: string;
+  question: string;
+  answer: string;
+  response_language: string;
+  detected_language: string | null;
+  citations: Citation[];
+  related_documents: RelatedDocument[];
+  retrieval_metadata: RetrievalMetadata;
+  provider_used: boolean;
+  created_at: string;
+  share_path: string;
+}
+
+// --- insights.py: feedback analytics ---
+
+export interface FeedbackDaily {
+  date: string;
+  helpful: number;
+  not_helpful: number;
+  issue: number;
+}
+
+export interface FeedbackIssue {
+  question: string;
+  message: string | null;
+  created_at: string;
+  answer_reference: string | null;
+}
+
+export interface FeedbackAnalytics {
+  total: number;
+  by_type: Record<string, number>;
+  helpful_rate: number | null;
+  daily: FeedbackDaily[];
+  recent_issues: FeedbackIssue[];
 }

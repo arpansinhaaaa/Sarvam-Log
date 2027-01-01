@@ -165,6 +165,20 @@ it("offers a Website filter for the excluded website/SEO pages", async () => {
   expect(url).toBe("/api/updates?page=1&per_page=20&category=website");
 });
 
+it("links the RSS feed to the currently selected category", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([])));
+
+  render(<UpdatesPage />);
+  const defaultFeed = screen.getByRole("link", { name: "RSS feed for All updates" });
+  expect(defaultFeed).toHaveAttribute("href", "/api/rss.xml");
+
+  fireEvent.click(screen.getByRole("button", { name: "Changelog" }));
+  const filteredFeed = screen.getByRole("link", { name: "RSS feed for Changelog updates" });
+  expect(filteredFeed).toHaveAttribute("href", "/api/rss.xml?category=changelog");
+});
+
 it("offers a Legal filter for legal pages", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);

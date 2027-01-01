@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 
 import { Badge } from "../components/Badge";
@@ -185,6 +186,9 @@ export function ModelsPage() {
                 </option>
               ))}
             </select>
+            <Link to="/compare" className="btn-secondary">
+              Compare models
+            </Link>
           </div>
         </div>
       </PageHeader>

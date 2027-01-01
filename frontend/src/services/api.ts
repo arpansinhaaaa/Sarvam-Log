@@ -16,13 +16,24 @@ import type {
   ChangeItem,
   ChatRequest,
   ChatResponse,
+  DeprecationGuide,
+  DigestResponse,
+  ErrorCodeItem,
+  ErrorCodePage,
+  ExamplePage,
+  FeedbackAnalytics,
   FeedbackRequest,
   FeedbackResponse,
   HealthResponse,
+  ModelCompareResponse,
   ModelPage,
   Paged,
+  PricingPage,
+  SharedAnswer,
+  SharedAnswerCreate,
   SourceDetail,
   SourcePage,
+  StatsResponse,
   TranscribeResponse,
   TtsRequest,
   UpdateItem,
@@ -62,6 +73,8 @@ interface RequestOptions {
   body?: unknown;
   /** Multipart body (e.g. an audio upload); sent as-is without a JSON header. */
   formData?: FormData;
+  /** Extra request headers (e.g. X-Admin-Token for the admin analytics page). */
+  headers?: Record<string, string>;
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>): string {
@@ -104,7 +117,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   try {
     response = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",
-      headers: hasJsonBody ? { "Content-Type": "application/json" } : undefined,
+      headers: {
+        ...(hasJsonBody ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers ?? {}),
+      },
       body: hasFormData
         ? options.formData
         : hasJsonBody
@@ -291,4 +307,121 @@ export function getSource(id: string): Promise<SourceDetail> {
 
 export function submitFeedback(payload: FeedbackRequest): Promise<FeedbackResponse> {
   return request<FeedbackResponse>("/feedback", { method: "POST", body: payload });
+}
+
+// --- RSS feed URLs (pull-only; no email) ---
+
+/** Absolute or relative URL for the What's New RSS feed, carrying the category filter. */
+export function rssUpdatesUrl(category?: string): string {
+  const params = new URLSearchParams();
+  if (category && category !== "all") params.set("category", category);
+  const qs = params.toString();
+  return `${API_BASE}/rss.xml${qs ? `?${qs}` : ""}`;
+}
+
+/** URL for the Change Tracker RSS feed, carrying category and source filters. */
+export function rssChangesUrl(category?: string, source?: string): string {
+  const params = new URLSearchParams();
+  if (category && category !== "all") params.set("category", category);
+  if (source && source !== "all") params.set("source", source);
+  const qs = params.toString();
+  return `${API_BASE}/rss/changes.xml${qs ? `?${qs}` : ""}`;
+}
+
+// --- GET /api/stats ---
+
+export function getStats(): Promise<StatsResponse> {
+  return request<StatsResponse>("/stats");
+}
+
+// --- GET /api/digest ---
+
+export function getDigest(week?: string): Promise<DigestResponse> {
+  return request<DigestResponse>("/digest", { query: { week } });
+}
+
+// --- GET /api/deprecations ---
+
+export interface DeprecationsParams extends ListParams {
+  q?: string;
+}
+
+export function getDeprecations(params: DeprecationsParams = {}): Promise<Paged<DeprecationGuide>> {
+  return request<Paged<DeprecationGuide>>("/deprecations", {
+    query: { page: params.page, per_page: params.perPage, q: params.q },
+  });
+}
+
+// --- GET /api/pricing ---
+
+export interface PricingParams extends ListParams {
+  q?: string;
+  kind?: string;
+}
+
+export function getPricing(params: PricingParams = {}): Promise<PricingPage> {
+  return request<PricingPage>("/pricing", {
+    query: {
+      page: params.page,
+      per_page: params.perPage,
+      q: params.q,
+      kind: params.kind,
+    },
+  });
+}
+
+// --- GET /api/error-codes ---
+
+export function getErrorCodes(): Promise<ErrorCodePage> {
+  return request<ErrorCodePage>("/error-codes");
+}
+
+export function getErrorCode(code: number): Promise<ErrorCodeItem> {
+  return request<ErrorCodeItem>(`/error-codes/${code}`);
+}
+
+// --- GET /api/examples ---
+
+export interface ExamplesParams extends ListParams {
+  q?: string;
+  language?: string;
+  product?: string;
+}
+
+export function getExamples(params: ExamplesParams = {}): Promise<ExamplePage> {
+  return request<ExamplePage>("/examples", {
+    query: {
+      page: params.page,
+      per_page: params.perPage,
+      q: params.q,
+      language: params.language,
+      product: params.product,
+    },
+  });
+}
+
+// --- GET /api/models/compare ---
+
+export function compareModels(ids: string[]): Promise<ModelCompareResponse> {
+  return request<ModelCompareResponse>("/models/compare", {
+    query: { ids: ids.join(",") },
+  });
+}
+
+// --- POST /api/answers + GET /api/answers/{id} ---
+
+export function shareAnswer(payload: SharedAnswerCreate): Promise<SharedAnswer> {
+  return request<SharedAnswer>("/answers", { method: "POST", body: payload });
+}
+
+export function getSharedAnswer(id: string): Promise<SharedAnswer> {
+  return request<SharedAnswer>(`/answers/${encodeURIComponent(id)}`);
+}
+
+// --- GET /api/admin/feedback/analytics ---
+
+export function getFeedbackAnalytics(token: string): Promise<FeedbackAnalytics> {
+  return request<FeedbackAnalytics>("/admin/feedback/analytics", {
+    headers: { "X-Admin-Token": token },
+  });
 }

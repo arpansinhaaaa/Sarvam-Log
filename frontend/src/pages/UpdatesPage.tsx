@@ -13,7 +13,7 @@ import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMes
 import { Timestamp } from "../components/Timestamp";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePagedList } from "../hooks/usePagedList";
-import { getUpdates } from "../services/api";
+import { getUpdates, rssUpdatesUrl } from "../services/api";
 import { formatUtc, formatUtcDate, summaryKindLabel } from "../utils/format";
 import {
   UPDATE_CATEGORIES,
@@ -125,6 +125,16 @@ export function UpdatesPage() {
               );
             })}
           </div>
+          <p className="text-xs text-muted">
+            <a
+              href={rssUpdatesUrl(category)}
+              className="hl-link font-medium"
+              aria-label={`RSS feed for ${UPDATE_CATEGORY_LABELS[category]} updates`}
+            >
+              RSS feed
+            </a>{" "}
+            for this category (pull-only, no email).
+          </p>
         </div>
       </PageHeader>
 

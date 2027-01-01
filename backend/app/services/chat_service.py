@@ -32,6 +32,7 @@ from app.schemas.chat import (
 from app.services.answer_generation import AnswerGenerationService, is_insufficient_answer
 from app.services.citation_builder import build_citations
 from app.services.embeddings import EmbeddingService
+from app.services.insights import build_follow_up_questions, compute_confidence
 from app.services.language import detect_language, needs_translation
 from app.services.query_analysis import (
     MAX_ENTITY_TERMS,
@@ -264,6 +265,13 @@ class ChatService:
         if not sufficient:
             _log_timings(timings, t_total, question)
             answer = _ABSTENTION_TEXT.get(response_language, _ABSTENTION_TEXT["en-IN"])
+            metadata.confidence = compute_confidence(
+                sufficient=False,
+                evidence_count=0,
+                vector_top_score=vector_top,
+                keyword_hit_count=keyword_hits,
+                provider_used=False,
+            )
             return ChatResponse(
                 answer=answer,
                 detected_language=detected_language,
@@ -274,6 +282,7 @@ class ChatService:
                 conversation_id=request.conversation_id,
                 generated_at=datetime.now(timezone.utc),
                 provider_used=False,
+                follow_up_questions=build_follow_up_questions(question, [], [], search_terms),
             )
 
         evidence = select_evidence(
@@ -319,6 +328,13 @@ class ChatService:
             with contextlib.suppress(asyncio.CancelledError):
                 await related_task
             metadata.sufficient_evidence = False
+            metadata.confidence = compute_confidence(
+                sufficient=False,
+                evidence_count=0,
+                vector_top_score=vector_top,
+                keyword_hit_count=keyword_hits,
+                provider_used=False,
+            )
             _log_timings(timings, t_total, question)
             return ChatResponse(
                 answer=_ABSTENTION_TEXT.get(response_language, _ABSTENTION_TEXT["en-IN"]),
@@ -330,30 +346,42 @@ class ChatService:
                 conversation_id=request.conversation_id,
                 generated_at=datetime.now(timezone.utc),
                 provider_used=False,
+                follow_up_questions=build_follow_up_questions(question, [], [], search_terms),
             )
 
         citations = build_citations(answer, evidence)
         related = await related_task
+        metadata.confidence = compute_confidence(
+            sufficient=True,
+            evidence_count=len(evidence),
+            vector_top_score=vector_top,
+            keyword_hit_count=keyword_hits,
+            provider_used=True,
+        )
 
         _log_timings(timings, t_total, question)
 
+        related_documents = [
+            RelatedDocument(
+                document_id=r["id"],
+                title=r["title"] or "",
+                url=r["canonical_url"],
+                category=r["category"],
+                last_changed_at=r.get("last_changed_at"),
+            )
+            for r in related
+        ]
         return ChatResponse(
             answer=answer,
             detected_language=detected_language,
             response_language=response_language,
             citations=citations,
-            related_documents=[
-                RelatedDocument(
-                    document_id=r["id"],
-                    title=r["title"] or "",
-                    url=r["canonical_url"],
-                    category=r["category"],
-                    last_changed_at=r.get("last_changed_at"),
-                )
-                for r in related
-            ],
+            related_documents=related_documents,
             retrieval_metadata=metadata,
             conversation_id=request.conversation_id,
             generated_at=datetime.now(timezone.utc),
             provider_used=True,
+            follow_up_questions=build_follow_up_questions(
+                question, citations, related_documents, search_terms
+            ),
         )

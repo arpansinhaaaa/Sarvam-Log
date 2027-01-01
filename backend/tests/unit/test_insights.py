@@ -1,0 +1,188 @@
+"""Unit tests for the pure insight extractors and scoring helpers."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+
+from app.services.insights import (
+    build_follow_up_questions,
+    compute_confidence,
+    extract_deprecations,
+    extract_error_code_snippets,
+    extract_examples,
+    extract_pricing_entries,
+)
+from app.db.repositories.insights import parse_week
+
+
+def test_extract_deprecations_finds_item_date_replacement_and_code():
+    content = (
+        "# Changelog\n\n"
+        "## Deprecation\n\n"
+        "The `GET /v1/old` endpoint is deprecated and will be shut down on 2026-06-30. "
+        "Use `GET /v2/new` instead.\n\n"
+        "```python\nclient.get('/v2/new')\n```\n"
+    )
+    guides = extract_deprecations(
+        content,
+        title="Changelog",
+        url="https://docs.sarvam.ai/changelog/2026/12/21",
+        category="changelog",
+    )
+    assert len(guides) == 1
+    guide = guides[0]
+    assert guide.deprecated_item == "GET /v1/old"
+    assert guide.kind == "api"
+    assert guide.shutdown_date == date(2026, 6, 30)
+    assert guide.replacement == "GET /v2/new"
+    assert guide.code_changes == [("python", "client.get('/v2/new')")]
+
+
+def test_extract_deprecations_ignores_normal_content():
+    content = "# Overview\n\nThis page explains how to use the API.\n"
+    assert (
+        extract_deprecations(
+            content,
+            title="Overview",
+            url="https://docs.sarvam.ai/api/overview",
+            category="documentation",
+        )
+        == []
+    )
+
+
+def test_extract_deprecations_model_slug_and_month_date():
+    content = (
+        "# Sarvam-105B\n\n"
+        "## Sunset\n\n"
+        "This model is deprecated and will be retired on 31 December 2026. "
+        "Migrate to sarvam-105b-v2.\n"
+    )
+    guides = extract_deprecations(
+        content,
+        title="Sarvam-105B",
+        url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
+        category="model_doc",
+    )
+    assert len(guides) == 1
+    assert guides[0].deprecated_item == "sarvam-105b"
+    assert guides[0].kind == "model"
+    assert guides[0].shutdown_date == date(2026, 12, 31)
+    assert guides[0].replacement == "sarvam-105b-v2"
+
+
+def test_extract_pricing_entries_handles_tables_and_rate_limits():
+    content = (
+        "# Pricing\n\n"
+        "| Model | Price |\n"
+        "|---|---|\n"
+        "| Sarvam-105B | Rs 10 per 1M tokens |\n\n"
+        "## Limits\n\n"
+        "Rate limit: 100 requests per minute per key.\n"
+    )
+    entries = extract_pricing_entries(content)
+    kinds = {entry.kind for entry in entries}
+    assert "price" in kinds
+    assert "rate_limit" in kinds
+    price = next(entry for entry in entries if entry.kind == "price")
+    assert "Sarvam-105B" in price.value_text
+    assert "Rs 10 per 1M tokens" in price.value_text
+    rate = next(entry for entry in entries if entry.kind == "rate_limit")
+    assert "100 requests per minute" in rate.value_text
+
+
+def test_extract_error_code_snippets_matches_whole_code_only():
+    content = (
+        "# Errors\n\n"
+        "A missing key returns 401 Unauthorized.\n"
+        "Too many calls return 429 Too Many Requests.\n"
+        "The number 1401 is not an error code.\n"
+    )
+    snippets = extract_error_code_snippets(content, 401)
+    assert any("401 Unauthorized" in snippet for snippet in snippets)
+    assert all("1401" not in snippet for snippet in snippets)
+    assert extract_error_code_snippets(content, 429)
+
+
+def test_extract_examples_normalises_languages_and_keeps_heading():
+    content = (
+        "# API\n\n"
+        "## Chat\n\n"
+        "```python\nprint('hi')\n```\n\n"
+        "```js\nconsole.log('hi')\n```\n\n"
+        "```json\n{\"a\": 1}\n```\n"
+    )
+    examples = extract_examples(content)
+    assert [example.language for example in examples] == ["python", "javascript"]
+    assert examples[0].heading == "Chat"
+
+
+def test_compute_confidence_levels():
+    none = compute_confidence(
+        sufficient=False,
+        evidence_count=0,
+        vector_top_score=0.9,
+        keyword_hit_count=5,
+        provider_used=False,
+    )
+    assert none.level == "none"
+    assert none.score == 0.0
+
+    high = compute_confidence(
+        sufficient=True,
+        evidence_count=5,
+        vector_top_score=0.8,
+        keyword_hit_count=5,
+        provider_used=True,
+    )
+    assert high.level == "high"
+
+    medium = compute_confidence(
+        sufficient=True,
+        evidence_count=2,
+        vector_top_score=0.6,
+        keyword_hit_count=2,
+        provider_used=True,
+    )
+    assert medium.level == "medium"
+
+    low = compute_confidence(
+        sufficient=True,
+        evidence_count=1,
+        vector_top_score=0.1,
+        keyword_hit_count=0,
+        provider_used=True,
+    )
+    assert low.level == "low"
+
+
+def test_build_follow_up_questions_uses_related_docs_and_entities():
+    questions = build_follow_up_questions(
+        "What is Sarvam-105B?",
+        citations=[{"heading": "Context window"}],
+        related_documents=[{"title": "Token Factory overview"}],
+        entity_terms=["sarvam-105b"],
+    )
+    assert len(questions) == 3
+    assert len(set(questions)) == 3
+    assert all(question != "What is Sarvam-105B?" for question in questions)
+    assert any("Token Factory overview" in question for question in questions)
+
+
+def test_parse_week_handles_current_valid_and_invalid():
+    label, start, end = parse_week("2026-W52")
+    assert label == "2026-W52"
+    assert start == datetime(2026, 12, 21, tzinfo=timezone.utc)
+    assert end == datetime(2026, 12, 28, tzinfo=timezone.utc)
+
+    # Year rollover: 2027-W01 starts on 4 January 2027.
+    label, start, _end = parse_week("2027-W01")
+    assert label == "2027-W01"
+    assert start == datetime(2027, 1, 4, tzinfo=timezone.utc)
+
+    for bad in ("2026-52", "2026-W99", "nope"):
+        try:
+            parse_week(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"expected ValueError for {bad}")
