@@ -54,6 +54,28 @@ const ENDPOINTS: EndpointDef[] = [
 
 const SELECT_CLASS = "select-field rounded py-2 pl-3.5 pr-11 text-sm text-ink";
 
+const ENDPOINT_MODALITIES: Record<EndpointId, string[]> = {
+  chat: ["text"],
+  translate: ["translation"],
+  tts: ["tts", "speech"],
+};
+
+function isDeprecatedModel(model: ModelItem): boolean {
+  return /deprecat/i.test(
+    `${model.name} ${model.description ?? ""} ${model.capabilities.join(" ")}`,
+  );
+}
+
+/** Models that can actually serve the selected endpoint; deprecated models are excluded. */
+function modelsForEndpoint(endpointId: EndpointId, models: ModelItem[]): ModelItem[] {
+  const wanted = ENDPOINT_MODALITIES[endpointId];
+  const current = models.filter((model) => !isDeprecatedModel(model));
+  const matching = current.filter((model) =>
+    model.modalities.some((modality) => wanted.includes(modality.toLowerCase())),
+  );
+  return matching.length > 0 ? matching : current;
+}
+
 function readStoredKey(): string {
   try {
     return window.sessionStorage.getItem(KEY_STORAGE) ?? "";
@@ -105,6 +127,18 @@ export function PlaygroundPage() {
     () => ENDPOINTS.find((item) => item.id === endpointId) ?? ENDPOINTS[0],
     [endpointId],
   );
+  const availableModels = useMemo(
+    () => modelsForEndpoint(endpointId, models),
+    [endpointId, models],
+  );
+
+  // Keep the selected model valid for the endpoint (e.g. TTS models for TTS).
+  useEffect(() => {
+    if (availableModels.length === 0) return;
+    if (!availableModels.some((item) => item.model_id === model)) {
+      setModel(availableModels[0].model_id);
+    }
+  }, [availableModels, model]);
 
   useEffect(() => {
     let cancelled = false;
@@ -282,10 +316,10 @@ export function PlaygroundPage() {
                   onChange={(event) => selectModel(event.target.value)}
                   className={SELECT_CLASS}
                 >
-                  {models.length === 0 ? (
+                  {availableModels.length === 0 ? (
                     <option value={model}>{model}</option>
                   ) : (
-                    models.map((item) => (
+                    availableModels.map((item) => (
                       <option key={item.model_id} value={item.model_id}>
                         {item.model_id}
                       </option>

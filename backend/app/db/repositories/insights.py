@@ -55,6 +55,8 @@ from app.schemas.insights import (
 )
 from app.services.freshness import last_successful_sync_at
 from app.services.insights import (
+    _clean_markdown,
+    _looks_like_legal,
     extract_deprecations,
     extract_error_code_snippets,
     extract_examples,
@@ -534,15 +536,22 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
         )
     )
     deduped: list[DeprecationGuide] = []
-    by_key: dict[tuple, DeprecationGuide] = {}
+    by_key: dict[str, DeprecationGuide] = {}
     for guide in guides:
-        key = (
-            _dedupe_text(guide.deprecated_item),
-            guide.shutdown_date,
-            _dedupe_text(guide.replacement or ""),
-        )
+        # One card per deprecated item: merge every migration notice for the
+        # same model/API instead of repeating it across documents.
+        key = _dedupe_text(guide.deprecated_item)
         existing = by_key.get(key)
         if existing is not None:
+            if existing.shutdown_date is None and guide.shutdown_date is not None:
+                existing.shutdown_date = guide.shutdown_date
+            if not existing.replacement and guide.replacement:
+                existing.replacement = guide.replacement
+            if guide.summary and guide.summary not in existing.summary:
+                if len(guide.summary) > len(existing.summary):
+                    existing.summary = guide.summary
+                elif len(existing.summary) < 400:
+                    existing.summary = f"{existing.summary} {guide.summary}"[:400]
             if not existing.code_changes and guide.code_changes:
                 existing.code_changes = guide.code_changes
             continue
@@ -636,7 +645,9 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     deduped: list[PricingEntry] = []
     seen: set[tuple[str, str]] = set()
     for entry in entries:
-        key = (entry.kind, _dedupe_text(entry.value_text))
+        if _looks_like_legal(entry.value_text) or _looks_like_legal(entry.label):
+            continue
+        key = (_dedupe_text(entry.label), _dedupe_text(entry.value_text))
         if key in seen:
             continue
         seen.add(key)
@@ -925,13 +936,22 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
         needles = {model.model_id.lower(), model.name.lower()}
 
         def _lines(kind: str) -> list[str]:
-            lines = [
-                " · ".join(entry.cells) if entry.cells else entry.value_text
-                for entry in pricing
-                if entry.kind == kind
-                and any(needle in f"{entry.label} {entry.value_text}".lower() for needle in needles)
-            ]
-            return list(dict.fromkeys(line.replace("|", " ").strip() for line in lines if line))[:5]
+            lines: list[str] = []
+            for entry in pricing:
+                if entry.kind != kind:
+                    continue
+                if not any(
+                    needle in f"{entry.label} {entry.value_text}".lower() for needle in needles
+                ):
+                    continue
+                raw = " · ".join(entry.cells) if entry.cells else entry.value_text
+                cleaned = _clean_markdown(raw)
+                if not cleaned or _looks_like_legal(cleaned):
+                    continue
+                if len(cleaned) > 220:
+                    cleaned = cleaned[:217].rstrip() + "…"
+                lines.append(cleaned)
+            return list(dict.fromkeys(lines))[:5]
 
         price_lines = _lines("price")
         rate_lines = _lines("rate_limit")
@@ -962,6 +982,17 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
                 last_changed_at=model.last_changed_at,
             )
         )
+    # A line that appears for two or more models is a generic page note, not a
+    # model-specific fact: drop it from every column so the table stays clean.
+    line_counts: Counter[str] = Counter()
+    for item in items:
+        for line in [*item.pricing, *item.rate_limits]:
+            line_counts[_dedupe_text(line)] += 1
+    for item in items:
+        item.pricing = [line for line in item.pricing if line_counts[_dedupe_text(line)] == 1]
+        item.rate_limits = [
+            line for line in item.rate_limits if line_counts[_dedupe_text(line)] == 1
+        ]
     return ModelCompareOut(items=items, missing_ids=missing)
 
 

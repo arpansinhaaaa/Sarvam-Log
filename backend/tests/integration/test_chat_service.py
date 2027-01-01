@@ -290,6 +290,54 @@ async def test_english_chat_returns_grounded_answer_with_citations(db_session, i
     assert citation.evidence_id.startswith("E")
 
 
+async def test_pronoun_follow_up_uses_history_entities_for_retrieval(db_session, indexed_doc):
+    document, version = indexed_doc
+    await _seed_chunks(db_session, version)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/v2/embeddings":
+            body = json.loads(request.content)
+            n = len(body["input"])
+            # Orthogonal vectors: the follow-up itself matches nothing; only the
+            # history question's entities/keywords can retrieve the document.
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "model": "embeddinggemma-2",
+                    "data": [
+                        {"object": "embedding", "index": i, "embedding": orthogonal_embedding()}
+                        for i in range(n)
+                    ],
+                },
+            )
+        if path == "/v2/chat/completions":
+            return chat_response("It has a 128K context window [E1].")
+        return httpx.Response(404, json={"error": {"code": "not_found_error"}})
+
+    client = SarvamClient(api_key="k", transport=httpx.MockTransport(handler))
+    service = ChatService(db_session, sarvam_client=client)
+    from app.schemas.chat import ChatTurn
+
+    response = await service.answer(
+        ChatRequest(
+            question="How many voices does it have?",
+            response_language="en-IN",
+            history=[
+                ChatTurn(
+                    question="What is the Sarvam 105B context window?",
+                    answer="Sarvam 105B has a 128K context window [E1].",
+                )
+            ],
+        )
+    )
+
+    assert response.retrieval_metadata.sufficient_evidence is True
+    assert response.retrieval_metadata.evidence_count >= 1
+    assert response.citations
+
+
 async def test_hindi_question_uses_translation_for_retrieval(db_session, indexed_doc):
     document, version = indexed_doc
     await _seed_chunks(db_session, version)

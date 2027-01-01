@@ -273,6 +273,7 @@ body {
   .notepad-voice-btn,
   .search-field,
   .select-field,
+  button,
   button[aria-pressed] {
     min-height: 44px;
   }

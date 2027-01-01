@@ -245,7 +245,7 @@ def extract_deprecations(
         if not relevant_indices:
             continue
         matched_indices = relevant_indices
-        summary = " ".join(sentences[index] for index in matched_indices[:2])[:400]
+        summary = _clean_markdown(" ".join(sentences[index] for index in matched_indices[:2]))[:400]
         context_parts: list[str] = []
         for index in matched_indices:
             context_parts.append(sentences[index])
@@ -255,8 +255,13 @@ def extract_deprecations(
         item, kind = _deprecated_item(
             title, url, heading, body, category, f"{heading or ''} {context}"
         )
+        item = _clean_markdown(item)
         shutdown = _find_shutdown_date(context)
-        replacement = _find_replacement(context)
+        # Migration guidance often sits in a later sentence of the same section,
+        # not only next to the deprecation sentence.
+        replacement = _find_replacement(context) or _find_replacement(body)
+        if replacement:
+            replacement = _clean_markdown(replacement)
         code_changes = [
             ((language or "text").lower(), code.strip()[:2000])
             for language, code in _CODE_FENCE_RE.findall(body)
@@ -301,9 +306,35 @@ def _clean_markdown(text: str) -> str:
     """Strip markdown/HTML so table cells read as plain text."""
     text = _MD_LINK_RE.sub(lambda match: match.group(1), text)
     text = _HTML_TAG_RE.sub("", text)
+    # Escaped underscores/words from markdown (e.g. \\editor_flow\\) become plain.
+    text = re.sub(r"\\([A-Za-z_])", r"\1", text)
+    text = text.replace("\\", "")
     text = text.replace("`", "").replace("*", "").replace("__", "").replace("|", " ")
-    text = re.sub(r"^\s*(?:#{1,6}|>|[-+•])\s+", "", text)
+    # Strip leading blockquote/heading/list markers repeatedly (e.g. "> - item").
+    previous = None
+    while previous != text:
+        previous = text
+        text = re.sub(r"^\s*(?:#{1,6}|>|[-+•])\s*", "", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+_LEGAL_TEXT_RE = re.compile(
+    r"(\bEULA\b|\bend[- ]user\s+licen[cs]e\b|\blicen[cs]e\s+agreement\b|"
+    r"\bterms\s+and\s+conditions\b|\bgoverned\s+by\b|\blimitation\s+of\s+liability\b|"
+    r"\bwithout\s+warranty\b|\bintellectual\s+property\b)",
+    re.IGNORECASE,
+)
+
+_GENERIC_PRICING_LABEL_RE = re.compile(
+    r"^(related|related\s+links?|overview|introduction|contents|table\s+of\s+contents|"
+    r"see\s+also|further\s+reading|next\s+steps|summary)$|"
+    r"\boverview\b$",
+    re.IGNORECASE,
+)
+
+
+def _looks_like_legal(text: str) -> bool:
+    return bool(_LEGAL_TEXT_RE.search(text))
 
 
 @dataclass
@@ -334,6 +365,8 @@ def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
         if _TABLE_SEPARATOR_RE.match(line):
             continue
         cleaned = _clean_markdown(line)
+        if _looks_like_legal(cleaned):
+            continue
         has_digit = any(char.isdigit() for char in cleaned)
         is_rate = bool(_RATE_RE.search(cleaned)) and (has_digit or "limit" in cleaned.lower())
         is_price = bool(_PRICE_RE.search(cleaned)) and (has_digit or "free" in cleaned.lower())
@@ -350,6 +383,11 @@ def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
             label = heading[:80]
             value_text = cleaned[:400]
             entry_cells = []
+        # Drop navigation/overview rows that are not pricing facts.
+        if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
+            continue
+        if not any(char.isdigit() for char in value_text) and "free" not in value_text.lower():
+            continue
         if value_text in seen:
             continue
         seen.add(value_text)

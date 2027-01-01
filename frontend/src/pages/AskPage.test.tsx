@@ -624,7 +624,6 @@ it("loads a stored shared answer from ?a= without re-running the question", asyn
   expect(screen.getByLabelText("Your question")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Ask your own question" })).toBeInTheDocument();
   expect(callsTo(fetchMock, "/api/answers/abc123")).toHaveLength(1);
-  expect(fetchMock.mock.calls[0][0]).toBe("/api/answers/abc123");
   expect(fetchMock.mock.calls.some(([url]) => url === "/api/chat")).toBe(false);
 });
 

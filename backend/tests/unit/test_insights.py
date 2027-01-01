@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 
 from app.services.insights import (
+    _clean_markdown,
     build_follow_up_questions,
     compute_confidence,
     extract_deprecations,
@@ -285,6 +286,46 @@ def test_build_follow_up_questions_skips_generic_and_asked_headings():
         entity_terms=[],
     )
     assert questions == []
+
+
+def test_clean_markdown_strips_blockquotes_escapes_and_pipes():
+    assert _clean_markdown("> Deprecated Model: `sarvam-m` | old") == "Deprecated Model: sarvam-m old"
+    assert _clean_markdown("\\editor_flow\\ pricing") == "editor_flow pricing"
+    assert _clean_markdown("# - item") == "item"
+
+
+def test_extract_pricing_skips_related_overview_and_legal_rows():
+    content = (
+        "# Pricing\n\n"
+        "| Related | See pricing page |\n"
+        "| Boards API overview | 1 |\n"
+        "| Sarvam-105B | Rs 10 per 1M tokens |\n"
+        "This EULA governs use of the licence agreement and limitation of liability.\n"
+    )
+    entries = extract_pricing_entries(content)
+    labels = [entry.label for entry in entries]
+    assert "Related" not in labels
+    assert "Boards API overview" not in labels
+    assert any("Sarvam-105B" in label for label in labels)
+    assert all("EULA" not in entry.value_text for entry in entries)
+
+
+def test_extract_deprecations_finds_replacement_later_in_section():
+    content = (
+        "# Model\n\n"
+        "## Deprecation\n\n"
+        "Sarvam-M is deprecated and will be shut down on 2026-06-30.\n\n"
+        "Existing integrations should migrate to Sarvam-105B for chat workloads.\n"
+    )
+    guides = extract_deprecations(
+        content,
+        title="Sarvam-M",
+        url="https://docs.sarvam.ai/models/sarvam-m",
+        category="model_doc",
+    )
+    assert guides
+    assert guides[0].replacement is not None
+    assert "Sarvam-105B" in guides[0].replacement
 
 
 def test_parse_week_handles_current_valid_and_invalid():

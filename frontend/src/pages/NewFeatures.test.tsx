@@ -951,6 +951,54 @@ it("error code pills match the selected code on first load", async () => {
   );
 });
 
+it("error code pills and content stay in sync across sequential clicks", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const item = (code: number, title: string) => ({
+    code,
+    title,
+    cause: `Cause ${code}.`,
+    fix: `Fix ${code}.`,
+    retryable: code === 429,
+    python_code: `print(${code})`,
+    javascript_code: `console.log(${code})`,
+    sources: [],
+    last_verified_at: null,
+  });
+  const page: ErrorCodePage = {
+    codes: [401, 403, 429],
+    items: [item(401, "Unauthorized"), item(403, "Forbidden"), item(429, "Too Many Requests")],
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(
+    <MemoryRouter initialEntries={["/errors"]}>
+      <ErrorCodesPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "401 Unauthorized" })).toBeInTheDocument();
+  for (const [code, title] of [
+    [403, "Forbidden"],
+    [429, "Too Many Requests"],
+    [401, "Unauthorized"],
+  ] as const) {
+    fireEvent.click(screen.getByRole("button", { name: `${code} ${title}` }));
+    expect(await screen.findByRole("heading", { name: `${code} ${title}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `${code} ${title}` })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    for (const other of [401, 403, 429].filter((value) => value !== code)) {
+      const otherTitle = page.items.find((entry) => entry.code === other)?.title ?? "";
+      expect(screen.getByRole("button", { name: `${other} ${otherTitle}` })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    }
+  }
+});
+
 it("shows a loading state immediately while a search is being applied", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);

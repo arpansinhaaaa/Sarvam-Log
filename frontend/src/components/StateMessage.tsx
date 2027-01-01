@@ -135,6 +135,36 @@ export function ListSkeleton({
   );
 }
 
+/** Answer-shaped skeleton for Ask: matches the paper card so the layout does
+ * not jump when the real answer arrives. Screen readers get one announcement. */
+export function AnswerSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Searching the indexed knowledge base"
+      data-testid="answer-skeleton"
+      className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
+    >
+      <span className="sr-only">Searching the indexed knowledge base…</span>
+      <div className="flex items-center gap-2">
+        <div className="skeleton-line h-5 w-28 rounded-full" />
+        <div className="skeleton-line h-3 w-48" />
+      </div>
+      <div className="mt-4 space-y-2.5">
+        <div className="skeleton-line h-3 w-11/12" />
+        <div className="skeleton-line h-3 w-full" />
+        <div className="skeleton-line h-3 w-10/12" />
+        <div className="skeleton-line h-3 w-9/12" />
+      </div>
+      <div className="mt-5 space-y-2">
+        <div className="skeleton-line h-3 w-1/3" />
+        <div className="skeleton-line h-3 w-2/3" />
+      </div>
+    </div>
+  );
+}
+
 /** The stages a chat answer really goes through, in order. */
 const DEFAULT_LOADING_STEPS = [
   "checking the knowledge base…",

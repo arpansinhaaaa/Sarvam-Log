@@ -176,6 +176,13 @@ class ChatService:
                 for term in extract_entity_terms(translated_query):
                     if term.lower() not in {t.lower() for t in entity_terms}:
                         entity_terms.append(term)
+            # Pronoun follow-ups ("How many voices does it have?") name no
+            # entity; carry the previous question's entities into retrieval so
+            # the follow-up still gets coverage for the model/API being discussed.
+            if request.history:
+                for term in extract_entity_terms(request.history[-1].question):
+                    if term.lower() not in {t.lower() for t in entity_terms}:
+                        entity_terms.append(term)
             entity_terms = entity_terms[:MAX_ENTITY_TERMS]
 
             # Canonical spellings: questions misspell or simplify model names

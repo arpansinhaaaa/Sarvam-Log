@@ -28,6 +28,36 @@ function statusTone(status: ModelCompareEntry["status"]): "ok" | "warn" | "neutr
   return "neutral";
 }
 
+/** Capped list of lines with a Show more toggle so a long cell never becomes a wall of text. */
+function CompareLines({ lines }: { lines: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? lines : lines.slice(0, 3);
+  return (
+    <div>
+      <ul className="space-y-1">
+        {visible.map((line) => (
+          <li key={line} className="break-words font-mono text-xs">
+            {line}
+          </li>
+        ))}
+      </ul>
+      {lines.length > 3 ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-1 text-xs font-medium text-accent-text underline decoration-line-strong underline-offset-2"
+        >
+          {expanded ? "Show less" : `Show ${lines.length - 3} more`}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function rowDiffers(values: string[]): boolean {
+  return new Set(values).size > 1;
+}
+
 /** GET /api/models/compare — side-by-side comparison of 2 to 3 models. */
 export function ComparePage() {
   useSeo({
@@ -217,7 +247,7 @@ export function ComparePage() {
                 <tr>
                   <th
                     scope="col"
-                    className="sticky left-0 top-0 z-30 bg-surface-2 px-4 py-3 font-mono text-xs uppercase tracking-wide text-muted"
+                    className="sticky left-0 top-0 z-30 w-44 min-w-[11rem] bg-surface-2 px-4 py-3 font-mono text-xs uppercase tracking-wide text-muted"
                   >
                     Attribute
                   </th>
@@ -236,8 +266,8 @@ export function ComparePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                <tr className={rowDiffers(entries.map((entry) => entry.status)) ? "bg-accent/5" : undefined}>
+                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Status
                   </th>
                   {entries.map((entry) => (
@@ -278,8 +308,8 @@ export function ComparePage() {
                     </td>
                   ))}
                 </tr>
-                <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                <tr className={rowDiffers(entries.map((entry) => String(entry.context_window ?? ""))) ? "bg-accent/5" : undefined}>
+                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Context window
                   </th>
                   {entries.map((entry) => (
@@ -304,40 +334,28 @@ export function ComparePage() {
                     </td>
                   ))}
                 </tr>
-                <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                <tr className={rowDiffers(entries.map((entry) => entry.pricing.join("|"))) ? "bg-accent/5" : undefined}>
+                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Pricing
                   </th>
                   {entries.map((entry) => (
-                    <td key={entry.model_id} className="px-4 py-3 text-ink">
+                    <td key={entry.model_id} className="px-4 py-3 align-top text-ink">
                       {entry.pricing.length > 0 ? (
-                        <ul className="space-y-1">
-                          {entry.pricing.map((line) => (
-                            <li key={line} className="font-mono text-xs">
-                              {line}
-                            </li>
-                          ))}
-                        </ul>
+                        <CompareLines lines={entry.pricing} />
                       ) : (
                         <span className="text-muted">not documented</span>
                       )}
                     </td>
                   ))}
                 </tr>
-                <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                <tr className={rowDiffers(entries.map((entry) => entry.rate_limits.join("|"))) ? "bg-accent/5" : undefined}>
+                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Rate limits
                   </th>
                   {entries.map((entry) => (
-                    <td key={entry.model_id} className="px-4 py-3 text-ink">
+                    <td key={entry.model_id} className="px-4 py-3 align-top text-ink">
                       {entry.rate_limits.length > 0 ? (
-                        <ul className="space-y-1">
-                          {entry.rate_limits.map((line) => (
-                            <li key={line} className="font-mono text-xs">
-                              {line}
-                            </li>
-                          ))}
-                        </ul>
+                        <CompareLines lines={entry.rate_limits} />
                       ) : (
                         <span className="text-muted">not documented</span>
                       )}

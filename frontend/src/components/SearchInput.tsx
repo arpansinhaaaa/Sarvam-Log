@@ -9,7 +9,7 @@ interface SearchInputProps {
 /** Filtered search box for list pages. Debouncing is handled by the caller. */
 export function SearchInput({ id, label, placeholder, value, onChange }: SearchInputProps) {
   return (
-    <div className="relative max-w-full sm:max-w-md lg:max-w-xl">
+    <div className="relative w-full">
       <label htmlFor={id} className="sr-only">
         {label}
       </label>

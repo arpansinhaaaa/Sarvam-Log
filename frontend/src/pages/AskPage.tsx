@@ -2,7 +2,8 @@ import { Suspense, lazy, useEffect, useRef, useState, type MouseEvent } from "re
 import { Link, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
-import { EmptyMessage, ErrorMessage, LoadingSteps } from "../components/StateMessage";
+import { EmptyMessage, ErrorMessage, AnswerSkeleton } from "../components/StateMessage";
+import { FreshnessNotice } from "../components/FreshnessNotice";
 import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
 import { ListenControl } from "../components/ListenControl";
@@ -496,9 +497,11 @@ export function AskPage() {
         Audio is processed by Sarvam AI and is not stored by Sarvam Log.
       </p>
 
+      <FreshnessNotice />
+
       <div aria-live="polite" className="mt-8">
         {loading || sharedLoading ? (
-          <LoadingSteps />
+          <AnswerSkeleton />
         ) : error ? (
           <ErrorMessage
             error={error}
@@ -512,7 +515,7 @@ export function AskPage() {
             transition={{ duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
           >
-            <div className="sticky top-20 z-20 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-2 py-1.5">
+            <div className="sticky top-20 z-30 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border-b border-paper-line bg-paper px-2 py-1.5 shadow-sm">
               <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">
                 {sharedView ? "Shared answer" : `You asked${askedAsFollowUp ? " · follow-up" : ""}`}
               </p>

@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { Badge, type Tone } from "../components/Badge";
 import { ExternalLink } from "../components/ExternalLink";
 import { KnowledgeFreshness } from "../components/KnowledgeFreshness";
+import { FreshnessNotice } from "../components/FreshnessNotice";
 import { ListingToolbar, type ActiveFilterChip } from "../components/ListingToolbar";
 import { MarkdownText } from "../components/MarkdownText";
 import { useSeo } from "../components/Seo";
@@ -121,6 +122,8 @@ export function UpdatesPage() {
         title="What's New"
         description="Newly discovered and recently changed Sarvam AI content, detected by the knowledge crawler. Summaries are labelled by how they were produced."
       />
+
+      <FreshnessNotice />
 
       <ListingToolbar
         activeFilters={activeFilters}

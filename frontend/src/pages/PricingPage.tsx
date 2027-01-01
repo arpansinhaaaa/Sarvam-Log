@@ -69,6 +69,15 @@ export function PricingPage() {
   }
   const hasFilters = activeFilters.length > 0;
 
+  // Group rows by model/API label so a long flat list reads as sections.
+  const groups: { label: string; items: PricingEntry[] }[] = [];
+  for (const entry of list.items) {
+    const label = entry.label || "Other";
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(entry);
+    else groups.push({ label, items: [entry] });
+  }
+
   function handleClearAll() {
     clearAll();
     setSearch("");
@@ -163,55 +172,62 @@ export function PricingPage() {
         />
       ) : (
         <>
-          <ul className="space-y-4">
-            {list.items.map((entry, index) => (
-              <motion.li
-                key={entry.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.15,
-                  ease: [0.16, 1, 0.3, 1],
-                  delay: Math.min(index * 0.02, 0.16),
-                }}
-                className="rounded-xl border border-line bg-surface p-5 shadow-soft"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={entry.kind === "rate_limit" ? "accent" : "ok"}>
-                    {entry.kind === "rate_limit" ? "rate limit" : "price"}
-                  </Badge>
-                  {entry.label ? (
-                    <span className="font-display text-base font-[460] text-ink">{entry.label}</span>
-                  ) : null}
-                </div>
-                {entry.cells && entry.cells.length > 1 ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {entry.cells.map((cell, cellIndex) => (
-                      <span
-                        key={`${entry.id}-${cellIndex}`}
-                        className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-xs leading-relaxed text-ink"
-                      >
-                        {cell}
+          {groups.map((group) => (
+            <section key={group.label} className="mb-6">
+              <h2 className="mb-2 font-display text-lg font-[460] text-ink">{group.label}</h2>
+              <ul className="space-y-4">
+                {group.items.map((entry, index) => (
+                  <motion.li
+                    key={entry.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.15,
+                      ease: [0.16, 1, 0.3, 1],
+                      delay: Math.min(index * 0.02, 0.16),
+                    }}
+                    className="rounded-xl border border-line bg-surface p-5 shadow-soft"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={entry.kind === "rate_limit" ? "accent" : "ok"}>
+                        {entry.kind === "rate_limit" ? "rate limit" : "price"}
+                      </Badge>
+                      {entry.label ? (
+                        <span className="font-display text-base font-[460] text-ink">
+                          {entry.label}
+                        </span>
+                      ) : null}
+                    </div>
+                    {entry.cells && entry.cells.length > 1 ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {entry.cells.map((cell, cellIndex) => (
+                          <span
+                            key={`${entry.id}-${cellIndex}`}
+                            className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-xs leading-relaxed text-ink"
+                          >
+                            {cell}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 break-words font-mono text-sm leading-relaxed text-ink">
+                        {entry.value_text}
+                      </p>
+                    )}
+                    <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-faint">
+                      <span>Source: {entry.source_title}</span>
+                      <span>
+                        Last verified: <Timestamp value={entry.last_verified_at} />
                       </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 break-words font-mono text-sm leading-relaxed text-ink">
-                    {entry.value_text}
-                  </p>
-                )}
-                <p className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-faint">
-                  <span>Source: {entry.source_title}</span>
-                  <span>
-                    Last verified: <Timestamp value={entry.last_verified_at} />
-                  </span>
-                  <ExternalLink href={entry.url} className="ml-auto hl-link text-xs">
-                    View original source
-                  </ExternalLink>
-                </p>
-              </motion.li>
-            ))}
-          </ul>
+                      <ExternalLink href={entry.url} className="ml-auto hl-link text-xs">
+                        View original source
+                      </ExternalLink>
+                    </p>
+                  </motion.li>
+                ))}
+              </ul>
+            </section>
+          ))}
           <Pagination
             page={list.page}
             perPage={PER_PAGE}
