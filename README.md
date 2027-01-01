@@ -24,7 +24,7 @@
 [![RSS](https://img.shields.io/badge/RSS-Changes-FF8C00?logo=rss&logoColor=white)](https://sarvamlog.mrsinhaaaa.in/api/rss/changes.xml)
 [![Case Study](https://img.shields.io/badge/Case_Study-Read_the_build_story-8B5CF6)](https://sarvamlog.mrsinhaaaa.in/case-study)
 [![Weekly Digest](https://img.shields.io/badge/Weekly_Digest-Top_changes-0EA5E9)](https://sarvamlog.mrsinhaaaa.in/digest)
-[![Tests](https://img.shields.io/badge/Tests-270_backend_90_frontend-2EA44F)](https://github.com/arpansinhaaaa/Sarvam-Log)
+[![Tests](https://img.shields.io/badge/Tests-284_backend_115_frontend-2EA44F)](https://github.com/arpansinhaaaa/Sarvam-Log)
 [![Migrations](https://img.shields.io/badge/Alembic-0003_shared__answers-6BA539)](backend/alembic/versions)
 
 [**Live site**](https://sarvamlog.mrsinhaaaa.in/) · [**Repository**](https://github.com/arpansinhaaaa/Sarvam-Log) · [**Case study**](https://sarvamlog.mrsinhaaaa.in/case-study) · [**Weekly digest**](https://sarvamlog.mrsinhaaaa.in/digest) · [**RSS**](https://sarvamlog.mrsinhaaaa.in/api/rss.xml) · [**Contributing**](#contributing)
@@ -65,13 +65,14 @@ It is built as an open, inspectable system: a FastAPI backend, a React frontend,
 
 Ask a developer question in natural language and get an answer grounded in retrieved evidence. Grounded answers carry inline `[E1]`, `[E2]` markers that map to real citations, and the backend refuses to guess when the indexed sources do not contain enough information.
 
-- Suggested starter questions
+- First viewport: three paths (**Ask with citations**, **Track changes**, **Compare models**), a live stats strip with the last sync time, and one row of demo question chips
+- Sticky answer actions: **Share answer**, **Copy link**, **New conversation**
 - Session history kept in your browser (last 8 questions)
 - Collapsible **Sources (N)** panel with titles, sections, snippets, versions and timestamps
-- Related documents for further reading
-- Confidence indicator with a plain-language reason
-- Follow-up question suggestions
-- **Share answer** — stores the answer anonymously and copies a `/?a=<id>` link
+- Related documents for further reading (title match or two body terms; generic and legal pages skipped)
+- Confidence badge with a plain-language reason at the top of the answer
+- Follow-up question chips built only from cited section headings and the entity you asked about
+- **Share answer** — stores the answer anonymously and copies a `/?a=<id>` link; shared views are labelled and keep the follow-up composer
 - Helpful / Not helpful / Report an issue feedback
 
 </td>
@@ -307,7 +308,7 @@ Admin-only view of answer feedback.
 
 | Route | Page | What it shows |
 |---|---|---|
-| `/` | **Ask** | Question composer, language pills, voice input, grounded answer, Listen control, citations, related documents, confidence, follow-ups, share link, feedback |
+| `/` | **Ask** | Question composer, language pills, voice input, first-viewport paths, live stats strip, demo question chips, grounded answer with sticky actions, Listen control, citations, related documents, confidence badge, follow-up chips, share link, feedback |
 | `/updates` | **What's New** | Timeline of new, updated and released documents, category filters, RSS link |
 | `/models` | **Models** | Model catalogue with modality, language, context and sort filters |
 | `/apis` | **APIs** | API documentation, endpoints, collapsible code examples, product and method filters |
@@ -394,6 +395,13 @@ Indic questions are translated to English for retrieval when needed, while the a
 | **Infrastructure** | Vercel Services (one project, `frontend` and `backend` services), GitHub Actions scheduled ingestion, optional Redis for a shared rate-limit window |
 | **Testing** | pytest and pytest-asyncio with mocked providers, Vitest and Testing Library |
 
+### Visual system
+
+- **Cream Notepad is intentional.** The Windows 95 Notepad composer on the Ask page is a deliberate signature element and stays light in both themes, as do the cream `.paper` answer and citation cards.
+- **Search bars and dropdowns are borderless.** Search inputs are pill-shaped (`rounded-full`), dropdowns use a CSS chevron with right padding so the arrow never sits against the edge, and both use a field fill close to the page background with a soft focus ring instead of a border.
+- **One card and control pattern.** Cards use `rounded-xl border border-line bg-surface p-5 shadow-soft`, actions use `btn-primary` / `btn-secondary`, and status labels use the shared `Badge` tones.
+- **Accessibility.** Visible amber focus rings, `aria-pressed` kept in sync with visual pill state, polite live regions for copy and result feedback, 44px touch targets on coarse pointers, and reduced-motion support for CSS and Motion animations.
+
 ---
 
 ## Who it is for
@@ -479,8 +487,8 @@ Sarvam Log is designed to be honest about what it knows:
 5. **Abstention** — if evidence is insufficient, the backend returns a localized "I could not find sufficient information" answer instead of guessing, and marks `provider_used: false`.
 6. **Grounded generation** — `sarvam-105b` receives a strict system prompt and must answer only from the supplied evidence.
 7. **Backend-built citations** — every citation carries source title, URL, heading, document and version IDs, version number, timestamps and a snippet.
-8. **Confidence and follow-ups** — the response carries a deterministic confidence level and reason, plus follow-up prompts built from the answer's own citations and entities.
-9. **Related documents** — the response also surfaces related indexed documents for further reading.
+8. **Confidence and follow-ups** — the response carries a deterministic confidence level and reason, plus follow-up prompts built only from the answer's cited section headings and the entity the question names.
+9. **Related documents** — the response also surfaces related indexed documents for further reading; a candidate needs a title match or at least two distinct body terms, and generic hub or legal pages are skipped.
 
 ---
 
@@ -577,7 +585,7 @@ npm run test
 npm run build
 ```
 
-Current suite: **270 backend tests** and **90 frontend tests**.
+Current suite: **284 backend tests** and **115 frontend tests**.
 
 ### Run the evaluation benchmark
 
