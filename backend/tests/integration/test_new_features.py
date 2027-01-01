@@ -656,6 +656,148 @@ async def test_examples_dedupe_across_docs_and_counts(client, db_session, seeded
     assert body["facets"]["language_counts"]["bash"] == 1
 
 
+async def test_error_snippets_clean_markdown_and_dedupe_across_docs(
+    client, db_session, seeded
+):
+    docs_source = seeded["docs_source"]
+    for index in (1, 2):
+        await _add_doc(
+            db_session,
+            docs_source,
+            url=f"https://docs.sarvam.ai/api/errors-{index}",
+            title=f"Errors {index}",
+            category="documentation",
+            content=(
+                "# Errors\n\n"
+                "### Unauthorized (401)\n\n"
+                "| 401 | Unauthorized | Missing key |\n"
+            ),
+        )
+    await db_session.commit()
+
+    body = client.get("/api/error-codes/401").json()
+    snippets = [source["snippet"] for source in body["sources"]]
+    assert snippets
+    assert all(not snippet.startswith("#") for snippet in snippets)
+    assert all("|" not in snippet for snippet in snippets)
+    assert len(snippets) == len(set(snippets))
+    assert any("401 · Unauthorized · Missing key" in snippet for snippet in snippets)
+
+
+async def test_pricing_rejects_heading_labels_and_eula_rows(client, db_session, seeded):
+    docs_source = seeded["docs_source"]
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/pricing-raw",
+        title="Pricing raw",
+        category="documentation",
+        content=(
+            "# Pricing\n\n"
+            "## Pricing\n\n"
+            "| Boards API overview | 1 |\n"
+            "| Related | See pricing page |\n"
+            "| Sarvam-105B | Rs 10 per 1M tokens |\n\n"
+            "This EULA governs use of the licence agreement and limitation of liability.\n"
+        ),
+    )
+    await db_session.commit()
+
+    body = client.get("/api/pricing").json()
+    labels = [item["label"] for item in body["items"]]
+    values = [item["value_text"] for item in body["items"]]
+    assert "Pricing" not in labels
+    assert "Boards API overview" not in labels
+    assert "Related" not in labels
+    assert all("##" not in label for label in labels)
+    assert all("|" not in value for value in values)
+    assert all("EULA" not in value for value in values)
+
+
+async def test_deprecations_parse_model_replacements_and_ignore_other_models(
+    client, db_session, seeded
+):
+    docs_source = seeded["docs_source"]
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/models/bulbul-v1",
+        title="Bulbul v1",
+        category="model_doc",
+        content=(
+            "# Bulbul v1\n\n"
+            "## Deprecation\n\n"
+            "Bulbul v1 is deprecated and will be shut down on 2026-06-30. "
+            "Migrate to bulbul:v2.\n"
+        ),
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/models/saarika",
+        title="Saarika",
+        category="model_doc",
+        content=(
+            "# Saarika\n\n"
+            "## Deprecation\n\n"
+            "Saarika is deprecated. Migrate to using saarika:v2.\n"
+        ),
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/models/sarvam-105b",
+        title="Sarvam-105B",
+        category="model_doc",
+        content=(
+            "# Sarvam-105B\n\n"
+            "## Deprecations\n\n"
+            "Sarvam-M is deprecated and will be shut down on 2026-06-30. "
+            "Migrate to Sarvam-105B.\n"
+        ),
+    )
+    await db_session.commit()
+
+    items = client.get("/api/deprecations").json()["items"]
+    by_item = {item["deprecated_item"]: item for item in items}
+    assert by_item["bulbul-v1"]["replacement"] == "bulbul:v2"
+    assert by_item["saarika"]["replacement"] == "saarika:v2"
+    assert "sarvam-105b" not in by_item
+    assert all("|" not in item["summary"] for item in items)
+
+
+async def test_examples_dedupe_whitespace_and_comment_variants(client, db_session, seeded):
+    docs_source = seeded["docs_source"]
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/api-guides-tutorials/chat/example-2",
+        title="Chat guide 2",
+        category="documentation",
+        content="# Chat\n\n```python\nprint(\"hello\")   \n\n```\n",
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/api-guides-tutorials/chat/example-3",
+        title="Chat guide 3",
+        category="documentation",
+        content=(
+            "# Chat\n\n"
+            "```python\n"
+            "# same example with a comment\n"
+            "print(\"hello\")\n"
+            "```\n"
+        ),
+    )
+    await db_session.commit()
+
+    body = client.get("/api/examples").json()
+    python_examples = [item for item in body["items"] if item["language"] == "python"]
+    assert len(python_examples) == 2
+    assert sum(1 for item in python_examples if 'print("hello")' in item["code"]) == 1
+
+
 async def test_sources_summary_health_and_zero_doc(client, db_session, seeded):
     now = datetime.now(timezone.utc)
     docs_source = seeded["docs_source"]

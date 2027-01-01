@@ -9,6 +9,7 @@ no hardcoded Sarvam facts — the repository layer attaches source metadata.
 from __future__ import annotations
 
 import re
+import textwrap
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -87,12 +88,37 @@ _DEADLINE_RE = re.compile(
     re.IGNORECASE,
 )
 _REPLACEMENT_PATTERNS = [
-    re.compile(r"replaced\s+by\s+`?([A-Za-z0-9][A-Za-z0-9._\-/ ]{1,80}?)(?:`|\s|$)", re.IGNORECASE),
-    re.compile(r"use\s+`?([A-Za-z0-9][A-Za-z0-9._\-/ ]{1,80}?)`?\s+instead", re.IGNORECASE),
-    re.compile(r"migrate\s+to\s+`?([A-Za-z0-9][A-Za-z0-9._\-/ ]{1,80}?)(?:`|\s|$)", re.IGNORECASE),
-    re.compile(r"switch\s+to\s+`?([A-Za-z0-9][A-Za-z0-9._\-/ ]{1,80}?)(?:`|\s|$)", re.IGNORECASE),
-    re.compile(r"recommend(?:ed|s|ing)?\s+`?([A-Za-z0-9][A-Za-z0-9._\-/ ]{1,80}?)(?:`|\s|$)", re.IGNORECASE),
+    re.compile(
+        r"replaced\s+by\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
+        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"use\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?\s+instead",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"migrat(?:e|ing)\s+to\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
+        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"switch(?:ing)?\s+to\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
+        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"recommend(?:ed|s|ing)?\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
+        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
+        re.IGNORECASE,
+    ),
 ]
+_REPLACEMENT_STOPWORDS = {
+    "using", "use", "the", "a", "an", "to", "please", "instead", "migrate",
+    "migrating", "switch", "switching", "it", "them", "this", "that", "these",
+    "those", "new", "latest", "model", "api", "endpoint", "version", "and",
+    "or", "for", "with", "in", "on",
+}
 
 
 @dataclass
@@ -160,16 +186,61 @@ def _find_shutdown_date(text: str) -> date | None:
     return candidates[0][1]
 
 
+def _clean_replacement_candidate(value: str) -> str:
+    value = re.split(r"[.;,\n(]", value)[0]
+    value = re.split(r"\s+(?:for|to|with|in|on|and)\s+", value, maxsplit=1)[0]
+    value = value.strip(" -:`")
+    words = value.split()
+    while words and words[0].lower().strip("`") in _REPLACEMENT_STOPWORDS:
+        words.pop(0)
+    return " ".join(words).strip(" -:`")[:80]
+
+
+def _is_valid_replacement(value: str) -> bool:
+    """Only accept a model id or endpoint, never a stray English word."""
+    if len(value) < 3 or len(value) > 80:
+        return False
+    if value.lower() in _REPLACEMENT_STOPWORDS:
+        return False
+    if re.match(r"^(GET|POST|PUT|PATCH|DELETE)\s+/", value):
+        return True
+    if not re.search(r"[A-Za-z]", value):
+        return False
+    # Model ids carry a digit or a separator (bulbul:v2, sarvam-105b-v2,
+    # sarvam-translate:v1, embeddinggemma-2); plain words such as "using" do not.
+    if not re.search(r"[0-9]|[:/._-]", value):
+        return False
+    if len(value.split()) > 2:
+        return False
+    return True
+
+
 def _find_replacement(text: str) -> str | None:
     for pattern in _REPLACEMENT_PATTERNS:
-        match = pattern.search(text)
-        if not match:
-            continue
-        value = re.split(r"[.;,\n(]| for | to | with | in ", match.group(1))[0]
-        value = value.strip(" -:")[:80]
-        if len(value) >= 2:
-            return value
+        for match in pattern.finditer(text):
+            value = _clean_replacement_candidate(match.group(1))
+            if _is_valid_replacement(value):
+                return value
     return None
+
+
+def _mentions_only_as_target(lowered_sentence: str, needles: set[str]) -> bool:
+    """True when the model name appears only after a migration phrase."""
+    positions = [
+        lowered_sentence.find(needle)
+        for needle in needles
+        if needle and needle in lowered_sentence
+    ]
+    if not positions:
+        return False
+    prefix = lowered_sentence[: min(positions)]
+    return bool(
+        re.search(
+            r"(?:migrat(?:e|ing)\s+to|switch(?:ing)?\s+to|replaced\s+by|use|using|"
+            r"recommend(?:ed|s|ing)?)\s*`?\s*$",
+            prefix,
+        )
+    )
 
 
 def _deprecated_item(
@@ -230,14 +301,28 @@ def extract_deprecations(
         if not matched_indices:
             continue
         # Subject relevance: a model doc only deprecates the model when the
-        # sentence names the model (or says "model"); an API doc only when it
-        # names the endpoint/API. Parameter notices were already filtered out.
+        # sentence names this model (or says "this model"); an API doc only when
+        # it names the endpoint/API. Parameter notices were already filtered out.
         relevant_indices: list[int] = []
+        own_needles = {slug, title.lower(), (heading or "").lower()}
+        own_needles.discard("")
         for index in matched_indices:
             sentence = sentences[index]
             if is_model_doc:
-                needles = {slug, title.lower(), (heading or "").lower(), "model"}
-                if not any(needle and needle in sentence.lower() for needle in needles):
+                lowered = sentence.lower()
+                mentions_own = any(needle in lowered for needle in own_needles)
+                mentions_this_model = bool(
+                    re.search(r"\b(?:this|the)\s+model\b", lowered)
+                )
+                if not mentions_own and not mentions_this_model:
+                    continue
+                # "Migrate to Sarvam-105B" names the replacement, not the
+                # deprecated model: never attach another model's notice here.
+                if (
+                    mentions_own
+                    and not mentions_this_model
+                    and _mentions_only_as_target(lowered, own_needles)
+                ):
                     continue
             elif is_api_doc and not heading_hit and not _API_MENTION_RE.search(sentence):
                 continue
@@ -245,7 +330,11 @@ def extract_deprecations(
         if not relevant_indices:
             continue
         matched_indices = relevant_indices
-        summary = _clean_markdown(" ".join(sentences[index] for index in matched_indices[:2]))[:400]
+        summary = clean_card_text(
+            " ".join(sentences[index] for index in matched_indices[:2])
+        )[:400]
+        if is_legal_or_eula(summary):
+            summary = ""
         context_parts: list[str] = []
         for index in matched_indices:
             context_parts.append(sentences[index])
@@ -255,13 +344,17 @@ def extract_deprecations(
         item, kind = _deprecated_item(
             title, url, heading, body, category, f"{heading or ''} {context}"
         )
-        item = _clean_markdown(item)
+        item = clean_deprecated_item(item)
+        if not item:
+            continue
         shutdown = _find_shutdown_date(context)
         # Migration guidance often sits in a later sentence of the same section,
         # not only next to the deprecation sentence.
         replacement = _find_replacement(context) or _find_replacement(body)
         if replacement:
-            replacement = _clean_markdown(replacement)
+            replacement = clean_card_text(replacement)
+            if not _is_valid_replacement(replacement):
+                replacement = None
         code_changes = [
             ((language or "text").lower(), code.strip()[:2000])
             for language, code in _CODE_FENCE_RE.findall(body)
@@ -286,55 +379,146 @@ def extract_deprecations(
 
 # --- Pricing and rate limits ---
 
-_PRICE_RE = re.compile(
-    r"(₹|\$|€|\bRs\.?\b|\bINR\b|\bUSD\b|\bprice\b|\bpricing\b|\bcost\b|"
+_PRICE_VALUE_RE = re.compile(
+    r"(₹\s*\d|\$\s*\d|€\s*\d|\bRs\.?\s*\d|\bINR\s*\d|\bUSD\s*\d|"
+    r"\b\d+(?:\.\d+)?\s*(?:₹|Rs\.?|INR|USD|\$|€)|"
     r"\bper\s+1[KkMm]\b|\bper\s+1,?000\b|\bper\s+token\b|\bper\s+character\b|"
-    r"\bper\s+minute\b|\bper\s+hour\b|\bcredits?\b|\bfree\s+tier\b)",
+    r"\bper\s+minute\b|\bper\s+hour\b|\bper\s+request\b|\bcredits?\b|"
+    r"\bfree\s+(?:tier|plan|credits?|usage)\b)",
     re.IGNORECASE,
 )
-_RATE_RE = re.compile(
-    r"(\brate\s*limit\w*|\brequests?\s+per\b|\brpm\b|\brps\b|\bqps\b|\bconcurren\w*|"
-    r"\bper\s+second\b|\bper\s+minute\b|\bthrottl\w*|\b429\b)",
+_RATE_VALUE_RE = re.compile(
+    r"(\b\d[\d,]*\s*(?:requests?|calls?|rpm|rps|qps|concurrent|per\s+(?:second|minute|hour|day))\b|"
+    r"\b(?:rpm|rps|qps)\s*[:=]?\s*\d|\bconcurren\w*\s*(?:requests?|calls?)?\s*[:=]?\s*\d|"
+    r"\brate\s*limit\w*\s*[:=]?\s*\d|\b429\b)",
     re.IGNORECASE,
 )
 _TABLE_SEPARATOR_RE = re.compile(r"^\|?[\s:\-|]+\|?$")
+_TABLE_SEPARATOR_LINE_RE = re.compile(r"^\s*\|?[\s:\-|]+\|?\s*$")
+_HEADING_PREFIX_RE = re.compile(r"^\s*#{1,6}\s*")
+_LIST_PREFIX_RE = re.compile(r"^\s*(?:>|[-+•])\s*")
 _MD_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
-def _clean_markdown(text: str) -> str:
-    """Strip markdown/HTML so table cells read as plain text."""
+def clean_card_text(text: str) -> str:
+    """Shared cleaning pipeline for every card/cell surface.
+
+    Strips Markdown headings, blockquotes, list markers, emphasis, backticks,
+    links/images, HTML tags, table separator rows and pipe characters, then
+    collapses whitespace. Never leaves raw "##", "###" or "|" in card text.
+    """
+    if not text:
+        return ""
     text = _MD_LINK_RE.sub(lambda match: match.group(1), text)
     text = _HTML_TAG_RE.sub("", text)
     # Escaped underscores/words from markdown (e.g. \\editor_flow\\) become plain.
     text = re.sub(r"\\([A-Za-z_])", r"\1", text)
     text = text.replace("\\", "")
-    text = text.replace("`", "").replace("*", "").replace("__", "").replace("|", " ")
-    # Strip leading blockquote/heading/list markers repeatedly (e.g. "> - item").
-    previous = None
-    while previous != text:
-        previous = text
-        text = re.sub(r"^\s*(?:#{1,6}|>|[-+•])\s*", "", text)
-    return re.sub(r"\s+", " ", text).strip()
+    # Drop table separator rows entirely.
+    text = "\n".join(
+        line for line in text.splitlines() if not _TABLE_SEPARATOR_LINE_RE.match(line)
+    )
+    # Strip heading/list/blockquote markers at the start of every line.
+    lines: list[str] = []
+    for line in text.splitlines():
+        previous = None
+        while previous != line:
+            previous = line
+            line = _HEADING_PREFIX_RE.sub("", line)
+            line = _LIST_PREFIX_RE.sub("", line)
+        lines.append(line)
+    text = " ".join(lines)
+    text = text.replace("`", "").replace("*", "").replace("__", "").replace("~", "")
+    # Pipes become a separator, never raw table syntax.
+    text = text.replace("|", " · ")
+    text = re.sub(r"(?:\s*·\s*){2,}", " · ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text.strip(" ·")
+
+
+# Backwards-compatible alias used by existing callers/tests.
+_clean_markdown = clean_card_text
+
+
+def normalise_for_dedupe(text: str) -> str:
+    """Lowercase, cleaned, punctuation-free key for duplicate detection."""
+    cleaned = clean_card_text(text).lower()
+    return re.sub(r"[^a-z0-9]+", " ", cleaned).strip()
+
+
+def normalise_label(label: str) -> str:
+    """Normalised group label, ignoring trailing generic words."""
+    key = normalise_for_dedupe(label)
+    return re.sub(r"\b(model|api|pricing|price|cost)\b$", "", key).strip()
+
+
+def clean_deprecated_item(item: str) -> str:
+    """Clean a deprecated item label and drop a "(deprecated)" marker."""
+    cleaned = clean_card_text(item)
+    cleaned = re.sub(
+        r"\s*\((?:deprecated|sunset|retired|end[- ]of[- ]life)\)\s*",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" -:·")
+    return cleaned[:120]
+
+
+def normalise_code(code: str) -> str:
+    """Normalise a code block for duplicate detection (indent/blank lines)."""
+    text = textwrap.dedent(code.replace("\r\n", "\n").replace("\r", "\n")).strip()
+    lines = [line.rstrip() for line in text.splitlines()]
+    out: list[str] = []
+    blank = False
+    for line in lines:
+        if not line.strip():
+            if not blank:
+                out.append("")
+            blank = True
+        else:
+            out.append(line)
+            blank = False
+    return "\n".join(out).strip()
+
+
+def code_fingerprint(code: str) -> str:
+    """Comment-insensitive fingerprint so the same snippet is shown once."""
+    lines: list[str] = []
+    for line in normalise_code(code).splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#") or stripped.startswith("//"):
+            continue
+        collapsed = re.sub(r"\s+", " ", line).strip()
+        if collapsed:
+            lines.append(collapsed)
+    return "\n".join(lines)
 
 
 _LEGAL_TEXT_RE = re.compile(
     r"(\bEULA\b|\bend[- ]user\s+licen[cs]e\b|\blicen[cs]e\s+agreement\b|"
-    r"\bterms\s+and\s+conditions\b|\bgoverned\s+by\b|\blimitation\s+of\s+liability\b|"
-    r"\bwithout\s+warranty\b|\bintellectual\s+property\b)",
+    r"\bterms\s+(?:of\s+)?(?:use|service)\b|\bterms\s+and\s+conditions\b|"
+    r"\bgoverned\s+by\b|\blimitation\s+of\s+liability\b|\bwithout\s+warranty\b|"
+    r"\bintellectual\s+property\b|\bindemnif\w*\b|\bconfidential\w*\b|"
+    r"\bjurisdiction\b|\barbitration\b|\bliability\b|\bagreement\b)",
     re.IGNORECASE,
 )
 
 _GENERIC_PRICING_LABEL_RE = re.compile(
     r"^(related|related\s+links?|overview|introduction|contents|table\s+of\s+contents|"
-    r"see\s+also|further\s+reading|next\s+steps|summary)$|"
+    r"see\s+also|further\s+reading|next\s+steps|summary|pricing|price)$|"
     r"\boverview\b$",
     re.IGNORECASE,
 )
 
 
-def _looks_like_legal(text: str) -> bool:
-    return bool(_LEGAL_TEXT_RE.search(text))
+def is_legal_or_eula(text: str) -> bool:
+    return bool(_LEGAL_TEXT_RE.search(text or ""))
+
+
+# Backwards-compatible alias.
+_looks_like_legal = is_legal_or_eula
 
 
 @dataclass
@@ -345,7 +529,22 @@ class ExtractedPricing:
     cells: list[str] = field(default_factory=list)
 
 
-def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
+def _fallback_pricing_label(heading: str, title: str | None, cleaned: str) -> str:
+    for candidate in (heading, title or ""):
+        candidate = clean_card_text(candidate)[:80]
+        if candidate and not _GENERIC_PRICING_LABEL_RE.match(candidate.strip()):
+            return candidate
+    # Last resort: the leading words of the line itself (e.g. "Input").
+    lead = re.split(r"\s+(?=[\d₹$€]|Rs\.?\b|INR\b|USD\b)", cleaned, maxsplit=1)[0]
+    lead = lead.strip(" -:·")[:80]
+    if lead and not _GENERIC_PRICING_LABEL_RE.match(lead):
+        return lead
+    return ""
+
+
+def extract_pricing_entries(
+    content: str, title: str | None = None
+) -> list[ExtractedPricing]:
     """Extract exact price and rate-limit lines/rows from one document."""
     entries: list[ExtractedPricing] = []
     seen: set[str] = set()
@@ -360,37 +559,45 @@ def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
             continue
         heading_match = re.match(r"^#{1,6}\s+(.+)$", line)
         if heading_match:
-            heading = _clean_markdown(heading_match.group(1))
+            heading = clean_card_text(heading_match.group(1))
             continue
         if _TABLE_SEPARATOR_RE.match(line):
             continue
-        cleaned = _clean_markdown(line)
-        if _looks_like_legal(cleaned):
+        cleaned = clean_card_text(line)
+        if not cleaned or is_legal_or_eula(cleaned):
             continue
-        has_digit = any(char.isdigit() for char in cleaned)
-        is_rate = bool(_RATE_RE.search(cleaned)) and (has_digit or "limit" in cleaned.lower())
-        is_price = bool(_PRICE_RE.search(cleaned)) and (has_digit or "free" in cleaned.lower())
+        is_table = line.startswith("|") and line.endswith("|")
+        cells = (
+            [clean_card_text(cell) for cell in line.strip("|").split("|")]
+            if is_table
+            else []
+        )
+        cells = [cell for cell in cells if cell]
+        is_rate = bool(_RATE_VALUE_RE.search(cleaned))
+        is_price = bool(_PRICE_VALUE_RE.search(cleaned)) or (
+            is_table and any(cell.strip().lower() == "free" for cell in cells)
+        )
         if not is_rate and not is_price:
             continue
         kind = "rate_limit" if is_rate else "price"
-        if line.startswith("|") and line.endswith("|"):
-            cells = [_clean_markdown(cell) for cell in line.strip("|").split("|")]
-            cells = [cell for cell in cells if cell]
-            label = (cells[0] if cells else heading)[:80]
+        if is_table and cells:
+            label = cells[0][:80]
             value_text = " · ".join(cells)[:400]
             entry_cells = cells
         else:
             label = heading[:80]
             value_text = cleaned[:400]
             entry_cells = []
-        # Drop navigation/overview rows that are not pricing facts.
         if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
+            label = _fallback_pricing_label(heading, title, cleaned)
+        if not label:
             continue
-        if not any(char.isdigit() for char in value_text) and "free" not in value_text.lower():
+        if is_legal_or_eula(label) or is_legal_or_eula(value_text):
             continue
-        if value_text in seen:
+        key = normalise_for_dedupe(value_text)
+        if not key or key in seen:
             continue
-        seen.add(value_text)
+        seen.add(key)
         entries.append(
             ExtractedPricing(
                 kind=kind, label=label, value_text=value_text, cells=entry_cells
@@ -403,21 +610,47 @@ def extract_pricing_entries(content: str) -> list[ExtractedPricing]:
 
 
 def extract_error_code_snippets(content: str, code: int) -> list[str]:
-    """Lines in a document that mention an HTTP status code, with one line of context."""
+    """Clean lines in a document that mention an HTTP status code, with context."""
     pattern = re.compile(rf"\b{code}\b")
     lines = content.split("\n")
     snippets: list[str] = []
-    for index, line in enumerate(lines):
+    seen: set[str] = set()
+    in_fence = False
+    for index, raw_line in enumerate(lines):
+        line = raw_line.strip()
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence or not line:
+            continue
         if not pattern.search(line):
             continue
-        snippet = line.strip()
+        # Headings such as "### Unauthorized (401)" are navigation, not evidence.
+        if re.match(r"^#{1,6}\s", line):
+            continue
+        cleaned = clean_card_text(line)
+        if not cleaned or is_legal_or_eula(cleaned):
+            continue
+        is_table = line.startswith("|") and line.endswith("|")
         if index + 1 < len(lines):
-            following = lines[index + 1].strip()
-            if following and not following.startswith("#") and not following.startswith("```"):
-                snippet = f"{snippet} {following}"
-        snippet = snippet[:300]
-        if snippet and snippet not in snippets:
-            snippets.append(snippet)
+            following_raw = lines[index + 1].strip()
+            following_is_table = following_raw.startswith("|") and following_raw.endswith("|")
+            if (
+                following_raw
+                and not following_raw.startswith("#")
+                and not following_raw.startswith("```")
+                and not _TABLE_SEPARATOR_RE.match(following_raw)
+                and not (is_table and following_is_table)
+            ):
+                following = clean_card_text(following_raw)
+                if following and not is_legal_or_eula(following):
+                    cleaned = f"{cleaned} {following}"
+        snippet = cleaned[:300]
+        key = normalise_for_dedupe(snippet)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        snippets.append(snippet)
         if len(snippets) >= 3:
             break
     return snippets
@@ -454,16 +687,17 @@ def extract_examples(content: str) -> list[ExtractedExample]:
         language = _LANGUAGE_ALIASES.get((match.group(1) or "").lower())
         if not language:
             continue
-        code = match.group(2).strip()
+        code = normalise_code(match.group(2))
         if not code:
             continue
         before = content[: match.start()]
         headings = re.findall(r"^#{1,6}\s+(.+?)\s*$", before, re.MULTILINE)
+        heading = clean_card_text(headings[-1]) if headings else None
         examples.append(
             ExtractedExample(
                 language=language,
                 code=code[:2000],
-                heading=headings[-1].strip() if headings else None,
+                heading=heading or None,
             )
         )
     return examples

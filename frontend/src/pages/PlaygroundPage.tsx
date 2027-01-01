@@ -33,21 +33,21 @@ const ENDPOINTS: EndpointDef[] = [
     id: "translate",
     label: "Translate",
     path: "/translate",
-    defaultBody: () => ({
+    defaultBody: (model) => ({
       input: "Hello",
       source_language_code: "en-IN",
       target_language_code: "hi-IN",
-      model: "sarvam-translate:v1",
+      model,
     }),
   },
   {
     id: "tts",
     label: "Text to speech",
     path: "/text-to-speech",
-    defaultBody: () => ({
+    defaultBody: (model) => ({
       text: "Hello from Sarvam Log",
       target_language_code: "en-IN",
-      model: "bulbul:v4-flash",
+      model,
     }),
   },
 ];
@@ -57,7 +57,13 @@ const SELECT_CLASS = "select-field rounded py-2 pl-3.5 pr-11 text-sm text-ink";
 const ENDPOINT_MODALITIES: Record<EndpointId, string[]> = {
   chat: ["text"],
   translate: ["translation"],
-  tts: ["tts", "speech"],
+  tts: ["tts"],
+};
+
+const PREFERRED_MODELS: Record<EndpointId, string[]> = {
+  chat: ["sarvam-105b"],
+  translate: ["sarvam-translate:v1"],
+  tts: ["bulbul:v4-flash", "bulbul:v3"],
 };
 
 function isDeprecatedModel(model: ModelItem): boolean {
@@ -70,10 +76,22 @@ function isDeprecatedModel(model: ModelItem): boolean {
 function modelsForEndpoint(endpointId: EndpointId, models: ModelItem[]): ModelItem[] {
   const wanted = ENDPOINT_MODALITIES[endpointId];
   const current = models.filter((model) => !isDeprecatedModel(model));
-  const matching = current.filter((model) =>
-    model.modalities.some((modality) => wanted.includes(modality.toLowerCase())),
-  );
-  return matching.length > 0 ? matching : current;
+  const matching = current.filter((model) => {
+    const modalities = model.modalities.map((modality) => modality.toLowerCase());
+    if (endpointId === "chat") {
+      // Chat models are text-only: exclude vision, embeddings, STT, TTS and translation.
+      return modalities.includes("text") && modalities.every((modality) => modality === "text");
+    }
+    return modalities.some((modality) => wanted.includes(modality));
+  });
+  return [...matching].sort((left, right) => left.model_id.localeCompare(right.model_id));
+}
+
+function preferredModel(endpointId: EndpointId, models: ModelItem[]): string {
+  for (const id of PREFERRED_MODELS[endpointId]) {
+    if (models.some((item) => item.model_id === id)) return id;
+  }
+  return models[0]?.model_id ?? "";
 }
 
 function readStoredKey(): string {
@@ -136,9 +154,11 @@ export function PlaygroundPage() {
   useEffect(() => {
     if (availableModels.length === 0) return;
     if (!availableModels.some((item) => item.model_id === model)) {
-      setModel(availableModels[0].model_id);
+      const nextModel = preferredModel(endpointId, availableModels);
+      setModel(nextModel);
+      setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
     }
-  }, [availableModels, model]);
+  }, [availableModels, model, endpoint, endpointId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,9 +166,6 @@ export function PlaygroundPage() {
       .then((result) => {
         if (cancelled) return;
         setModels(result.items);
-        const preferred = result.items.find((item) => item.model_id === "sarvam-105b");
-        if (preferred) setModel(preferred.model_id);
-        else if (result.items[0]) setModel(result.items[0].model_id);
       })
       .catch(() => {
         // The model list is optional; the playground still works with the default id.
@@ -183,7 +200,12 @@ export function PlaygroundPage() {
   function selectEndpoint(nextId: EndpointId) {
     setEndpointId(nextId);
     const next = ENDPOINTS.find((item) => item.id === nextId) ?? ENDPOINTS[0];
-    setBodyText(JSON.stringify(next.defaultBody(model), null, 2));
+    const candidates = modelsForEndpoint(nextId, models);
+    const nextModel = candidates.some((item) => item.model_id === model)
+      ? model
+      : preferredModel(nextId, candidates) || model;
+    if (nextModel) setModel(nextModel);
+    setBodyText(JSON.stringify(next.defaultBody(nextModel), null, 2));
     setStatus(null);
     setLatencyMs(null);
     setResponseText("");
@@ -192,9 +214,7 @@ export function PlaygroundPage() {
 
   function selectModel(nextModel: string) {
     setModel(nextModel);
-    if (endpointId === "chat") {
-      setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
-    }
+    setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
   }
 
   async function send() {
@@ -307,27 +327,25 @@ export function PlaygroundPage() {
                 ))}
               </select>
             </label>
-            {endpointId === "chat" ? (
-              <label className="flex items-center gap-2 text-sm text-muted">
-                <span>Model</span>
-                <select
-                  aria-label="Model"
-                  value={model}
-                  onChange={(event) => selectModel(event.target.value)}
-                  className={SELECT_CLASS}
-                >
-                  {availableModels.length === 0 ? (
-                    <option value={model}>{model}</option>
-                  ) : (
-                    availableModels.map((item) => (
-                      <option key={item.model_id} value={item.model_id}>
-                        {item.model_id}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-            ) : null}
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <span>Model</span>
+              <select
+                aria-label="Model"
+                value={model}
+                onChange={(event) => selectModel(event.target.value)}
+                className={SELECT_CLASS}
+              >
+                {availableModels.length === 0 ? (
+                  <option value={model}>{model}</option>
+                ) : (
+                  availableModels.map((item) => (
+                    <option key={item.model_id} value={item.model_id}>
+                      {item.model_id}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
             <span className="font-mono text-xs text-faint">POST {endpoint.path}</span>
           </div>
 

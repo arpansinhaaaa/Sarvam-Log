@@ -55,12 +55,18 @@ from app.schemas.insights import (
 )
 from app.services.freshness import last_successful_sync_at
 from app.services.insights import (
-    _clean_markdown,
-    _looks_like_legal,
+    _GENERIC_PRICING_LABEL_RE,
+    clean_card_text,
+    clean_deprecated_item,
+    code_fingerprint,
     extract_deprecations,
     extract_error_code_snippets,
     extract_examples,
     extract_pricing_entries,
+    is_legal_or_eula,
+    normalise_code,
+    normalise_for_dedupe,
+    normalise_label,
 )
 
 _WEEK_RE = re.compile(r"^(\d{4})-W(\d{2})$")
@@ -87,6 +93,15 @@ def _is_legal_like(document: Document) -> bool:
 def _dedupe_text(value: str) -> str:
     """Normalise text for duplicate detection (case, punctuation, spacing)."""
     return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def _deprecation_key(item: str) -> str:
+    """One key per deprecated model/API, ignoring separators and filler words."""
+    key = normalise_for_dedupe(item)
+    key = re.sub(
+        r"\b(deprecated|deprecation|model|api|endpoint|sunset|retired)\b", " ", key
+    )
+    return re.sub(r"[\s:_\-]+", "", key).strip()
 
 _CATEGORY_WEIGHT = {
     "model_doc": 9,
@@ -507,14 +522,23 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
             category=document.category,
         )
         for item in extracted:
+            deprecated_item = clean_deprecated_item(item.deprecated_item)
+            if not deprecated_item:
+                continue
+            summary = clean_card_text(item.summary)
+            if is_legal_or_eula(summary):
+                summary = ""
+            replacement = clean_card_text(item.replacement) if item.replacement else None
+            if replacement and is_legal_or_eula(replacement):
+                replacement = None
             guides.append(
                 DeprecationGuide(
                     id=f"{document.id}:{len(guides)}",
-                    deprecated_item=item.deprecated_item,
+                    deprecated_item=deprecated_item,
                     kind=item.kind,
                     shutdown_date=item.shutdown_date,
-                    replacement=item.replacement,
-                    summary=item.summary,
+                    replacement=replacement,
+                    summary=summary,
                     code_changes=[
                         CodeChange(language=language, code=code)
                         for language, code in item.code_changes
@@ -540,18 +564,15 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
     for guide in guides:
         # One card per deprecated item: merge every migration notice for the
         # same model/API instead of repeating it across documents.
-        key = _dedupe_text(guide.deprecated_item)
+        key = _deprecation_key(guide.deprecated_item)
         existing = by_key.get(key)
         if existing is not None:
             if existing.shutdown_date is None and guide.shutdown_date is not None:
                 existing.shutdown_date = guide.shutdown_date
             if not existing.replacement and guide.replacement:
                 existing.replacement = guide.replacement
-            if guide.summary and guide.summary not in existing.summary:
-                if len(guide.summary) > len(existing.summary):
-                    existing.summary = guide.summary
-                elif len(existing.summary) < 400:
-                    existing.summary = f"{existing.summary} {guide.summary}"[:400]
+            if guide.summary and len(guide.summary) > len(existing.summary):
+                existing.summary = guide.summary
             if not existing.code_changes and guide.code_changes:
                 existing.code_changes = guide.code_changes
             continue
@@ -616,14 +637,28 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     for version, document, source in rows:
         if _is_legal_like(document):
             continue
-        for index, item in enumerate(extract_pricing_entries(version.content)):
+        for index, item in enumerate(
+            extract_pricing_entries(
+                version.content, title=document.title or document.canonical_url
+            )
+        ):
+            label = clean_card_text(item.label)
+            value_text = clean_card_text(item.value_text)
+            cells = [clean_card_text(cell) for cell in item.cells]
+            cells = [cell for cell in cells if cell]
+            if not value_text or is_legal_or_eula(value_text) or is_legal_or_eula(label):
+                continue
+            if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
+                continue
+            if len(value_text.split()) > 60:
+                continue
             entries.append(
                 PricingEntry(
                     id=f"{document.id}:{index}",
                     kind=item.kind,
-                    label=item.label,
-                    value_text=item.value_text,
-                    cells=item.cells,
+                    label=label,
+                    value_text=value_text,
+                    cells=cells,
                     source_title=source.title or source.domain,
                     url=document.canonical_url,
                     category=document.category,
@@ -645,9 +680,9 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     deduped: list[PricingEntry] = []
     seen: set[tuple[str, str]] = set()
     for entry in entries:
-        if _looks_like_legal(entry.value_text) or _looks_like_legal(entry.label):
+        if is_legal_or_eula(entry.value_text) or is_legal_or_eula(entry.label):
             continue
-        key = (_dedupe_text(entry.label), _dedupe_text(entry.value_text))
+        key = (normalise_label(entry.label), normalise_for_dedupe(entry.value_text))
         if key in seen:
             continue
         seen.add(key)
@@ -716,19 +751,26 @@ async def _error_code_sources(db: AsyncSession) -> dict[int, list[ErrorSourceSni
     ]
     rows = await _current_rows(db, *filters, limit=120)
     sources: dict[int, list[ErrorSourceSnippet]] = {code: [] for code in _ERROR_CODE_DEFS}
+    seen: dict[int, set[str]] = {code: set() for code in _ERROR_CODE_DEFS}
     for version, document, source in rows:
+        if _is_legal_like(document):
+            continue
         for code in _ERROR_CODE_DEFS:
             snippets = extract_error_code_snippets(version.content, code)
-            if not snippets:
-                continue
-            sources[code].append(
-                ErrorSourceSnippet(
-                    source_title=source.title or source.domain,
-                    url=document.canonical_url,
-                    snippet=snippets[0],
-                    last_verified_at=_last_verified(version),
+            for snippet in snippets:
+                key = normalise_for_dedupe(snippet)
+                if not key or key in seen[code]:
+                    continue
+                seen[code].add(key)
+                sources[code].append(
+                    ErrorSourceSnippet(
+                        source_title=source.title or source.domain,
+                        url=document.canonical_url,
+                        snippet=snippet,
+                        last_verified_at=_last_verified(version),
+                    )
                 )
-            )
+                break
     for code, items in sources.items():
         # Prefer snippets that show the official api-subscription-key header so
         # older X-API-Key mentions do not contradict the curated guidance.
@@ -791,6 +833,8 @@ async def _all_examples(db: AsyncSession) -> list[ExampleOut]:
     rows = await _current_rows(db, *filters, limit=400)
     examples: list[ExampleOut] = []
     for version, document, source in rows:
+        if _is_legal_like(document):
+            continue
         product = _product_for_url(document.canonical_url)
         for index, item in enumerate(extract_examples(version.content)):
             examples.append(
@@ -818,11 +862,17 @@ async def _all_examples(db: AsyncSession) -> list[ExampleOut]:
     )
     deduped: list[ExampleOut] = []
     seen: set[tuple[str, str]] = set()
+    seen_fingerprints: set[tuple[str, str]] = set()
     for example in examples:
-        key = (example.language, re.sub(r"\s+", " ", example.code).strip())
-        if key in seen:
+        code_key = normalise_code(example.code)
+        fingerprint = code_fingerprint(example.code)
+        key = (example.language, code_key)
+        fp_key = (example.language, fingerprint)
+        if key in seen or (fingerprint and fp_key in seen_fingerprints):
             continue
         seen.add(key)
+        if fingerprint:
+            seen_fingerprints.add(fp_key)
         deduped.append(example)
     for index, example in enumerate(deduped):
         example.id = f"{example.document_id}:{index}"
@@ -945,8 +995,12 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
                 ):
                     continue
                 raw = " · ".join(entry.cells) if entry.cells else entry.value_text
-                cleaned = _clean_markdown(raw)
-                if not cleaned or _looks_like_legal(cleaned):
+                cleaned = clean_card_text(raw)
+                if not cleaned or is_legal_or_eula(cleaned):
+                    continue
+                if _GENERIC_PRICING_LABEL_RE.match(cleaned.strip()):
+                    continue
+                if len(cleaned.split()) > 40:
                     continue
                 if len(cleaned) > 220:
                     cleaned = cleaned[:217].rstrip() + "…"

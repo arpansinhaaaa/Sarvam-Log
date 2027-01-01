@@ -7,11 +7,15 @@ from datetime import date, datetime, timezone
 from app.services.insights import (
     _clean_markdown,
     build_follow_up_questions,
+    clean_card_text,
+    clean_deprecated_item,
+    code_fingerprint,
     compute_confidence,
     extract_deprecations,
     extract_error_code_snippets,
     extract_examples,
     extract_pricing_entries,
+    normalise_code,
 )
 from app.db.repositories.insights import parse_week
 
@@ -289,9 +293,117 @@ def test_build_follow_up_questions_skips_generic_and_asked_headings():
 
 
 def test_clean_markdown_strips_blockquotes_escapes_and_pipes():
-    assert _clean_markdown("> Deprecated Model: `sarvam-m` | old") == "Deprecated Model: sarvam-m old"
+    assert (
+        _clean_markdown("> Deprecated Model: `sarvam-m` | old")
+        == "Deprecated Model: sarvam-m · old"
+    )
     assert _clean_markdown("\\editor_flow\\ pricing") == "editor_flow pricing"
     assert _clean_markdown("# - item") == "item"
+    assert "##" not in clean_card_text("## Pricing")
+    assert "|" not in clean_card_text("| Model | Price |")
+    assert clean_deprecated_item("Sarvam-M (deprecated) | old") == "Sarvam-M · old"
+
+
+def test_error_snippets_skip_headings_and_clean_table_rows():
+    content = (
+        "### Unauthorized (401)\n\n"
+        "### Unauthorized (401)\n\n"
+        "| 401 | Unauthorized | Missing key |\n\n"
+        "A missing key returns 401 Unauthorized.\n"
+    )
+    snippets = extract_error_code_snippets(content, 401)
+    assert snippets
+    assert all(not snippet.startswith("#") for snippet in snippets)
+    assert all("|" not in snippet for snippet in snippets)
+    assert len(snippets) == len(set(snippets))
+    assert any("401 · Unauthorized · Missing key" in snippet for snippet in snippets)
+
+
+def test_pricing_rejects_generic_headings_and_non_price_rows():
+    content = (
+        "# Pricing\n\n"
+        "## Pricing\n\n"
+        "| Boards API overview | 1 |\n"
+        "| Related | See pricing page |\n"
+        "| Sarvam-105B | Rs 10 per 1M tokens |\n\n"
+        "Input Rs 10 per 1000 tokens.\n\n"
+        "This EULA governs use of the licence agreement and limitation of liability.\n"
+    )
+    entries = extract_pricing_entries(content, title="Pricing")
+    labels = [entry.label for entry in entries]
+    assert "Pricing" not in labels
+    assert "Boards API overview" not in labels
+    assert "Related" not in labels
+    assert any("Sarvam-105B" in label for label in labels)
+    assert all("##" not in entry.label and "##" not in entry.value_text for entry in entries)
+    assert all("|" not in entry.value_text for entry in entries)
+    assert all("EULA" not in entry.value_text for entry in entries)
+
+
+def test_deprecation_replacement_bulbul_v1_to_bulbul_v2():
+    content = (
+        "# Bulbul v1\n\n"
+        "## Deprecation\n\n"
+        "Bulbul v1 is deprecated and will be shut down on 2026-06-30. "
+        "Migrate to bulbul:v2.\n"
+    )
+    guides = extract_deprecations(
+        content,
+        title="Bulbul v1",
+        url="https://docs.sarvam.ai/models/bulbul-v1",
+        category="model_doc",
+    )
+    assert len(guides) == 1
+    assert guides[0].replacement == "bulbul:v2"
+
+
+def test_deprecation_replacement_saarika_is_not_using():
+    content = (
+        "# Saarika\n\n"
+        "## Deprecation\n\n"
+        "Saarika is deprecated. Migrate to using saarika:v2.\n"
+    )
+    guides = extract_deprecations(
+        content,
+        title="Saarika",
+        url="https://docs.sarvam.ai/models/saarika",
+        category="model_doc",
+    )
+    assert len(guides) == 1
+    assert guides[0].replacement == "saarika:v2"
+    assert guides[0].replacement != "using"
+
+    low_confidence = extract_deprecations(
+        "# Saarika\n\n## Deprecation\n\nSaarika is deprecated. "
+        "Use the new endpoint instead.\n",
+        title="Saarika",
+        url="https://docs.sarvam.ai/models/saarika",
+        category="model_doc",
+    )
+    assert low_confidence
+    assert low_confidence[0].replacement is None
+
+
+def test_deprecation_sarvam_105b_body_is_not_about_sarvam_m():
+    content = (
+        "# Sarvam-105B\n\n"
+        "## Deprecations\n\n"
+        "Sarvam-M is deprecated and will be shut down on 2026-06-30. "
+        "Migrate to Sarvam-105B.\n"
+    )
+    guides = extract_deprecations(
+        content,
+        title="Sarvam-105B",
+        url="https://docs.sarvam.ai/models/sarvam-105b",
+        category="model_doc",
+    )
+    assert guides == []
+
+
+def test_examples_normalise_whitespace_and_comments_for_dedupe():
+    assert normalise_code("print('hi')\n\n\n") == "print('hi')"
+    assert normalise_code("  print('hi')\n") == "print('hi')"
+    assert code_fingerprint("# comment\nprint('hi')\n") == code_fingerprint("print('hi')\n")
 
 
 def test_extract_pricing_skips_related_overview_and_legal_rows():

@@ -71,11 +71,16 @@ export function PricingPage() {
 
   // Group rows by model/API label so a long flat list reads as sections.
   const groups: { label: string; items: PricingEntry[] }[] = [];
+  const groupIndex = new Map<string, number>();
   for (const entry of list.items) {
     const label = entry.label || "Other";
-    const last = groups[groups.length - 1];
-    if (last && last.label === label) last.items.push(entry);
-    else groups.push({ label, items: [entry] });
+    const existing = groupIndex.get(label);
+    if (existing !== undefined) {
+      groups[existing].items.push(entry);
+    } else {
+      groupIndex.set(label, groups.length);
+      groups.push({ label, items: [entry] });
+    }
   }
 
   function handleClearAll() {

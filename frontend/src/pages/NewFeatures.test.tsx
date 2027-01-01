@@ -428,6 +428,68 @@ it("playground keeps the key in sessionStorage and calls api.sarvam.ai directly"
   expect(apiCalls.every((call) => String(call[0]).startsWith("/api/models"))).toBe(true);
 });
 
+it("playground filters models by endpoint capability, sorts them and uses the catalogue for TTS", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const model = (model_id: string, modalities: string[], name = model_id) => ({
+    model_id,
+    name,
+    description: null,
+    category: "model_doc",
+    capabilities: [],
+    documented_languages: [],
+    modalities,
+    context_window: null,
+    url: `https://docs.sarvam.ai/models/${model_id}`,
+    document_id: model_id,
+    indexed_at: null,
+    last_changed_at: null,
+  });
+  fetchMock.mockImplementation(async (input: string) => {
+    if (input.startsWith("https://api.sarvam.ai")) {
+      return jsonResponse({ choices: [{ message: { content: "Hello" } }] });
+    }
+    return jsonResponse({
+      items: [
+        model("sarvam-105b", ["text"]),
+        model("sarvam-105b-v2", ["text"]),
+        model("embeddinggemma-2", ["embeddings"]),
+        model("saaras:v3", ["asr"]),
+        model("sarvam-vision", ["text", "vision"]),
+        model("bulbul:v3", ["tts"]),
+        model("bulbul:v4-flash", ["tts"]),
+        model("sarvam-translate:v1", ["translation"]),
+        model("sarvam-old", ["text"], "Sarvam Old (deprecated)"),
+      ],
+      meta: { page: 1, per_page: 100, total: 9 },
+      facets: { modalities: [], languages: [] },
+    });
+  });
+
+  render(<PlaygroundPage />);
+
+  const modelSelect = (await screen.findByLabelText("Model")) as HTMLSelectElement;
+  await waitFor(() => {
+    expect(Array.from(modelSelect.options).map((option) => option.value)).toEqual([
+      "sarvam-105b",
+      "sarvam-105b-v2",
+    ]);
+  });
+
+  fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "tts" } });
+  await waitFor(() => {
+    expect(
+      Array.from((screen.getByLabelText("Model") as HTMLSelectElement).options).map(
+        (option) => option.value,
+      ),
+    ).toEqual(["bulbul:v3", "bulbul:v4-flash"]);
+  });
+  expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("bulbul:v4-flash");
+  expect((screen.getByLabelText("Request body (JSON)") as HTMLTextAreaElement).value).toContain(
+    '"model": "bulbul:v4-flash"',
+  );
+});
+
 it("examples page renders code examples and filters by language", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
