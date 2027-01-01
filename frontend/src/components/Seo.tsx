@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 
-/** The site's canonical origin (deployment domain from docs/NEXT_STEPS.md).
+/** The site's canonical origin (the live domain; override with VITE_SITE_URL).
  *  Kept in one place: the Seo hook, sitemap and social metadata all agree. */
 export const SITE_NAME = "Sarvam Log";
-export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "https://sarvam-log.vercel.app").replace(/\/+$/, "");
+export const SITE_URL = (import.meta.env.VITE_SITE_URL ?? "https://sarvamlog.mrsinhaaaa.in").replace(/\/+$/, "");
 
 interface SeoOptions {
   /** Full document title for this route (unique per page). */

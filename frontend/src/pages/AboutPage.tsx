@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 
+import { ExternalLink } from "../components/ExternalLink";
 import { PageHeader } from "../components/PageHeader";
 import { useSeo } from "../components/Seo";
 
@@ -31,7 +32,8 @@ export function AboutPage() {
           <div className="mt-3 space-y-3 text-[0.9375rem] leading-relaxed text-ink">
             <p>
               Sarvam Log is an <strong>independent, community-built</strong> developer
-              intelligence and discovery platform for Sarvam AI, created and owned by Arpan Sinha.
+              intelligence and discovery platform for Sarvam AI, created and owned by{" "}
+              <ExternalLink href="https://mrsinhaaaa.in" className="hl-link font-medium">Arpan Sinha</ExternalLink>.
               It helps developers explore{" "}
               <strong>publicly available information about Sarvam AI</strong> — models, APIs,
               announcements, pricing pages and documentation — through a continuously updated,

@@ -7,8 +7,8 @@ import tailwindcss from "@tailwindcss/vite";
 // - /api is proxied to the FastAPI backend in development (same-origin in production).
 // - Tests run in jsdom with a per-file setup that loads jest-dom matchers.
 // - __SITE_URL__ placeholders in index.html, robots.txt and sitemap.xml are
-//   replaced at build time from VITE_SITE_URL (default: the Vercel domain).
-const DEFAULT_SITE_URL = "https://sarvam-log.vercel.app";
+//   replaced at build time from VITE_SITE_URL (default: the live domain).
+const DEFAULT_SITE_URL = "https://sarvamlog.mrsinhaaaa.in";
 const SITEMAP_PATHS = [
   "/",
   "/updates",

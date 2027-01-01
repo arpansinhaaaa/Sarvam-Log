@@ -8,13 +8,12 @@ ingestion-status batch.
 
 - Restart the backend so the renamed API title, the "You are Sarvam Log"
   system prompt and the `SarvamLogBot/0.1` User-Agent actually take effect.
-- Frontend: `npm run build` in `frontend/`, deploy `dist/` to Cloudflare
-  Pages. The live origin is still `sarvam-intelligence.pages.dev` — that is
-  intentional until you rename the Pages project.
-- If you rename the Pages project later (e.g. `sarvam-log.pages.dev`),
-  update in one pass: `SITE_URL` in `frontend/src/components/Seo.tsx`,
-  canonical/og:url/JSON-LD `@id` in `frontend/index.html`, and
-  `frontend/public/sitemap.xml` + `frontend/public/robots.txt`.
+- Frontend: `npm run build` in `frontend/`, deploy via Vercel Services. The
+  live origin is `https://sarvamlog.mrsinhaaaa.in/`.
+- The site URL is configurable with `VITE_SITE_URL`; the code default is
+  `https://sarvamlog.mrsinhaaaa.in` in `frontend/vite.config.ts` and
+  `frontend/src/components/Seo.tsx`, and `frontend/public/robots.txt` +
+  `frontend/public/sitemap.xml` use the same origin.
 
 ## 2. Live verification (owner, needs network + SARVAM_API_KEY)
 
@@ -54,4 +53,4 @@ ingestion-status batch.
   Fraunces + Switzer + JetBrains Mono, centered top-nav, aurora + dot grid +
   original dithered artwork, cream paper cards, Windows 95 Notepad and
   pastel marker highlights retained.
-- Production origin: https://sarvam-intelligence.pages.dev
+- Production origin: https://sarvamlog.mrsinhaaaa.in/

@@ -25,7 +25,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Sarvam Log is an independent, community-built project created by [Arpan Sinha](https://github.com/arpansinhaaaa). It is not an official Sarvam AI product and is not endorsed by or affiliated with Sarvam AI.** It works exclusively with publicly available Sarvam information and always links back to the original sources.
+> **Sarvam Log is an independent, community-built project created by [Arpan Sinha](https://mrsinhaaaa.in). It is not an official Sarvam AI product and is not endorsed by or affiliated with Sarvam AI.** It works exclusively with publicly available Sarvam information and always links back to the original sources.
 
 ---
 
@@ -496,7 +496,7 @@ Frontend build-time variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VITE_SITE_URL` | `https://sarvam-log.vercel.app` | Canonical, Open Graph, Twitter, JSON-LD, `robots.txt` and `sitemap.xml` origin |
+| `VITE_SITE_URL` | `https://sarvamlog.mrsinhaaaa.in` | Canonical, Open Graph, Twitter, JSON-LD, `robots.txt` and `sitemap.xml` origin |
 | `VITE_API_BASE_URL` | `/api` | Backend base URL for a split deployment; must include `/api` |
 
 ---
@@ -582,7 +582,7 @@ Supporting infrastructure:
 
 Deployment notes:
 
-- The live site is `https://sarvamlog.mrsinhaaaa.in/`. The code default origin is `https://sarvam-log.vercel.app`; set `VITE_SITE_URL` to the custom domain so canonical, Open Graph, `robots.txt` and `sitemap.xml` URLs point to it.
+- The live site is `https://sarvamlog.mrsinhaaaa.in/`. The code default origin is `https://sarvamlog.mrsinhaaaa.in`; set `VITE_SITE_URL` only if you deploy to a different origin so canonical, Open Graph, `robots.txt` and `sitemap.xml` URLs point to it.
 - The Vercel Hobby plan is intended for personal, non-commercial use and has limits (300s function duration, 2 GB / 1 vCPU, 1 hour runtime logs, single region). It is not a commercial hosting plan.
 - Rate limiting is in-process per instance unless `REDIS_URL` is configured, so limits are not globally shared across instances.
 - `POST /api/admin/sync` is unreliable for long background work on serverless functions; use the GitHub Actions workflow for scheduled ingestion and `/api/admin/sync/status` for monitoring.
@@ -648,11 +648,9 @@ Please do not include real API keys, database URLs or other secrets in issues, c
 
 Sarvam Log is released under the [MIT License](LICENSE).
 
-```text
-MIT License
-
-Copyright (c) 2026 Arpan Sinha
-```
+> MIT License
+>
+> Copyright (c) 2026 [Arpan Sinha](https://mrsinhaaaa.in)
 
 You are free to use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright notice and permission notice are included in all copies or substantial portions of the software. The software is provided "as is", without warranty of any kind.
 

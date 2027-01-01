@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sarvam-log.vercel.app/sitemap.xml
+Sitemap: https://sarvamlog.mrsinhaaaa.in/sitemap.xml

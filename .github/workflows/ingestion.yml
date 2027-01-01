@@ -52,4 +52,6 @@ jobs:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ENVIRONMENT: production
           SCHEDULER_ENABLED: "false"
+          # Large blog pages exceed the 2 MB code default; match .env.example.
+          INGESTION_MAX_CONTENT_BYTES: "5000000"
         run: python -m app.ingestion.run_once
