@@ -20,37 +20,19 @@
 [![Live](https://img.shields.io/badge/Live-sarvamlog.mrsinhaaaa.in-2EA44F)](https://sarvamlog.mrsinhaaaa.in/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-[**Live site**](https://sarvamlog.mrsinhaaaa.in/) · [**Repository**](https://github.com/arpansinhaaaa/Sarvam-Log) · [**Why it exists**](#why-sarvam-log) · [**Features**](#what-you-can-do) · [**Architecture**](#architecture) · [**Local setup**](#local-development) · [**Contributing**](#contributing)
+[![RSS](https://img.shields.io/badge/RSS-What%27s_New-FFA500?logo=rss&logoColor=white)](https://sarvamlog.mrsinhaaaa.in/api/rss.xml)
+[![RSS](https://img.shields.io/badge/RSS-Changes-FF8C00?logo=rss&logoColor=white)](https://sarvamlog.mrsinhaaaa.in/api/rss/changes.xml)
+[![Case Study](https://img.shields.io/badge/Case_Study-Read_the_build_story-8B5CF6)](https://sarvamlog.mrsinhaaaa.in/case-study)
+[![Weekly Digest](https://img.shields.io/badge/Weekly_Digest-Top_changes-0EA5E9)](https://sarvamlog.mrsinhaaaa.in/digest)
+[![Tests](https://img.shields.io/badge/Tests-270_backend_90_frontend-2EA44F)](https://github.com/arpansinhaaaa/Sarvam-Log)
+[![Migrations](https://img.shields.io/badge/Alembic-0003_shared__answers-6BA539)](backend/alembic/versions)
+
+[**Live site**](https://sarvamlog.mrsinhaaaa.in/) · [**Repository**](https://github.com/arpansinhaaaa/Sarvam-Log) · [**Case study**](https://sarvamlog.mrsinhaaaa.in/case-study) · [**Weekly digest**](https://sarvamlog.mrsinhaaaa.in/digest) · [**RSS**](https://sarvamlog.mrsinhaaaa.in/api/rss.xml) · [**Contributing**](#contributing)
 
 </div>
 
 > [!IMPORTANT]
 > **Sarvam Log is an independent, community-built project created by [Arpan Sinha](https://mrsinhaaaa.in). It is not an official Sarvam AI product and is not endorsed by or affiliated with Sarvam AI.** It works exclusively with publicly available Sarvam information and always links back to the original sources.
-
----
-
-## Table of Contents
-
-- [Why Sarvam Log](#why-sarvam-log)
-- [What you can do](#what-you-can-do)
-- [Product tour](#product-tour)
-- [Languages](#languages)
-- [Technology stack](#technology-stack)
-- [Who it is for](#who-it-is-for)
-- [Architecture](#architecture)
-- [How answers are grounded](#how-answers-are-grounded)
-- [Screenshots](#screenshots)
-- [Local development](#local-development)
-- [Environment variables](#environment-variables)
-- [API reference](#api-reference)
-- [Project structure](#project-structure)
-- [Deployment overview](#deployment-overview)
-- [Security and privacy](#security-and-privacy)
-- [Evaluation](#evaluation)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [Licence](#licence)
-- [Acknowledgements](#acknowledgements)
 
 ---
 
@@ -65,12 +47,15 @@ Sarvam Log is a single place to explore that ecosystem:
 - **Verify** every claim through citations that link to the exact document and version.
 - **Ask in your language** — English, Hindi, Bengali, Tamil, Punjabi or Marathi — by typing or by voice.
 - **Stay current** as the knowledge base re-indexes public sources and records what changed between versions.
+- **Share** answers, weekly digests, model comparisons and filtered RSS feeds with plain links.
 
 It is built as an open, inspectable system: a FastAPI backend, a React frontend, a versioned PostgreSQL + pgvector knowledge base, and a scheduled ingestion pipeline that runs in the open on GitHub Actions.
 
 ---
 
 ## What you can do
+
+### Core experience
 
 <table>
 <tr>
@@ -84,6 +69,9 @@ Ask a developer question in natural language and get an answer grounded in retri
 - Session history kept in your browser (last 8 questions)
 - Collapsible **Sources (N)** panel with titles, sections, snippets, versions and timestamps
 - Related documents for further reading
+- Confidence indicator with a plain-language reason
+- Follow-up question suggestions
+- **Share answer** — stores the answer anonymously and copies a `/?a=<id>` link
 - Helpful / Not helpful / Report an issue feedback
 
 </td>
@@ -97,11 +85,6 @@ Record a short clip (up to 30 seconds) and review the transcript before asking. 
 - Automatic language detection
 - Clear privacy note next to the control
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
 ### 🔊 Listen to answers
 
 Hear any answer read aloud with Sarvam text-to-speech, streamed as binary WAV.
@@ -112,19 +95,25 @@ Hear any answer read aloud with Sarvam text-to-speech, streamed as binary WAV.
 - No autoplay; audio is reused for the current answer
 
 </td>
+</tr>
+</table>
+
+### Discovery and tracking
+
+<table>
+<tr>
 <td width="50%" valign="top">
 
 ### 🆕 What's New
 
-Follow updates across the ecosystem in a timeline grouped by detection date.
+Follow updates across the ecosystem in a timeline grouped by publication date, with a detected-date fallback.
 
-- Search and category filters: blog, documentation, API reference, model docs, pricing, legal, GitHub, GitHub releases, changelog
-- Status badges: new, updated, release
+- Search and category filters: blog, documentation, API reference, model docs, pricing, legal, GitHub, GitHub releases, changelog, website
+- Status badges: newly indexed, updated, release
 - Source attribution, detection and publication timestamps, original links
+- **RSS feed** for the current category filter (`/api/rss.xml?category=...`)
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 ### 🧠 Models
@@ -134,9 +123,13 @@ Browse the public Sarvam model catalogue derived from indexed documentation.
 - Search by name or capability
 - Model ID, category, description
 - Documented sections, capabilities and languages
+- Modality, language, context-window and sort filters
 - Indexed and last-changed timestamps, link to original docs
+- One-click **Compare models**
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### 🔌 APIs
@@ -144,12 +137,12 @@ Browse the public Sarvam model catalogue derived from indexed documentation.
 Explore API documentation and integration guides extracted from the indexed sources.
 
 - Search across API docs
-- Endpoints and code examples with copy buttons
+- Endpoints and collapsible code examples with copy buttons
+- Product and HTTP-method filters
 - Indexed timestamp and link to the original documentation
+- Links to **Examples** and the **Playground**
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 ### 🔍 Changes
@@ -159,8 +152,12 @@ See what actually changed between stored versions of a document.
 - Version-to-version comparison (`vN` → `vN+1`)
 - Added and removed headings, added and removed line counts
 - Expandable old/new excerpts and diff lines
+- Category and source filters
+- **RSS feed** for the current filter (`/api/rss/changes.xml`)
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### 📚 Sources
@@ -170,21 +167,139 @@ Inspect the source registry that feeds the knowledge base.
 - Category, reliability, active status and check interval
 - Last checked and last successful sync timestamps
 - Document count and external links
+- Index health summary: stale sources, failed sources and last ingestion job
+
+</td>
+<td width="50%" valign="top">
+
+### 📖 Case study
+
+Read the Sarvam Log build story: the problem, architecture, ingestion pipeline, citation design, the fixes that mattered, and live metrics pulled from the running index.
+
+- Live counts from `/api/stats`
+- Links to the repository and the author
+- No hand-entered numbers
 
 </td>
 </tr>
 </table>
 
-Also built in:
+### Developer tools
 
-- **Six languages** — English, Hindi, Bengali, Tamil, Punjabi and Marathi, selectable per question.
-- **Dark and light themes** — a dark-first editorial design with a light "daylight" theme.
-- **Responsive layout** — desktop navigation, mobile drawer, table-to-card fallbacks on narrow screens.
-- **Accessibility** — skip link, keyboard-operable controls, ARIA attributes, focus styles.
-- **SEO** — canonical URLs, Open Graph, Twitter cards, JSON-LD, `robots.txt` and `sitemap.xml` generated from `VITE_SITE_URL`.
-- **Freshness indicator** — the footer shows the last successful ingestion sync from `/api/health`.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-> **Not implemented yet:** user accounts, saved questions and a public write API. See [Roadmap](#roadmap).
+### 📰 Weekly digest
+
+The top changes for any ISO week, ranked by category importance and recency.
+
+- Previous / next / this-week controls
+- New and changed counts, category breakdown, top sources
+- Shareable `?week=YYYY-Www` link with copy button
+
+</td>
+<td width="50%" valign="top">
+
+### 🧭 Deprecation guides
+
+Migration guides extracted from indexed documentation and changelogs.
+
+- Deprecated model or API
+- Shutdown date and replacement when documented
+- Code changes with copy buttons
+- Source link and last verified timestamp
+- Honest empty state when no notices exist
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### ⚖️ Model comparison
+
+Compare 2 to 3 models side by side.
+
+- Modality, context window and documented languages
+- Pricing and rate-limit lines from indexed pages
+- Status (active / deprecated / unknown)
+- Shareable `?models=a,b,c` link
+- "Not documented" instead of invented values
+
+</td>
+<td width="50%" valign="top">
+
+### 💰 Pricing & rate limits
+
+Source-linked pricing and rate-limit dashboard.
+
+- Exact lines quoted from indexed pricing and documentation pages
+- Source link and last verified timestamp
+- Filter by price or rate limit
+- Clear note to confirm on the official page
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🚦 Error code lookup
+
+What 401, 403 and 429 mean and how to fix them.
+
+- Cause, fix and retryable flag
+- Python and JavaScript retry code with copy buttons
+- Snippets from indexed documentation mentioning the code
+- Shareable `?code=429` link
+
+</td>
+<td width="50%" valign="top">
+
+### 🧪 API playground
+
+Try Sarvam AI chat, translation and text-to-speech with your own API key.
+
+- Key stays in browser `sessionStorage` only
+- Requests go directly to `api.sarvam.ai`
+- JSON request editor and response viewer
+- Audio playback for text-to-speech responses
+- Sarvam Log never stores or logs the key
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🍳 Cookbook & examples
+
+Search code examples extracted from indexed API docs and guides.
+
+- Filter by language (Python, JavaScript, Bash) and product
+- Copy buttons on every example
+- Source link and indexed timestamp
+- Honest empty state
+
+</td>
+<td width="50%" valign="top">
+
+### 📊 Feedback analytics
+
+Admin-only view of answer feedback.
+
+- Total responses, helpful rate and type breakdown
+- Daily breakdown table
+- Recent issues with question and message
+- Protected by the admin token, kept in the browser tab only
+
+</td>
+</tr>
+</table>
+
+> [!TIP]
+> Also built in: **six languages** (English, Hindi, Bengali, Tamil, Punjabi, Marathi), **dark and light themes**, **responsive layout** with table-to-card fallbacks, **accessibility** (skip link, keyboard controls, ARIA, focus styles), **SEO** (canonical URLs, Open Graph, Twitter cards, JSON-LD, `robots.txt`, `sitemap.xml`), and a **freshness indicator** in the footer from `/api/health`.
+
+> [!NOTE]
+> **Not implemented yet:** user accounts, saved question lists and a public write API. See [Roadmap](#roadmap).
 
 ---
 
@@ -192,12 +307,21 @@ Also built in:
 
 | Route | Page | What it shows |
 |---|---|---|
-| `/` | **Ask** | Question composer, language pills, voice input, grounded answer, Listen control, citations, related documents, feedback |
-| `/updates` | **What's New** | Timeline of new, updated and released documents |
-| `/models` | **Models** | Model catalogue derived from indexed docs |
-| `/apis` | **APIs** | API documentation and code examples |
-| `/changes` | **Changes** | Detected changes between document versions |
-| `/sources` | **Sources** | Source registry and sync status |
+| `/` | **Ask** | Question composer, language pills, voice input, grounded answer, Listen control, citations, related documents, confidence, follow-ups, share link, feedback |
+| `/updates` | **What's New** | Timeline of new, updated and released documents, category filters, RSS link |
+| `/models` | **Models** | Model catalogue with modality, language, context and sort filters |
+| `/apis` | **APIs** | API documentation, endpoints, collapsible code examples, product and method filters |
+| `/changes` | **Changes** | Detected changes between document versions with diff excerpts |
+| `/sources` | **Sources** | Source registry, sync status and index health summary |
+| `/case-study` | **Case study** | Build story with live metrics |
+| `/digest` | **Weekly digest** | Top changes for an ISO week with a shareable link |
+| `/deprecations` | **Deprecation guides** | Deprecated models and APIs with shutdown dates and replacements |
+| `/compare` | **Model comparison** | Side-by-side comparison of 2 to 3 models |
+| `/pricing` | **Pricing & rate limits** | Source-linked pricing and rate-limit lines |
+| `/errors` | **Error code lookup** | 401, 403 and 429 cause, fix and retry code |
+| `/playground` | **API playground** | Bring-your-own-key request playground |
+| `/examples` | **Cookbook & examples** | Searchable code examples with language and product filters |
+| `/admin/feedback` | **Feedback analytics** | Admin-only feedback summary (noindex) |
 | `/about` | **About** | Mission, methodology and independence statement |
 | `/terms` | **Terms & Attribution** | Attribution, accuracy, warranty and crawling notes |
 
@@ -311,10 +435,11 @@ flowchart LR
         TR["Translation<br/>sarvam-translate:v1"]
         STT["Speech-to-text<br/>saaras:v4"]
         TTS["Text-to-speech<br/>bulbul:v4-flash"]
+        INS["Insights<br/>RSS · digest · deprecations · pricing · errors · examples · compare · stats"]
     end
 
     subgraph Frontend["React frontend"]
-        UI["Ask · What's New · Models · APIs · Changes · Sources"]
+        UI["Ask · What's New · Models · APIs · Changes · Sources · Digest · Compare · Pricing · Errors · Playground · Examples · Case study"]
     end
 
     S1 --> D
@@ -329,6 +454,8 @@ flowchart LR
     TTS -->|WAV stream| UI
 
     DB --> R
+    DB --> INS
+    INS -->|RSS, digest, guides| UI
     R -->|Indic query| TR
     TR -->|English query| R
     R --> G
@@ -352,7 +479,8 @@ Sarvam Log is designed to be honest about what it knows:
 5. **Abstention** — if evidence is insufficient, the backend returns a localized "I could not find sufficient information" answer instead of guessing, and marks `provider_used: false`.
 6. **Grounded generation** — `sarvam-105b` receives a strict system prompt and must answer only from the supplied evidence.
 7. **Backend-built citations** — every citation carries source title, URL, heading, document and version IDs, version number, timestamps and a snippet.
-8. **Related documents** — the response also surfaces related indexed documents for further reading.
+8. **Confidence and follow-ups** — the response carries a deterministic confidence level and reason, plus follow-up prompts built from the answer's own citations and entities.
+9. **Related documents** — the response also surfaces related indexed documents for further reading.
 
 ---
 
@@ -400,7 +528,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt   # runtime + SQLite + pytest; use requirements.txt for deployment
 cp ../.env.example .env               # then edit .env; never commit it
-alembic upgrade head                  # create the schema
+alembic upgrade head                  # create the schema (head: 0003_shared_answers)
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -449,6 +577,8 @@ npm run test
 npm run build
 ```
 
+Current suite: **270 backend tests** and **90 frontend tests**.
+
 ### Run the evaluation benchmark
 
 With the backend running and the virtualenv active:
@@ -472,6 +602,7 @@ The full reference lives in [`.env.example`](.env.example). The most important v
 | `DATABASE_URL` | Yes in production | PostgreSQL + pgvector connection string (Neon direct URL); defaults to SQLite locally |
 | `ADMIN_API_TOKEN` | Yes for admin routes | Protects `/api/admin/*`; generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `FRONTEND_URL` | Yes in production | Comma-separated allowed CORS origins |
+| `SITE_URL` | Recommended | Public site origin used in RSS channel links and shared answer links (default `https://sarvamlog.mrsinhaaaa.in`) |
 | `ENVIRONMENT` | Recommended | `development` or `production` |
 | `SARVAM_CHAT_MODEL` | No | Chat model (default `sarvam-105b`) |
 | `SARVAM_EMBEDDING_MODEL` | No | Embedding model (default `embeddinggemma-2`) |
@@ -490,7 +621,7 @@ The full reference lives in [`.env.example`](.env.example). The most important v
 | `REDIS_URL` | No | Optional Redis URL for a shared rate-limit window across workers |
 | `INGESTION_*` | No | Ingestion tuning: pages per run, concurrency, delay, timeout, content size, retries, LLM summaries |
 | `RETRIEVAL_*` | No | Retrieval tuning: top-k, evidence limit, minimum cosine similarity |
-| `*_RATE_LIMIT_PER_MINUTE` | No | Per-IP limits for chat, feedback, transcribe and TTS |
+| `*_RATE_LIMIT_PER_MINUTE` | No | Per-IP limits for chat, feedback, answers, transcribe and TTS |
 
 Frontend build-time variables:
 
@@ -507,21 +638,34 @@ All public routes are mounted under `/api`. Interactive OpenAPI documentation is
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/api/health` | Public | Database connectivity, environment, last successful sync and ingestion job counts |
-| `POST` | `/api/chat` | Public, rate-limited | Grounded question answering with citations and related documents |
+| `GET` | `/api/health` | Public | Database connectivity, environment, last successful sync, ingestion job counts, index health and last job |
+| `POST` | `/api/chat` | Public, rate-limited | Grounded question answering with citations, related documents, confidence and follow-ups |
 | `POST` | `/api/transcribe` | Public, rate-limited | Speech-to-text for voice questions (multipart audio upload) |
 | `POST` | `/api/tts` | Public, rate-limited | Text-to-speech returning streamed `audio/wav` |
 | `POST` | `/api/feedback` | Public, rate-limited | Helpful / not helpful / issue report for an answer |
+| `POST` | `/api/answers` | Public, rate-limited | Store an Ask answer anonymously and return a share path |
+| `GET` | `/api/answers/{id}` | Public | Retrieve a stored shared answer |
 | `GET` | `/api/models` | Public | Paginated model catalogue derived from indexed docs |
+| `GET` | `/api/models/compare` | Public | Compare 2 to 3 models (`?ids=a,b,c`) |
 | `GET` | `/api/apis` | Public | Paginated API documentation and examples |
 | `GET` | `/api/updates` | Public | Paginated What's New timeline |
 | `GET` | `/api/updates/{id}` | Public | Single update detail |
-| `GET` | `/api/sources` | Public | Paginated source registry |
+| `GET` | `/api/sources` | Public | Paginated source registry with index health summary |
 | `GET` | `/api/sources/{id}` | Public | Source detail |
 | `GET` | `/api/changes` | Public | Paginated detected document changes |
 | `GET` | `/api/changes/{id}` | Public | Change detail with version diff |
+| `GET` | `/api/rss.xml` | Public | RSS 2.0 feed for What's New (`?category=...`) |
+| `GET` | `/api/rss/changes.xml` | Public | RSS 2.0 feed for Changes (`?category=...&source=...`) |
+| `GET` | `/api/digest` | Public | Weekly digest for an ISO week (`?week=YYYY-Www`) |
+| `GET` | `/api/deprecations` | Public | Deprecation and migration guides extracted from indexed docs |
+| `GET` | `/api/pricing` | Public | Source-linked pricing and rate-limit entries (`?kind=price\|rate_limit`) |
+| `GET` | `/api/error-codes` | Public | Error code lookup for 401, 403 and 429 |
+| `GET` | `/api/error-codes/{code}` | Public | Single error code detail |
+| `GET` | `/api/examples` | Public | Cookbook and code example search (`?language=...&product=...`) |
+| `GET` | `/api/stats` | Public | Live index statistics for the case study metrics |
 | `POST` | `/api/admin/sync` | Admin token | Trigger an ingestion run |
 | `GET` | `/api/admin/sync/status` | Admin token | Ingestion status |
+| `GET` | `/api/admin/feedback/analytics` | Admin token | Answer feedback analytics |
 
 Error responses use a consistent shape — `{"error": {"code": "...", "message": "..."}, "request_id": "..."}` — with a machine-readable code and a human-readable message. Rate-limited responses return `429` with `Retry-After`.
 
@@ -536,11 +680,13 @@ Error responses use a consistent shape — `{"error": {"code": "...", "message":
 │       ├── components/           Reusable UI: AnswerText, CitationCard, ListenControl,
 │       │                         VoiceInput, Markdown, Pagination, Seo, ThemeToggle, ...
 │       ├── layouts/              App shell, navigation, footer, mobile drawer
-│       ├── pages/                Ask, Updates, Models, APIs, Changes, Sources, About, Terms
+│       ├── pages/                Ask, Updates, Models, APIs, Changes, Sources, Case study,
+│       │                         Digest, Deprecations, Compare, Pricing, Errors, Playground,
+│       │                         Examples, Admin feedback, About, Terms
 │       ├── hooks/                Debounced value, localStorage, paged list
 │       ├── services/             API client, list cache, prefetch
 │       ├── types/                Shared TypeScript types
-│       ├── utils/                Formatting helpers
+│       ├── utils/                Formatting and ISO week helpers
 │       └── styles/               Design tokens (Tailwind v4 CSS-first)
 ├── backend/
 │   ├── app/
@@ -548,12 +694,12 @@ Error responses use a consistent shape — `{"error": {"code": "...", "message":
 │   │   ├── core/                 Config, logging, security, rate limiting, cache, alerts
 │   │   ├── schemas/              Pydantic request/response models
 │   │   ├── services/             Sarvam client, RAG, retrieval, ranking, citations,
-│   │   │                         embeddings, translation, TTS
+│   │   │                         embeddings, translation, TTS, insight extractors
 │   │   ├── ingestion/            Registry, discovery, fetcher, extractors, chunking,
-│   │   │                         versioning, indexer, pipeline, scheduler
+│   │   │                         versioning, indexer, pipeline, scheduler, backfill
 │   │   ├── db/                   SQLAlchemy models, session, repositories
 │   │   └── main.py               App factory and wiring
-│   ├── alembic/                  Versioned database migrations
+│   ├── alembic/                  Versioned database migrations (head: 0003_shared_answers)
 │   ├── tests/                    Pytest suite (providers mocked)
 │   ├── requirements.txt          Runtime dependencies
 │   └── requirements-dev.txt      Runtime + SQLite + pytest
@@ -583,6 +729,7 @@ Supporting infrastructure:
 Deployment notes:
 
 - The live site is `https://sarvamlog.mrsinhaaaa.in/`. The code default origin is `https://sarvamlog.mrsinhaaaa.in`; set `VITE_SITE_URL` only if you deploy to a different origin so canonical, Open Graph, `robots.txt` and `sitemap.xml` URLs point to it.
+- Run `alembic upgrade head` against Neon after pulling schema changes (current head: `0003_shared_answers`).
 - The Vercel Hobby plan is intended for personal, non-commercial use and has limits (300s function duration, 2 GB / 1 vCPU, 1 hour runtime logs, single region). It is not a commercial hosting plan.
 - Rate limiting is in-process per instance unless `REDIS_URL` is configured, so limits are not globally shared across instances.
 - `POST /api/admin/sync` is unreliable for long background work on serverless functions; use the GitHub Actions workflow for scheduled ingestion and `/api/admin/sync/status` for monitoring.
@@ -592,13 +739,15 @@ Deployment notes:
 
 ## Security and privacy
 
-- **Server-side credentials** — the Sarvam API key lives only in backend environment variables. The frontend never talks to Sarvam APIs directly.
+- **Server-side credentials** — the Sarvam API key lives only in backend environment variables. The frontend never talks to Sarvam APIs directly, except in the Playground where the user's own key stays in their browser tab.
+- **Playground key handling** — the key is kept in browser `sessionStorage` only, sent directly to `api.sarvam.ai`, and never stored or logged by Sarvam Log.
+- **Shared answers** — stored anonymously with a random id; no user id and no IP address are saved.
 - **Admin protection** — `/api/admin/*` requires `ADMIN_API_TOKEN`, compared in constant time.
 - **CORS** — restricted to the origins configured in `FRONTEND_URL`.
-- **Rate limiting** — per-IP limits on chat, feedback, transcription and TTS, with `Retry-After` on `429`.
+- **Rate limiting** — per-IP limits on chat, feedback, answers, transcription and TTS, with `Retry-After` on `429`.
 - **Ingestion safety** — robots.txt compliance, domain allowlist, SSRF protection, redirect validation, request size caps and polite delays.
 - **Audio privacy** — voice clips are forwarded to Sarvam for transcription and are not written to disk or stored in the database. Text-to-speech audio is generated on demand and sent with `Cache-Control: no-store`.
-- **No accounts** — feedback is submitted without creating a user account.
+- **No accounts** — feedback and shared answers are submitted without creating a user account.
 - **Request tracing** — every response carries an `X-Request-ID` header, and logs are structured JSON.
 
 ---
@@ -669,5 +818,9 @@ Sarvam Log is an independent community project. "Sarvam", Sarvam product names a
 **Building in India. Building for India. Building with Indians.**
 
 If Sarvam Log helps you understand the Sarvam AI ecosystem, consider starring the repository and contributing back.
+
+[![Live](https://img.shields.io/badge/Live-sarvamlog.mrsinhaaaa.in-2EA44F)](https://sarvamlog.mrsinhaaaa.in/)
+[![Portfolio](https://img.shields.io/badge/Arpan_Sinha-mrsinhaaaa.in-8B5CF6)](https://mrsinhaaaa.in)
+[![RSS](https://img.shields.io/badge/RSS-What%27s_New-FFA500?logo=rss&logoColor=white)](https://sarvamlog.mrsinhaaaa.in/api/rss.xml)
 
 </div>
