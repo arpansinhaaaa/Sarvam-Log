@@ -877,7 +877,7 @@ it("focuses the composer from the Ask with citations path", () => {
   expect(screen.getByLabelText("Your question")).toHaveFocus();
 });
 
-it("shows a mobile follow-up bar with an answer that returns to the composer", async () => {
+it("keeps Ask a follow-up in the sticky bar and returns to the composer", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   stubChat(fetchMock, chatResponse());
@@ -890,11 +890,13 @@ it("shows a mobile follow-up bar with an answer that returns to the composer", a
   await askQuestion("What is Sarvam 105B?");
   expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
 
-  const bar = screen.getByRole("button", { name: "Ask a follow-up" }).parentElement;
-  expect(bar?.className).toContain("fixed");
-  expect(bar?.className).toContain("sm:hidden");
-  expect(bar?.className).toContain("safe-area-inset-bottom");
+  const followUp = screen.getByRole("button", { name: "Ask a follow-up" });
+  const stickyBar = followUp.closest("div.sticky");
+  expect(stickyBar).not.toBeNull();
+  expect(stickyBar?.className).toContain("bg-paper");
+  // No fixed bottom bar overlays the answer text.
+  expect(document.querySelector("div.fixed")).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Ask a follow-up" }));
+  fireEvent.click(followUp);
   expect(screen.getByLabelText("Your question")).toHaveFocus();
 });

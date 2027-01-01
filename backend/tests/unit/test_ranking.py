@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 from app.db.repositories.chunks import RetrievedChunk
-from app.services.ranking import evidence_is_sufficient, fuse_and_rank, select_evidence
+from app.services.ranking import (
+    evidence_is_sufficient,
+    fuse_and_rank,
+    prefer_official_evidence,
+    select_evidence,
+)
 
 
 def chunk(chunk_id: str, vector: float | None = None, keyword: float | None = None, reliability: str = "official") -> RetrievedChunk:
@@ -24,6 +29,35 @@ def chunk(chunk_id: str, vector: float | None = None, keyword: float | None = No
         vector_score=vector,
         keyword_score=keyword,
     )
+
+
+class TestPreferOfficialEvidence:
+    def test_drops_third_party_when_official_exists(self):
+        official = chunk("a", reliability="official")
+        third_party = chunk("b", reliability="third_party")
+        official.evidence_id = "E1"
+        third_party.evidence_id = "E2"
+        result = prefer_official_evidence([official, third_party])
+        assert [c.chunk_id for c in result] == ["a"]
+        assert result[0].evidence_id == "E1"
+
+    def test_keeps_third_party_when_no_official_evidence(self):
+        third_party = chunk("b", reliability="third_party")
+        third_party.evidence_id = "E1"
+        result = prefer_official_evidence([third_party])
+        assert [c.chunk_id for c in result] == ["b"]
+        assert result[0].evidence_id == "E1"
+
+    def test_renumbers_markers_after_filtering(self):
+        first = chunk("a", reliability="third_party")
+        second = chunk("b", reliability="official")
+        third = chunk("c", reliability="approved")
+        first.evidence_id = "E1"
+        second.evidence_id = "E2"
+        third.evidence_id = "E3"
+        result = prefer_official_evidence([first, second, third])
+        assert [c.chunk_id for c in result] == ["b", "c"]
+        assert [c.evidence_id for c in result] == ["E1", "E2"]
 
 
 class TestFuseAndRank:

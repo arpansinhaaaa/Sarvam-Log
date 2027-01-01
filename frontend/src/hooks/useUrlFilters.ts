@@ -58,7 +58,7 @@ export function useUrlSearch<K extends string>(
   urlValue: string,
   setFilter: (key: K, value: string) => void,
   delay = 300,
-): { search: string; setSearch: (value: string) => void; query: string } {
+): { search: string; setSearch: (value: string) => void; query: string; pending: boolean } {
   const [search, setSearch] = useState(urlValue);
   const debounced = useDebouncedValue(search, delay);
   const query = debounced.trim();
@@ -72,5 +72,7 @@ export function useUrlSearch<K extends string>(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to external URL changes
   }, [urlValue]);
 
-  return { search, setSearch, query };
+  // True while the typed search has not been applied yet (debounce in flight).
+  const pending = search.trim() !== query;
+  return { search, setSearch, query, pending };
 }

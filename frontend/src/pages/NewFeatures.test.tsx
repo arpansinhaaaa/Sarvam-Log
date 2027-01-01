@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
 import { AdminFeedbackPage } from "./AdminFeedbackPage";
@@ -850,4 +850,147 @@ it("examples filters sync with the URL", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "All languages" }));
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/examples"));
+});
+
+it("compare prevents selecting the same model twice", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const model = (id: string, name: string, index: number) => ({
+    model_id: id,
+    name,
+    description: null,
+    category: "model_doc",
+    capabilities: [],
+    documented_languages: ["en-IN"],
+    modalities: ["text"],
+    context_window: 128000,
+    url: `https://docs.sarvam.ai/api/token-factory/models/${id}`,
+    document_id: `doc-${index}`,
+    indexed_at: "2026-12-23T12:00:00Z",
+    last_changed_at: "2026-12-23T12:00:00Z",
+  });
+  const models = {
+    items: [
+      model("sarvam-105b", "Sarvam-105B", 1),
+      model("sarvam-33b", "Sarvam-33B", 2),
+      model("sarvam-7b", "Sarvam-7B", 3),
+    ],
+    meta: { page: 1, per_page: 100, total: 3 },
+    facets: { modalities: ["text"], languages: ["en-IN"] },
+  };
+  const comparison: ModelCompareResponse = { items: [], missing_ids: [] };
+  fetchMock.mockImplementation(async (input: string) => {
+    if (input.includes("/api/models/compare")) return jsonResponse(comparison);
+    return jsonResponse(models);
+  });
+
+  render(
+    <MemoryRouter initialEntries={["/compare?models=sarvam-105b,sarvam-33b"]}>
+      <ComparePage />
+    </MemoryRouter>,
+  );
+
+  const model2 = (await screen.findByLabelText("Model 2")) as HTMLSelectElement;
+  await waitFor(() => {
+    const option105 = within(model2).getByRole("option", { name: /Sarvam-105B/ }) as HTMLOptionElement;
+    expect(option105.disabled).toBe(true);
+  });
+  const option7 = within(model2).getByRole("option", { name: /Sarvam-7B/ }) as HTMLOptionElement;
+  expect(option7.disabled).toBe(false);
+
+  // Picking the model already in slot 1 is ignored, so no duplicate is sent.
+  fireEvent.change(model2, { target: { value: "sarvam-105b" } });
+  expect(model2.value).toBe("sarvam-33b");
+
+  fireEvent.change(model2, { target: { value: "sarvam-7b" } });
+  await waitFor(() => {
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(
+      urls.some(
+        (url) =>
+          url.includes("ids=sarvam-105b%2Csarvam-7b") || url.includes("ids=sarvam-105b,sarvam-7b"),
+      ),
+    ).toBe(true);
+  });
+});
+
+it("error code pills match the selected code on first load", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const item = (code: number, title: string) => ({
+    code,
+    title,
+    cause: `Cause ${code}.`,
+    fix: `Fix ${code}.`,
+    retryable: code === 429,
+    python_code: `print(${code})`,
+    javascript_code: `console.log(${code})`,
+    sources: [],
+    last_verified_at: null,
+  });
+  const page: ErrorCodePage = {
+    codes: [401, 403, 429],
+    items: [item(401, "Unauthorized"), item(403, "Forbidden"), item(429, "Too Many Requests")],
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(
+    <MemoryRouter initialEntries={["/errors"]}>
+      <ErrorCodesPage />
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole("heading", { name: "401 Unauthorized" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "401 Unauthorized" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "403 Forbidden" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+});
+
+it("shows a loading state immediately while a search is being applied", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const page: PricingPageData = {
+    items: [
+      {
+        id: "doc-1:0",
+        kind: "price",
+        label: "Sarvam-105B",
+        value_text: "Sarvam-105B | Rs 10 per 1M tokens",
+        source_title: "Sarvam API Pricing",
+        url: "https://www.sarvam.ai/api-pricing",
+        category: "pricing",
+        document_id: "doc-1",
+        version_id: "ver-1",
+        last_verified_at: "2026-12-24T09:00:00Z",
+      },
+    ],
+    meta: { page: 1, per_page: 20, total: 1 },
+    summary: {
+      total_entries: 1,
+      sources_count: 1,
+      last_verified_at: "2026-12-24T09:00:00Z",
+      last_successful_sync_at: "2027-01-01T06:25:37Z",
+    },
+  };
+  fetchMock.mockResolvedValue(jsonResponse(page));
+
+  render(
+    <MemoryRouter>
+      <PricingPage />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText("Sarvam-105B | Rs 10 per 1M tokens")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search pricing and rate limits"), {
+    target: { value: "sarvam" },
+  });
+  // The previous results are replaced by the skeleton immediately, before the
+  // debounce fires, so stale results are never shown as current.
+  expect(screen.getByTestId("list-skeleton")).toBeInTheDocument();
+  expect(screen.queryByText("Sarvam-105B | Rs 10 per 1M tokens")).not.toBeInTheDocument();
 });

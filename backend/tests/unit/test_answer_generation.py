@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from app.db.repositories.chunks import RetrievedChunk
+from app.schemas.chat import ChatTurn
 from app.services.answer_generation import (
     AnswerGenerationService,
     build_evidence,
@@ -78,6 +79,12 @@ class TestSystemPrompt:
         assert "never output raw HTML" in prompt
         assert "GitHub Flavored Markdown only" in prompt
 
+    def test_grounding_guard_rule_present(self):
+        prompt = system_prompt("en-IN")
+        assert "Grounding guard" in prompt
+        assert "non-official evidence" in prompt
+        assert "third-party" in prompt
+
 
 class TestBuildEvidence:
     def test_delimits_evidence_blocks(self):
@@ -89,6 +96,10 @@ class TestBuildEvidence:
     def test_marks_each_block_with_its_marker(self):
         text = build_evidence([evidence("E1"), evidence("E2")])
         assert "<E1 " in text and "<E2 " in text
+
+    def test_includes_source_reliability(self):
+        text = build_evidence([evidence("E1")])
+        assert 'reliability="official"' in text
 
     def test_escapes_titles_safely(self):
         chunk = evidence("E1")
@@ -146,3 +157,29 @@ class TestGenerate:
         )
         assert answer == "Sarvam 105B is a model. [E1]"
         assert captured["body"]["reasoning_effort"] is None
+
+    async def test_includes_previous_turns_as_context(self, sarvam_transport):
+        captured: dict = {}
+
+        def handler(request):
+            captured["body"] = json.loads(request.content)
+            return chat_response("It is 128K tokens. [E1]")
+
+        client = sarvam_transport(handler)
+        service = AnswerGenerationService(client=client)
+        await service.generate(
+            question="What about its context window?",
+            evidence=[evidence("E1")],
+            response_language="en-IN",
+            history=[
+                ChatTurn(
+                    question="What is Sarvam 105B?",
+                    answer="Sarvam 105B is a 105B-parameter model. [E1]",
+                )
+            ],
+        )
+        user_message = captured["body"]["messages"][1]["content"]
+        assert "Previous conversation (context only; not evidence)" in user_message
+        assert "Previous question: What is Sarvam 105B?" in user_message
+        assert "Sarvam 105B is a 105B-parameter model." in user_message
+        assert "Question: What about its context window?" in user_message

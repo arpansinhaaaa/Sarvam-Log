@@ -34,7 +34,7 @@ export function PricingPage() {
   });
 
   const [filters, setFilter, clearAll] = useUrlFilters(PRICING_DEFAULTS);
-  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const { search, setSearch, query, pending: searchPending } = useUrlSearch("q", filters.q, setFilter);
   const kind = filters.kind;
   const [summary, setSummary] = useState<PricingSummary | null>(null);
 
@@ -141,7 +141,7 @@ export function PricingPage() {
         </div>
       ) : null}
 
-      {list.status === "loading" ? (
+      {list.status === "loading" || searchPending ? (
         <ListSkeleton rows={5} />
       ) : list.status === "error" && list.error ? (
         <ErrorMessage error={list.error} onRetry={list.reload} />

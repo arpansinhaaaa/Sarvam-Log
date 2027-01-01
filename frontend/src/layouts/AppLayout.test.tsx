@@ -81,6 +81,20 @@ it("shows the same tool groups in the mobile menu", () => {
   expect(scoped.getByRole("link", { name: "Case study" })).toBeInTheDocument();
 });
 
+it("sets the route title before the page chunk loads", () => {
+  renderLayout("/pricing");
+  expect(document.title).toBe(
+    "Sarvam AI Pricing & Rate Limits — Source-Linked Dashboard | Sarvam Log",
+  );
+});
+
+it("links to the Privacy page from the footer", () => {
+  renderLayout("/");
+  const footer = screen.getByRole("contentinfo");
+  const privacy = within(footer).getByRole("link", { name: "Privacy" });
+  expect(privacy).toHaveAttribute("href", "/privacy");
+});
+
 it("redirects /ask to / and keeps the query string", () => {
   render(
     <MemoryRouter initialEntries={["/ask?q=What%20is%20Sarvam%20105B%3F&lang=hi-IN"]}>

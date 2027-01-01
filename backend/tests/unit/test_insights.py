@@ -205,10 +205,41 @@ def test_compute_confidence_levels():
     assert low.level == "low"
 
 
-def test_build_follow_up_questions_uses_cited_headings_and_entities():
+def test_compute_confidence_drops_when_evidence_is_not_official():
+    official = compute_confidence(
+        sufficient=True,
+        evidence_count=2,
+        vector_top_score=0.9,
+        keyword_hit_count=5,
+        provider_used=True,
+        official_evidence_count=2,
+    )
+    assert official.level == "high"
+    assert "not official" not in official.reason
+
+    mixed = compute_confidence(
+        sufficient=True,
+        evidence_count=2,
+        vector_top_score=0.9,
+        keyword_hit_count=5,
+        provider_used=True,
+        official_evidence_count=0,
+    )
+    assert mixed.level != "high"
+    assert mixed.score < official.score
+    assert "2 of 2 cited source(s) are not official." in mixed.reason
+
+
+def test_build_follow_up_questions_uses_cited_headings_and_grounded_entities():
     questions = build_follow_up_questions(
         "What is Sarvam-105B?",
-        citations=[{"heading": "Context window"}],
+        citations=[
+            {
+                "heading": "Context window",
+                "source_title": "Sarvam-105B",
+                "snippet": "Sarvam-105B has a 128K context window.",
+            }
+        ],
         entity_terms=["sarvam-105b"],
     )
     assert len(questions) == 3
@@ -219,27 +250,41 @@ def test_build_follow_up_questions_uses_cited_headings_and_entities():
     assert "What are the limits for sarvam-105b?" in questions
 
 
-def test_build_follow_up_questions_falls_back_to_generic_without_citations_or_entities():
+def test_build_follow_up_questions_ignores_entities_not_in_cited_evidence():
     questions = build_follow_up_questions(
-        "What is Sarvam-105B?",
-        citations=[{"heading": None}],
-        entity_terms=[],
+        "What is Sarvam-999B?",
+        citations=[
+            {
+                "heading": "Overview",
+                "source_title": "Sarvam-105B",
+                "snippet": "Sarvam-105B has a 128K context window.",
+            }
+        ],
+        entity_terms=["Sarvam-999B"],
     )
-    assert questions == [
-        "What models does Sarvam AI offer?",
-        "How do I authenticate with the Sarvam API?",
-        "What changed recently in the Sarvam docs?",
-    ]
+    assert questions == []
 
 
-def test_build_follow_up_questions_skips_heading_already_in_question():
+def test_build_follow_up_questions_is_empty_without_citations():
+    questions = build_follow_up_questions(
+        "What is Sarvam-999B?",
+        citations=[],
+        entity_terms=["Sarvam-999B"],
+    )
+    assert questions == []
+
+
+def test_build_follow_up_questions_skips_generic_and_asked_headings():
     questions = build_follow_up_questions(
         "What does the documentation say about Context window?",
-        citations=[{"heading": "Context window"}],
+        citations=[
+            {"heading": "Context window"},
+            {"heading": "Overview"},
+            {"heading": "Introduction"},
+        ],
         entity_terms=[],
     )
-    assert "What does the documentation say about Context window?" not in questions
-    assert questions[0] == "What models does Sarvam AI offer?"
+    assert questions == []
 
 
 def test_parse_week_handles_current_valid_and_invalid():

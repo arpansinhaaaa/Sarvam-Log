@@ -41,7 +41,12 @@ from app.services.query_analysis import (
     extract_entity_terms,
     tokenize_words,
 )
-from app.services.ranking import evidence_is_sufficient, fuse_and_rank, select_evidence
+from app.services.ranking import (
+    evidence_is_sufficient,
+    fuse_and_rank,
+    prefer_official_evidence,
+    select_evidence,
+)
 from app.services.sarvam_client import SarvamClient, SarvamError
 from app.services.translation import TranslationService
 
@@ -290,6 +295,9 @@ class ChatService:
             limit=settings.retrieval_evidence_limit,
             coverage_terms=search_terms,
         )
+        # Grounding guard: when official evidence exists, third-party pages do
+        # not enter the answer or its citations.
+        evidence = prefer_official_evidence(evidence)
         metadata.evidence_count = len(evidence)
 
         # Related documents are fetched while the model generates: the
@@ -351,12 +359,16 @@ class ChatService:
 
         citations = build_citations(answer, evidence)
         related = await related_task
+        official_evidence = sum(
+            1 for chunk in evidence if (chunk.reliability or "").lower() == "official"
+        )
         metadata.confidence = compute_confidence(
             sufficient=True,
             evidence_count=len(evidence),
             vector_top_score=vector_top,
             keyword_hit_count=keyword_hits,
             provider_used=True,
+            official_evidence_count=official_evidence,
         )
 
         _log_timings(timings, t_total, question)

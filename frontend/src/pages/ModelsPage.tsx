@@ -85,7 +85,7 @@ export function ModelsPage() {
   });
 
   const [filters, setFilter, clearAll] = useUrlFilters(MODELS_DEFAULTS);
-  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const { search, setSearch, query, pending: searchPending } = useUrlSearch("q", filters.q, setFilter);
   const modality = filters.modality;
   const language = filters.language;
   const context = filters.context;
@@ -245,7 +245,7 @@ export function ModelsPage() {
         </div>
       </ListingToolbar>
 
-      {list.status === "loading" ? (
+      {list.status === "loading" || searchPending ? (
         <ListSkeleton rows={6} />
       ) : list.status === "error" && list.error ? (
         <ErrorMessage error={list.error} onRetry={list.reload} />

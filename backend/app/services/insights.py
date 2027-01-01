@@ -301,7 +301,8 @@ def _clean_markdown(text: str) -> str:
     """Strip markdown/HTML so table cells read as plain text."""
     text = _MD_LINK_RE.sub(lambda match: match.group(1), text)
     text = _HTML_TAG_RE.sub("", text)
-    text = text.replace("`", "").replace("*", "").replace("__", "")
+    text = text.replace("`", "").replace("*", "").replace("__", "").replace("|", " ")
+    text = re.sub(r"^\s*(?:#{1,6}|>|[-+•])\s+", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -440,8 +441,14 @@ def compute_confidence(
     vector_top_score: float | None,
     keyword_hit_count: int,
     provider_used: bool,
+    official_evidence_count: int | None = None,
 ) -> Confidence:
-    """Deterministic confidence from the retrieval signals already computed."""
+    """Deterministic confidence from the retrieval signals already computed.
+
+    When any cited evidence is not from an official source, the score is
+    reduced and the level is capped at medium so weak or third-party evidence
+    never reads as high confidence.
+    """
     if not sufficient or not provider_used or evidence_count <= 0:
         return Confidence(
             level="none",
@@ -452,21 +459,25 @@ def compute_confidence(
     vector_part = max(0.0, min(1.0, vector_top_score or 0.0)) * 0.4
     keyword_part = min(keyword_hit_count, 5) / 5 * 0.2
     score = round(evidence_part + vector_part + keyword_part, 2)
-    if score >= 0.7:
+    non_official = 0
+    if official_evidence_count is not None:
+        non_official = max(0, evidence_count - official_evidence_count)
+    if non_official > 0:
+        score = round(score * 0.7, 2)
+    if score >= 0.7 and non_official == 0:
         level = "high"
     elif score >= 0.45:
         level = "medium"
     else:
         level = "low"
     vector_text = f"{vector_top_score:.2f}" if vector_top_score is not None else "n/a"
-    return Confidence(
-        level=level,
-        score=score,
-        reason=(
-            f"{evidence_count} cited source(s), top semantic match {vector_text}, "
-            f"{keyword_hit_count} keyword hit(s)."
-        ),
+    reason = (
+        f"{evidence_count} cited source(s), top semantic match {vector_text}, "
+        f"{keyword_hit_count} keyword hit(s)."
     )
+    if non_official > 0:
+        reason += f" {non_official} of {evidence_count} cited source(s) are not official."
+    return Confidence(level=level, score=score, reason=reason)
 
 
 def _field(item: object, name: str) -> str:
@@ -477,43 +488,57 @@ def _field(item: object, name: str) -> str:
     return str(value).strip() if value else ""
 
 
+def _normalize_entity(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+_GENERIC_FOLLOW_UP_HEADINGS = {
+    "overview",
+    "introduction",
+    "summary",
+    "contents",
+    "table of contents",
+    "getting started",
+}
+
+
 def build_follow_up_questions(
     question: str,
     citations: list,
     entity_terms: list[str] | None = None,
 ) -> list[str]:
-    """Deterministic follow-up prompts from the answer's own citations and entities.
+    """Deterministic follow-up prompts grounded in the answer's cited evidence.
 
-    Only the section headings of the evidence the answer actually cites and the
-    entities the question names feed the suggestions; unrelated documents are
-    never turned into follow-up questions. Generic prompts are a last resort
-    when the answer has neither a cited heading nor a named entity.
+    Only section headings of the evidence the answer actually cites and entity
+    terms that appear in that cited evidence feed the suggestions. When nothing
+    grounded is available the list is empty, so the UI hides the section instead
+    of showing noise or assuming an invented entity is real.
     """
     asked = question.strip().lower()
     candidates: list[str] = []
     seen_headings: set[str] = set()
+    citation_text_parts: list[str] = []
+    for citation in citations:
+        for field_name in ("heading", "source_title", "snippet"):
+            value = _field(citation, field_name)
+            if value:
+                citation_text_parts.append(value)
+    citation_text = _normalize_entity(" ".join(citation_text_parts))
     for citation in citations[:3]:
         heading = _field(citation, "heading")
         normalized = heading.lower()
         if not heading or len(heading) > 90 or normalized in seen_headings:
             continue
-        if normalized in asked:
+        if normalized in asked or normalized in _GENERIC_FOLLOW_UP_HEADINGS:
             continue
         seen_headings.add(normalized)
         candidates.append(f"What does the documentation say about {heading}?")
     for term in (entity_terms or [])[:1]:
         cleaned = term.strip()
-        if not cleaned:
+        if not cleaned or _normalize_entity(cleaned) not in citation_text:
             continue
         candidates.append(f"How do I use {cleaned} in Python?")
         candidates.append(f"What are the limits for {cleaned}?")
-    candidates.extend(
-        [
-            "What models does Sarvam AI offer?",
-            "How do I authenticate with the Sarvam API?",
-            "What changed recently in the Sarvam docs?",
-        ]
-    )
     result: list[str] = []
     seen = {asked}
     for candidate in candidates:

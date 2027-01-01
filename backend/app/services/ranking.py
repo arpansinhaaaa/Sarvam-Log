@@ -122,3 +122,23 @@ def select_evidence(
     for i, chunk in enumerate(selected, start=1):
         chunk.evidence_id = f"E{i}"
     return selected[:limit]
+
+
+def prefer_official_evidence(evidence: list[RetrievedChunk]) -> list[RetrievedChunk]:
+    """Drop non-official evidence when official or approved evidence exists.
+
+    Grounding guard: third-party pages (blogs, GitHub, community sources) must
+    not put questionable model or pricing claims into an answer when the same
+    question has official evidence. When only non-official evidence exists it
+    is kept, confidence is capped and the prompt requires attribution.
+    """
+    official = [
+        chunk
+        for chunk in evidence
+        if (chunk.reliability or "").lower() in ("official", "approved")
+    ]
+    if not official:
+        return evidence
+    for i, chunk in enumerate(official, start=1):
+        chunk.evidence_id = f"E{i}"
+    return official

@@ -1,0 +1,34 @@
+# Sarvam Log
+
+> Sarvam Log is an independent, community-built developer intelligence and discovery platform for Sarvam AI. It indexes publicly available Sarvam AI documentation, models, APIs, changelogs and integrations, and answers questions with evidence-backed citations. It is not affiliated with, endorsed by, or an official product of Sarvam AI.
+
+## Pages
+
+- [Ask](https://sarvamlog.mrsinhaaaa.in/): ask a question about Sarvam AI and get an answer with numbered citations, a confidence badge and follow-up questions.
+- [What's New](https://sarvamlog.mrsinhaaaa.in/updates): newly discovered and recently changed Sarvam AI documents.
+- [Models](https://sarvamlog.mrsinhaaaa.in/models): model catalogue built from indexed public documentation.
+- [APIs](https://sarvamlog.mrsinhaaaa.in/apis): API reference and integration guides.
+- [Changes](https://sarvamlog.mrsinhaaaa.in/changes): detected changes between stored document versions.
+- [Sources](https://sarvamlog.mrsinhaaaa.in/sources): indexed sources, reliability classification and sync health.
+- [Case study](https://sarvamlog.mrsinhaaaa.in/case-study): how Sarvam Log was built.
+- [Weekly digest](https://sarvamlog.mrsinhaaaa.in/digest): top changes for an ISO week.
+- [Deprecations](https://sarvamlog.mrsinhaaaa.in/deprecations): deprecated models and APIs with shutdown dates and replacements.
+- [Compare models](https://sarvamlog.mrsinhaaaa.in/compare): side-by-side comparison of 2 to 3 models.
+- [Pricing](https://sarvamlog.mrsinhaaaa.in/pricing): source-linked pricing and rate-limit lines.
+- [Error codes](https://sarvamlog.mrsinhaaaa.in/errors): 401, 403 and 429 cause, fix and retry code.
+- [Playground](https://sarvamlog.mrsinhaaaa.in/playground): bring-your-own-key API playground.
+- [Examples](https://sarvamlog.mrsinhaaaa.in/examples): searchable code examples.
+- [About](https://sarvamlog.mrsinhaaaa.in/about): mission, methodology and independence statement.
+- [Terms & Attribution](https://sarvamlog.mrsinhaaaa.in/terms): attribution, accuracy and crawling notes.
+- [Privacy](https://sarvamlog.mrsinhaaaa.in/privacy): what is stored, what stays in the browser tab, and which third parties receive data.
+
+## Feeds
+
+- [What's New RSS](https://sarvamlog.mrsinhaaaa.in/api/rss.xml)
+- [Changes RSS](https://sarvamlog.mrsinhaaaa.in/api/rss/changes.xml)
+- [Sitemap](https://sarvamlog.mrsinhaaaa.in/sitemap.xml)
+
+## Notes
+
+- Answers come only from indexed public sources; when evidence is insufficient the assistant says so instead of guessing.
+- Sarvam Log is independent and not affiliated with Sarvam AI. Sarvam AI names and marks belong to their owners.

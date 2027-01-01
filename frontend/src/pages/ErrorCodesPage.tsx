@@ -5,7 +5,7 @@ import { Badge } from "../components/Badge";
 import { CopyButton } from "../components/CopyButton";
 import { ExternalLink } from "../components/ExternalLink";
 import { PageHeader } from "../components/PageHeader";
-import { useSeo } from "../components/Seo";
+import { useJsonLd, useSeo } from "../components/Seo";
 import { ErrorMessage, ListSkeleton } from "../components/StateMessage";
 import { Timestamp } from "../components/Timestamp";
 import { ApiError, getErrorCodes } from "../services/api";
@@ -20,6 +20,36 @@ export function ErrorCodesPage() {
     description:
       "Look up Sarvam AI API error codes 401, 403 and 429: cause, fix, Python and JavaScript retry code, and snippets from indexed documentation.",
     path: "/errors",
+  });
+  useJsonLd("faq-error-codes", {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: "Why does the Sarvam AI API return 401 Unauthorized?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "The request is missing an API key, or the key sent in the api-subscription-key header is invalid or inactive. Check that the api-subscription-key header is present and contains a valid, active key. Do not retry until the key is corrected.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "Why does the Sarvam AI API return 403 Forbidden?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "The API key is recognised but does not have permission for this endpoint, model or subscription. Verify the key's subscription and endpoint access in the Sarvam dashboard and confirm the model ID and endpoint are enabled for that key.",
+        },
+      },
+      {
+        "@type": "Question",
+        name: "How do I retry a 429 Too Many Requests response from the Sarvam AI API?",
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: "The request exceeded the rate limit or quota for the API key. Back off and retry after the Retry-After delay (or exponential backoff), reduce concurrency, and check the documented rate limits for your plan.",
+        },
+      },
+    ],
   });
 
   const [searchParams, setSearchParams] = useSearchParams();

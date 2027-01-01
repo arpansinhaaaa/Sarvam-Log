@@ -69,10 +69,14 @@ export function ComparePage() {
 
   useEffect(() => {
     if (initialized || models.length === 0) return;
-    const fromUrl = (searchParams.get("models") ?? "")
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean);
+    const fromUrl = Array.from(
+      new Set(
+        (searchParams.get("models") ?? "")
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    );
     const valid = fromUrl.filter((id) => models.some((model) => model.model_id === id));
     const initial =
       valid.length >= 2 ? valid.slice(0, 3) : models.slice(0, 2).map((model) => model.model_id);
@@ -111,6 +115,9 @@ export function ComparePage() {
 
   function setSlot(index: number, value: string) {
     setSelected((prev) => {
+      // The same model is never selected twice: a duplicate pick is ignored
+      // (the option is disabled in the other selects).
+      if (value && prev.some((id, slot) => slot !== index && id === value)) return prev;
       const next = [...prev];
       if (value) {
         next[index] = value;
@@ -161,7 +168,13 @@ export function ComparePage() {
                   >
                     {index === 2 ? <option value="">None</option> : null}
                     {models.map((model) => (
-                      <option key={model.model_id} value={model.model_id}>
+                      <option
+                        key={model.model_id}
+                        value={model.model_id}
+                        disabled={selected.some(
+                          (id, slot) => slot !== index && id === model.model_id,
+                        )}
+                      >
                         {model.name} ({model.model_id})
                       </option>
                     ))}

@@ -1,9 +1,10 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 
 import { DitheredArt } from "../components/DitheredArt";
 import { KnowledgeFreshness } from "../components/KnowledgeFreshness";
+import { ROUTE_TITLES } from "../components/Seo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { Wordmark } from "../components/Wordmark";
 import { prefetchListRoutes, prefetchRoute } from "../services/prefetch";
@@ -30,6 +31,7 @@ const FOOTER_RESOURCE_LINKS = [
   { to: "/sources", label: "Sources" },
   { to: "/about", label: "About" },
   { to: "/terms", label: "Terms & Attribution", end: false },
+  { to: "/privacy", label: "Privacy", end: false },
 ];
 
 const FOOTER_TOOL_LINKS = [
@@ -120,6 +122,13 @@ export function AppLayout() {
   useEffect(() => {
     setMenuOpen(false);
     setToolsOpen(false);
+  }, [location.pathname]);
+
+  // Set the route's title before paint so a lazy page chunk never flashes the
+  // previous page's title.
+  useLayoutEffect(() => {
+    const title = ROUTE_TITLES[location.pathname];
+    if (title) document.title = title;
   }, [location.pathname]);
 
   // Close the Tools dropdown on Escape or a click outside it.
@@ -371,8 +380,21 @@ export function AppLayout() {
           >
             <Suspense
               fallback={
-                <div role="status" className="py-16 text-center text-sm text-muted">
-                  Loading…
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading page"
+                  className="min-h-[60vh] space-y-4"
+                >
+                  <div className="skeleton-line h-3 w-24" />
+                  <div className="skeleton-line h-8 w-2/3" />
+                  <div className="skeleton-line h-4 w-full" />
+                  <div className="skeleton-line h-4 w-5/6" />
+                  <div className="mt-8 space-y-3">
+                    <div className="skeleton-line h-16 w-full" />
+                    <div className="skeleton-line h-16 w-full" />
+                    <div className="skeleton-line h-16 w-full" />
+                  </div>
                 </div>
               }
             >

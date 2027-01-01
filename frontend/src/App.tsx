@@ -29,6 +29,9 @@ const SourcesPage = lazy(() =>
 );
 const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
 const TermsPage = lazy(() => import("./pages/TermsPage").then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() =>
+  import("./pages/PrivacyPage").then((m) => ({ default: m.PrivacyPage })),
+);
 const CaseStudyPage = lazy(() =>
   import("./pages/CaseStudyPage").then((m) => ({ default: m.CaseStudyPage })),
 );
@@ -82,6 +85,7 @@ export default function App() {
         <Route path="admin/feedback" element={<AdminFeedbackPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="terms" element={<TermsPage />} />
+        <Route path="privacy" element={<PrivacyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

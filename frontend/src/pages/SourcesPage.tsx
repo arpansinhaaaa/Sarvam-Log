@@ -88,7 +88,7 @@ export function SourcesPage() {
   });
 
   const [filters, setFilter, clearAll] = useUrlFilters(SOURCES_DEFAULTS);
-  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const { search, setSearch, query, pending: searchPending } = useUrlSearch("q", filters.q, setFilter);
 
   const fetchPage = useCallback(
     ({ page }: { page: number }) =>
@@ -142,7 +142,7 @@ export function SourcesPage() {
         />
       </ListingToolbar>
 
-      {list.status === "loading" ? (
+      {list.status === "loading" || searchPending ? (
         <ListSkeleton rows={6} columns={4} />
       ) : list.status === "error" && list.error ? (
         <ErrorMessage error={list.error} onRetry={list.reload} />
@@ -234,13 +234,13 @@ export function SourcesPage() {
                 data-testid="sources-health-definitions"
                 className="mb-6 text-xs leading-relaxed text-muted"
               >
-                Enabled means active in the source registry. Healthy means enabled and synced within
-                twice its check interval with no newer failure. Stale means no successful sync within
-                twice its check interval. Failed means the last failure is newer than the last
-                successful sync. {summary.zero_document_sources ?? 0} source(s) have 0 documents:
-                these are index or hub rows, and their discovered pages are attributed to the
-                matching docs source. Last successful run is the latest ingestion job that
-                completed; each source's own sync time updates when its pages are processed.
+                Enabled means active in the source registry. Each enabled source is in exactly one
+                state: failed (the last failure is newer than the last successful sync), stale (no
+                successful sync within twice its check interval), or healthy (neither). Healthy +
+                stale + failed equals sources enabled. {summary.zero_document_sources ?? 0} source(s)
+                have 0 documents: these are index or hub rows, and their discovered pages are
+                attributed to the matching docs source. Last successful run is the latest ingestion
+                job that completed; each source's own sync time updates when its pages are processed.
               </p>
             </>
           ) : null}

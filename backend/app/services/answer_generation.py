@@ -65,9 +65,14 @@ relevant official sources; never cite every evidence block you were given.
 10. Length guardrail: match the answer's length to the question. A simple factual question \
 gets three to six sentences. Produce a longer answer only when the question explicitly asks \
 for a guide, comparison, walkthrough or code. Never pad an answer with tangential background.
+11. Grounding guard: evidence blocks carry a reliability attribute. Never present a model, \
+API, endpoint, parameter or price that appears only in non-official evidence (reliability \
+other than official or approved) as an official Sarvam fact. If a claim is supported only \
+by non-official evidence, either omit it or say clearly that it comes from a third-party \
+source. If the question asks about something not documented in official sources, say so.
 """
 
-_EVIDENCE_BLOCK = """<{marker} source="{title}" url="{url}" version="v{version_number}">
+_EVIDENCE_BLOCK = """<{marker} source="{title}" url="{url}" version="v{version_number}" reliability="{reliability}">
 {content}
 </{marker}>"""
 
@@ -141,6 +146,7 @@ def _block(chunk: RetrievedChunk) -> str:
         title=(chunk.document_title or chunk.source_title or "Sarvam source").replace('"', "'"),
         url=chunk.canonical_url,
         version_number=chunk.version_number,
+        reliability=chunk.reliability or "unknown",
         content=chunk.content.strip(),
     )
 

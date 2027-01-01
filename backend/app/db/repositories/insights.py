@@ -63,6 +63,29 @@ from app.services.insights import (
 
 _WEEK_RE = re.compile(r"^(\d{4})-W(\d{2})$")
 
+# Legal/boilerplate pages sometimes mention prices or deprecations in passing;
+# they are never a pricing or deprecation source even if miscategorised.
+_LEGAL_URL_RE = re.compile(
+    r"/(terms|privacy|legal|policy|refund|cancellation|acceptable-use|dpa|security)(?:[/?#-]|$)",
+    re.IGNORECASE,
+)
+_LEGAL_TITLE_RE = re.compile(
+    r"\b(terms of service|terms and conditions|privacy policy|legal notice|cookie policy|"
+    r"refund policy|acceptable use)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_legal_like(document: Document) -> bool:
+    url = document.canonical_url or ""
+    title = document.title or ""
+    return bool(_LEGAL_URL_RE.search(url) or _LEGAL_TITLE_RE.search(title))
+
+
+def _dedupe_text(value: str) -> str:
+    """Normalise text for duplicate detection (case, punctuation, spacing)."""
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
 _CATEGORY_WEIGHT = {
     "model_doc": 9,
     "api_reference": 8,
@@ -465,12 +488,16 @@ async def get_digest(db: AsyncSession, week: str | None) -> DigestOut:
 
 async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
     filters = [
-        Document.category.notin_(("website", "legal")),
+        Document.category.in_(
+            ("model_doc", "api_reference", "changelog", "documentation", "pricing", "blog")
+        ),
         or_(*[DocumentVersion.content.ilike(pattern) for pattern in _DEPRECATION_SQL_PATTERNS]),
     ]
     rows = await _current_rows(db, *filters, limit=400)
     guides: list[DeprecationGuide] = []
     for version, document, source in rows:
+        if _is_legal_like(document):
+            continue
         extracted = extract_deprecations(
             version.content,
             title=document.title or document.canonical_url,
@@ -510,9 +537,9 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
     by_key: dict[tuple, DeprecationGuide] = {}
     for guide in guides:
         key = (
-            guide.deprecated_item.lower(),
+            _dedupe_text(guide.deprecated_item),
             guide.shutdown_date,
-            (guide.replacement or "").lower(),
+            _dedupe_text(guide.replacement or ""),
         )
         existing = by_key.get(key)
         if existing is not None:
@@ -578,6 +605,8 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     rows = await _current_rows(db, *filters, limit=300)
     entries: list[PricingEntry] = []
     for version, document, source in rows:
+        if _is_legal_like(document):
+            continue
         for index, item in enumerate(extract_pricing_entries(version.content)):
             entries.append(
                 PricingEntry(
@@ -607,7 +636,7 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     deduped: list[PricingEntry] = []
     seen: set[tuple[str, str]] = set()
     for entry in entries:
-        key = (entry.kind, re.sub(r"\s+", " ", entry.value_text).strip().lower())
+        key = (entry.kind, _dedupe_text(entry.value_text))
         if key in seen:
             continue
         seen.add(key)
@@ -894,18 +923,18 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
             )
             continue
         needles = {model.model_id.lower(), model.name.lower()}
-        price_lines = [
-            entry.value_text
-            for entry in pricing
-            if entry.kind == "price"
-            and any(needle in f"{entry.label} {entry.value_text}".lower() for needle in needles)
-        ][:5]
-        rate_lines = [
-            entry.value_text
-            for entry in pricing
-            if entry.kind == "rate_limit"
-            and any(needle in f"{entry.label} {entry.value_text}".lower() for needle in needles)
-        ][:5]
+
+        def _lines(kind: str) -> list[str]:
+            lines = [
+                " · ".join(entry.cells) if entry.cells else entry.value_text
+                for entry in pricing
+                if entry.kind == kind
+                and any(needle in f"{entry.label} {entry.value_text}".lower() for needle in needles)
+            ]
+            return list(dict.fromkeys(line.replace("|", " ").strip() for line in lines if line))[:5]
+
+        price_lines = _lines("price")
+        rate_lines = _lines("rate_limit")
         deprecation = next(
             (
                 guide

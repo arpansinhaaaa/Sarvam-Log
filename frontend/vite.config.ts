@@ -26,6 +26,7 @@ const SITEMAP_PATHS = [
   "/examples",
   "/about",
   "/terms",
+  "/privacy",
 ];
 
 function robotsTxt(siteUrl: string): string {
@@ -33,7 +34,10 @@ function robotsTxt(siteUrl: string): string {
 }
 
 function sitemapXml(siteUrl: string): string {
-  const urls = SITEMAP_PATHS.map((path) => `  <url><loc>${siteUrl}${path}</loc></url>`).join("\n");
+  const lastmod = new Date().toISOString().slice(0, 10);
+  const urls = SITEMAP_PATHS.map(
+    (path) => `  <url><loc>${siteUrl}${path}</loc><lastmod>${lastmod}</lastmod></url>`,
+  ).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 

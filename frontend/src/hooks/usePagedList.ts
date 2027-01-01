@@ -64,6 +64,16 @@ export function usePagedList<T>(
   if (depsChanged) {
     setPrevDeps(deps);
     setRequestedPage(1);
+    // Never present the previous filter's results as current: the render that
+    // applies the new filter shows the loading state immediately.
+    setState((prev) => ({
+      ...prev,
+      status: "loading",
+      items: [],
+      total: 0,
+      error: null,
+      extra: null,
+    }));
   }
 
   useEffect(() => {

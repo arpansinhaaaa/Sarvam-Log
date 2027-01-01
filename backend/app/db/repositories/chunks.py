@@ -186,7 +186,21 @@ _GENERIC_RELATED_TITLES = {
     "terms of service",
     "privacy policy",
 }
-_GENERIC_RELATED_CATEGORIES = {"website", "legal"}
+_GENERIC_RELATED_CATEGORIES = {"website", "legal", "github", "github_release"}
+# Terms too broad to signal a topical match on their own.
+_RELATED_GENERIC_TERMS = {
+    "sarvam",
+    "sarvam.ai",
+    "sarvamai",
+    "api",
+    "apis",
+    "model",
+    "models",
+    "docs",
+    "documentation",
+    "ai",
+    "platform",
+}
 
 
 async def keyword_search(db: AsyncSession, query_text: str, top_k: int) -> list[RetrievedChunk]:
@@ -256,7 +270,9 @@ async def related_documents(
     terms = [
         term
         for term in _keyword_terms(query or "")[:20]
-        if len(term) >= 3 and term not in _RELATED_STOPWORDS
+        if len(term) >= 3
+        and term not in _RELATED_STOPWORDS
+        and term not in _RELATED_GENERIC_TERMS
     ][:8]
     if not terms:
         return []

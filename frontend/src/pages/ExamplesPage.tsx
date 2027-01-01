@@ -30,7 +30,7 @@ export function ExamplesPage() {
   });
 
   const [filters, setFilter, clearAll] = useUrlFilters(EXAMPLES_DEFAULTS);
-  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const { search, setSearch, query, pending: searchPending } = useUrlSearch("q", filters.q, setFilter);
   const language = filters.language;
   const product = filters.product;
   const [facets, setFacets] = useState<ExampleFacets | null>(null);
@@ -168,7 +168,7 @@ export function ExamplesPage() {
         </div>
       </ListingToolbar>
 
-      {list.status === "loading" ? (
+      {list.status === "loading" || searchPending ? (
         <ListSkeleton rows={5} />
       ) : list.status === "error" && list.error ? (
         <ErrorMessage error={list.error} onRetry={list.reload} />

@@ -36,29 +36,32 @@ async def last_successful_sync_at(db: AsyncSession) -> datetime | None:
 def source_health(source: Source, now: datetime | None = None) -> tuple[bool, bool]:
     """Return (stale, failed) for one source using the shared definition.
 
-    A source is stale when its last successful sync is older than twice its
-    check interval (or it has never synced); failed when its last failure is
-    newer than its last successful sync. Inactive sources are neither.
+    Each enabled source is in exactly one state: failed (its last failure is
+    newer than its last successful sync), stale (no successful sync within
+    twice its check interval), or healthy (neither). Failed takes precedence
+    over stale so the counts never overlap. Inactive sources are neither.
     """
     if not source.is_active:
         return False, False
     now = now or datetime.now(timezone.utc)
     last_success = _aware(source.last_successful_sync_at)
     last_failure = _aware(source.last_failure_at)
+    failed = last_failure is not None and (last_success is None or last_failure > last_success)
+    if failed:
+        return False, True
     stale = last_success is None or (now - last_success) > timedelta(
         hours=max(1, source.check_interval_hours) * 2
     )
-    failed = last_failure is not None and (last_success is None or last_failure > last_success)
-    return stale, failed
+    return stale, False
 
 
 async def index_health(db: AsyncSession) -> dict:
     """Source staleness/failure counts and the latest ingestion job.
 
-    A source is stale when its last successful sync is older than twice its
-    check interval (or it has never synced); failed when its last failure is
-    newer than its last successful sync. Healthy sources are active sources
-    that are neither stale nor failed.
+    Each enabled source is counted in exactly one bucket: failed (last failure
+    newer than last success), stale (no successful sync within twice its check
+    interval), or healthy (neither). Healthy + stale + failed equals the number
+    of enabled sources.
     """
     now = datetime.now(timezone.utc)
     sources = (await db.execute(select(Source))).scalars().all()
@@ -69,11 +72,11 @@ async def index_health(db: AsyncSession) -> dict:
         if not source.is_active:
             continue
         is_stale, is_failed = source_health(source, now)
-        if is_stale:
-            stale += 1
         if is_failed:
             failed += 1
-        if not is_stale and not is_failed:
+        elif is_stale:
+            stale += 1
+        else:
             healthy += 1
     last_job = (
         await db.execute(

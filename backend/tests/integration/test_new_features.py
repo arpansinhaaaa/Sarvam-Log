@@ -484,6 +484,14 @@ async def test_compare_ignores_parameter_deprecation_and_reports_model_deprecati
     )
     await _add_doc(
         db_session,
+        seeded["pricing_source"],
+        url="https://www.sarvam.ai/api-pricing-33b",
+        title="Sarvam API Pricing",
+        category="pricing",
+        content="# Pricing\n\n| Model | Price |\n|---|---|\n| Sarvam-33B | **Rs 5** per 1M tokens |\n",
+    )
+    await _add_doc(
+        db_session,
         docs_source,
         url="https://docs.sarvam.ai/api/token-factory/models/sarvam-old",
         title="Sarvam-Old",
@@ -506,6 +514,7 @@ async def test_compare_ignores_parameter_deprecation_and_reports_model_deprecati
         == "https://docs.sarvam.ai/api/token-factory/models/sarvam-old"
     )
     assert by_id["sarvam-old"]["status_source_title"] == "Sarvam Docs"
+    assert by_id["sarvam-33b"]["pricing"] == ["Sarvam-33B · Rs 5 per 1M tokens"]
 
 
 async def test_pricing_excludes_non_pricing_categories_and_dedupes(client, db_session, seeded):
@@ -531,6 +540,24 @@ async def test_pricing_excludes_non_pricing_categories_and_dedupes(client, db_se
         category="legal",
         content="# Terms\n\nRate limit: 999 requests per minute.\n",
     )
+    # A legal page miscategorised as documentation is still not pricing.
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://www.sarvam.ai/terms-of-service",
+        title="Terms of Service",
+        category="documentation",
+        content="# Terms of Service\n\nRate limit: 888 requests per minute.\n",
+    )
+    # Same price line with different punctuation is a duplicate.
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b-copy-2",
+        title="Sarvam-105B copy 2",
+        category="model_doc",
+        content="# Sarvam-105B\n\nSarvam-105B · Rs 10 per 1M tokens.\n",
+    )
     await _add_doc(
         db_session,
         docs_source,
@@ -544,11 +571,13 @@ async def test_pricing_excludes_non_pricing_categories_and_dedupes(client, db_se
     body = client.get("/api/pricing").json()
     values = [item["value_text"] for item in body["items"]]
     assert not any("999 requests" in value for value in values)
+    assert not any("888 requests" in value for value in values)
     assert not any("Rs 99" in value for value in values)
     matching = [item for item in body["items"] if "Rs 10 per 1M tokens" in item["value_text"]]
     assert len(matching) == 1
     assert matching[0]["source_title"] == "Sarvam API Pricing"
     assert matching[0]["cells"] == ["Sarvam-105B", "Rs 10 per 1M tokens"]
+    assert all("|" not in value and "*" not in value for value in values)
 
 
 async def test_deprecations_dedupe_across_docs_prefers_authoritative(client, db_session, seeded):
@@ -574,11 +603,38 @@ async def test_deprecations_dedupe_across_docs_prefers_authoritative(client, db_
             "Use `GET /v2/new` instead.\n"
         ),
     )
+    # GitHub pages are not a deprecation source; a duplicate with backticks is
+    # the same notice.
+    await _add_doc(
+        db_session,
+        blog_source,
+        url="https://github.com/sarvamai/sarvam-examples/blob/main/README.md",
+        title="Examples README",
+        category="github",
+        content=(
+            "# Examples\n\n## Deprecation\n\n"
+            "The `GET /v1/old` endpoint is deprecated and will be shut down on 2026-06-30. "
+            "Use `GET /v2/new` instead.\n"
+        ),
+    )
+    await _add_doc(
+        db_session,
+        seeded["docs_source"],
+        url="https://docs.sarvam.ai/changelog/2026/12/22",
+        title="Sarvam Changelog — 22 Dec 2026: Old endpoint",
+        category="changelog",
+        content=(
+            "# Changelog\n\n## Deprecation\n\n"
+            "The `GET /v1/old` endpoint is deprecated and will be shut down on 2026-06-30. "
+            "Use `GET /v2/new` instead.\n"
+        ),
+    )
     await db_session.commit()
 
     items = client.get("/api/deprecations").json()["items"]
     assert len(items) == 1
     assert items[0]["source_title"] == "Sarvam Docs"
+    assert items[0]["category"] != "github"
 
 
 async def test_examples_dedupe_across_docs_and_counts(client, db_session, seeded):
@@ -618,26 +674,47 @@ async def test_sources_summary_health_and_zero_doc(client, db_session, seeded):
         is_active=True,
         check_interval_hours=6,
     )
-    db_session.add(zero_source)
+    # Failed and long overdue: counts as failed only, never both stale and failed.
+    old_failed_source = Source(
+        url="https://www.sarvam.ai/blog",
+        domain="www.sarvam.ai",
+        title="Sarvam Blog",
+        category="blog",
+        source_type="website",
+        reliability="official",
+        is_active=True,
+        check_interval_hours=6,
+        last_successful_sync_at=now - timedelta(days=3),
+        last_failure_at=now,
+    )
+    db_session.add_all([zero_source, old_failed_source])
     await db_session.commit()
 
     body = client.get("/api/sources").json()
     summary = body["summary"]
-    assert summary["total_sources"] == 3
-    assert summary["active_sources"] == 3
+    assert summary["total_sources"] == 4
+    assert summary["active_sources"] == 4
     assert summary["healthy_sources"] == 1
     assert summary["stale_sources"] == 1
-    assert summary["failed_sources"] == 1
-    assert summary["zero_document_sources"] == 1
+    assert summary["failed_sources"] == 2
+    assert (
+        summary["healthy_sources"] + summary["stale_sources"] + summary["failed_sources"]
+        == summary["active_sources"]
+    )
+    assert summary["zero_document_sources"] == 2
     by_title = {item["title"]: item for item in body["items"]}
     assert by_title["Sarvam Docs"]["is_stale"] is False
     assert by_title["Sarvam Docs"]["is_failed"] is False
     assert by_title["Sarvam API Pricing"]["is_failed"] is True
+    assert by_title["Sarvam API Pricing"]["is_stale"] is False
     assert by_title["Docs index"]["is_stale"] is True
+    assert by_title["Docs index"]["is_failed"] is False
+    assert by_title["Sarvam Blog"]["is_failed"] is True
+    assert by_title["Sarvam Blog"]["is_stale"] is False
 
     health = client.get("/api/health").json()
     assert health["sources_healthy"] == 1
-    assert health["sources_zero_documents"] == 1
+    assert health["sources_zero_documents"] == 2
 
 
 async def test_changes_total_matches_changes_endpoint(client, db_session, seeded):

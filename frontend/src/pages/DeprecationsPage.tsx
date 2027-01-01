@@ -29,7 +29,7 @@ export function DeprecationsPage() {
   });
 
   const [filters, setFilter, clearAll] = useUrlFilters(DEPRECATIONS_DEFAULTS);
-  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const { search, setSearch, query, pending: searchPending } = useUrlSearch("q", filters.q, setFilter);
   const [openCode, setOpenCode] = useState<Record<string, boolean>>({});
 
   const fetchPage = useCallback(
@@ -79,7 +79,7 @@ export function DeprecationsPage() {
         />
       </ListingToolbar>
 
-      {list.status === "loading" ? (
+      {list.status === "loading" || searchPending ? (
         <ListSkeleton rows={4} />
       ) : list.status === "error" && list.error ? (
         <ErrorMessage error={list.error} onRetry={list.reload} />

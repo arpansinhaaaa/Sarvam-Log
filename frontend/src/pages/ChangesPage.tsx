@@ -44,7 +44,7 @@ export function ChangesPage() {
   });
 
   const [filters, setFilter, clearAll] = useUrlFilters(CHANGES_DEFAULTS);
-  const { search, setSearch, query } = useUrlSearch("q", filters.q, setFilter);
+  const { search, setSearch, query, pending: searchPending } = useUrlSearch("q", filters.q, setFilter);
   const category = (UPDATE_CATEGORIES as readonly string[]).includes(filters.category)
     ? (filters.category as UpdateCategory)
     : "all";
@@ -220,7 +220,7 @@ export function ChangesPage() {
         </div>
       </ListingToolbar>
 
-      {list.status === "loading" ? (
+      {list.status === "loading" || searchPending ? (
         <ListSkeleton rows={6} />
       ) : list.status === "error" && list.error ? (
         <ErrorMessage error={list.error} onRetry={list.reload} />

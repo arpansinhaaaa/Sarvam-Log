@@ -205,7 +205,14 @@ export function AskPage() {
     };
   }, []);
 
-  /** Scrolls back to the composer and focuses it (first-viewport path + mobile bar). */
+  // Warm the lazy answer renderers so an answer never flashes a "Rendering…"
+  // state after the card is already on screen.
+  useEffect(() => {
+    void import("../components/AnswerText");
+    void import("../components/CitationCard");
+  }, []);
+
+  /** Scrolls back to the composer and focuses it (first-viewport path + sticky bar). */
   function focusComposer() {
     const input = questionInputRef.current;
     if (!input) return;
@@ -361,7 +368,7 @@ export function AskPage() {
   const landing = !loading && !sharedLoading && error === null && result === null;
 
   return (
-    <div className={result ? "pb-20 sm:pb-0" : undefined}>
+    <div>
       <AnimatePresence initial={false}>
         {landing ? (
           <motion.div
@@ -505,11 +512,18 @@ export function AskPage() {
             transition={{ duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
           >
-            <div className="sticky top-20 z-20 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper/95 px-2 py-1.5 backdrop-blur-sm">
+            <div className="sticky top-20 z-20 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper px-2 py-1.5">
               <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">
                 {sharedView ? "Shared answer" : `You asked${askedAsFollowUp ? " · follow-up" : ""}`}
               </p>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={focusComposer}
+                  className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2"
+                >
+                  Ask a follow-up
+                </button>
                 {!sharedView ? (
                   <button
                     type="button"
@@ -567,10 +581,17 @@ export function AskPage() {
               </div>
             ) : null}
 
-            <h2 className="mt-5 font-display text-lg font-[460] text-ink">Answer</h2>
+            <h2 className="mt-5 scroll-mt-36 font-display text-lg font-[460] text-ink">Answer</h2>
             <ListenControl text={result.answer} languageCode={result.response_language} />
             <div className="mt-2.5" onClick={handleAnswerClick}>
-              <Suspense fallback={<p className="text-sm text-muted">Rendering answer…</p>}>
+              <Suspense
+                fallback={
+                  <div className="space-y-2" aria-hidden="true">
+                    <div className="skeleton-line h-4 w-2/3" />
+                    <div className="skeleton-line h-4 w-full" />
+                  </div>
+                }
+              >
                 <AnswerText answer={result.answer} citations={result.citations} />
               </Suspense>
             </div>
@@ -589,7 +610,7 @@ export function AskPage() {
                 initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: reduceMotion ? 0 : 0.05, duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
-                className="mt-6"
+                className="mt-6 scroll-mt-36"
               >
                 <h3 className="font-display text-base font-[460] text-ink">
                   <button
@@ -630,7 +651,13 @@ export function AskPage() {
                     <p className="mt-1 text-xs text-muted">
                       The numbered evidence behind the answer's inline markers.
                     </p>
-                    <Suspense fallback={<p className="mt-3 text-sm text-muted">Loading citations…</p>}>
+                    <Suspense
+                      fallback={
+                        <div className="mt-3 space-y-2" aria-hidden="true">
+                          <div className="skeleton-line h-14 w-full" />
+                        </div>
+                      }
+                    >
                       <ul className="mt-3 space-y-3">
                         {result.citations.map((citation) => (
                           <CitationCard key={citation.evidence_id} citation={citation} />
@@ -648,7 +675,7 @@ export function AskPage() {
                 initial={reduceMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: reduceMotion ? 0 : 0.08, duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
-                className="mt-6"
+                className="mt-6 scroll-mt-36"
               >
                 <h3 className="font-display text-base font-[460] text-ink">Related documents</h3>
                 <ul className="mt-2.5 space-y-1.5 text-sm">
@@ -930,14 +957,6 @@ export function AskPage() {
           ))}
         </ul>
       </section>
-
-      {result ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/95 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-sm sm:hidden">
-          <button type="button" onClick={focusComposer} className="btn-secondary w-full">
-            Ask a follow-up
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -179,6 +179,9 @@ async def test_related_documents_requires_title_or_two_body_terms_and_skips_gene
     legal_page = await add_doc(
         "Terms of Service", "legal", "Sarvam-105B context window terms.", "terms"
     )
+    github_page = await add_doc(
+        "Sarvam-105B examples", "github", "Sarvam-105B context window examples.", "github/examples"
+    )
     await db_session.commit()
 
     related = await chunk_repo.related_documents(
@@ -190,7 +193,72 @@ async def test_related_documents_requires_title_or_two_body_terms_and_skips_gene
     assert one_body_term.id not in ids
     assert generic_title.id not in ids
     assert legal_page.id not in ids
+    assert github_page.id not in ids
     assert evidence.id not in ids
+
+    # Generic terms alone ("sarvam", "ai", "platform") never match.
+    assert await chunk_repo.related_documents(db_session, [evidence.id], query="Sarvam AI platform") == []
+
+
+async def test_third_party_evidence_is_dropped_when_official_evidence_exists(
+    db_session, indexed_doc
+):
+    from app.db.models import DocumentChunk
+
+    document, version = indexed_doc
+    await _seed_chunks(db_session, version)
+    third_party_source = Source(
+        url="https://example.com/blog",
+        domain="example.com",
+        title="Third-party blog",
+        category="blog",
+        source_type="website",
+        reliability="third_party",
+    )
+    db_session.add(third_party_source)
+    await db_session.flush()
+    blog_doc = Document(
+        source_id=third_party_source.id,
+        canonical_url="https://example.com/blog/sarvam-999b",
+        original_url="https://example.com/blog/sarvam-999b",
+        title="Sarvam-999B review",
+        category="blog",
+        language="en-IN",
+    )
+    db_session.add(blog_doc)
+    await db_session.flush()
+    blog_version = DocumentVersion(
+        document_id=blog_doc.id,
+        version_number=1,
+        content="# Sarvam-999B\n\nSarvam-999B is a third-party model with a 128K context window.",
+        content_hash="blog-1",
+        indexed_at=datetime(2026, 12, 2, tzinfo=timezone.utc),
+    )
+    db_session.add(blog_version)
+    await db_session.flush()
+    blog_doc.current_version_id = blog_version.id
+    db_session.add(
+        DocumentChunk(
+            document_id=blog_doc.id,
+            version_id=blog_version.id,
+            chunk_index=0,
+            heading_path="Sarvam-999B",
+            content="Sarvam-999B is a third-party model with a 128K context window.",
+            embedding=make_embedding(0.4),
+            token_count=20,
+        )
+    )
+    await db_session.commit()
+
+    client = SarvamClient(api_key="k", transport=httpx.MockTransport(_script_sarvam()))
+    service = ChatService(db_session, sarvam_client=client)
+    response = await service.answer(
+        ChatRequest(question="What is the Sarvam 105B context window?", response_language="en-IN")
+    )
+
+    assert response.citations
+    assert all(citation.document_id == document.id for citation in response.citations)
+    assert all("Sarvam-999B" not in (citation.snippet or "") for citation in response.citations)
 
 
 async def test_english_chat_returns_grounded_answer_with_citations(db_session, indexed_doc):
@@ -284,7 +352,7 @@ async def test_insufficient_evidence_abstains_without_calling_the_llm(db_session
     assert response.retrieval_metadata.sufficient_evidence is False
     assert response.retrieval_metadata.confidence is not None
     assert response.retrieval_metadata.confidence.level == "none"
-    assert response.follow_up_questions, "follow-up suggestions are returned on abstention"
+    assert response.follow_up_questions == [], "no follow-ups when nothing is cited"
     assert llm_called["n"] == 0, "no generation call on the abstention path"
     assert "அட்டவணைப்படுத்தப்பட்ட" in response.answer  # localized abstention copy
 

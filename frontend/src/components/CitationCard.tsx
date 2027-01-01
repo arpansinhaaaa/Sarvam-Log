@@ -17,7 +17,7 @@ export function CitationCard({ citation }: CitationCardProps) {
   return (
     <li
       id={`citation-${citation.evidence_id}`}
-      className="paper scroll-mt-24 rounded-xl border border-paper-line p-4 shadow-soft sm:p-5"
+      className="paper scroll-mt-36 rounded-xl border border-paper-line p-4 shadow-soft sm:p-5"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="hl hl-yellow inline font-mono text-xs font-semibold leading-4">
