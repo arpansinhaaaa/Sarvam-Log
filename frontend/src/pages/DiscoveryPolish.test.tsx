@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import { Badge } from "../components/Badge";
 import { ListingToolbar } from "../components/ListingToolbar";
+import { PageHeader } from "../components/PageHeader";
 import { Pagination } from "../components/Pagination";
 import { CaseStudyPage } from "./CaseStudyPage";
 import { ComparePage } from "./ComparePage";
@@ -296,6 +297,8 @@ describe("pricing dashboard", () => {
 
     expect(await screen.findByText("Showing 1–2 of 2 groups")).toBeInTheDocument();
     expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    // The filter bar is not sticky.
+    expect(document.querySelector(".sticky")).toBeNull();
     expect(screen.getAllByRole("heading", { name: "Sarvam-105B" })).toHaveLength(1);
     expect(screen.getAllByRole("heading", { name: "Sarvam-Translate" })).toHaveLength(1);
 
@@ -1252,6 +1255,8 @@ describe("models and compare deprecation flags", () => {
 
     expect(await screen.findByText("This model is deprecated.")).toBeInTheDocument();
     expect(screen.getByText("DEPRECATED")).toBeInTheDocument();
+    // The comparison table headers and row labels are not sticky.
+    expect(document.querySelector(".sticky")).toBeNull();
     const model2 = screen.getByLabelText("Model 2") as HTMLSelectElement;
     const oldOption = Array.from(model2.options).find(
       (option) => option.value === "sarvam-old",
@@ -1261,6 +1266,23 @@ describe("models and compare deprecation flags", () => {
 });
 
 describe("global listing polish", () => {
+  it("renders PageHeader eyebrow with section-heading font and body text as written", () => {
+    render(
+      <PageHeader
+        eyebrow="Catalogue"
+        title="Model Explorer"
+        description="Normal sentence case body."
+      />,
+    );
+    const eyebrow = screen.getByText("Catalogue");
+    expect(eyebrow.className).toContain("font-display");
+    expect(eyebrow.className).toContain("font-[460]");
+    expect(eyebrow.className).not.toContain("uppercase");
+    const description = screen.getByText("Normal sentence case body.");
+    expect(description.className).not.toContain("lowercase");
+    expect(description.className).not.toContain("uppercase");
+  });
+
   it("renders exact pagination text and 44px pill controls", () => {
     render(
       <Pagination page={1} perPage={20} total={319} onPageChange={() => undefined} />,

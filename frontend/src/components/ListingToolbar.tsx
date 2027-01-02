@@ -27,7 +27,7 @@ export function ListingToolbar({
   resultCount,
 }: ListingToolbarProps) {
   return (
-    <div className="sticky top-20 z-30 mb-6 rounded-xl border border-line bg-canvas/95 p-3 shadow-soft backdrop-blur-sm sm:p-4">
+    <div className="mb-6 rounded-xl border border-line bg-canvas/95 p-3 shadow-soft sm:p-4">
       <div className="space-y-3">
         {children}
         {activeFilters.length > 0 ? (

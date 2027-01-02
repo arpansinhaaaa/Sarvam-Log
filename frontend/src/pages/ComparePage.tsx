@@ -255,11 +255,11 @@ export function ComparePage() {
             className="max-h-[75vh] overflow-auto rounded-xl border border-line bg-surface shadow-soft"
           >
             <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="sticky top-0 z-20 bg-surface-2">
+              <thead className="bg-surface-2">
                 <tr>
                   <th
                     scope="col"
-                    className="sticky left-0 top-0 z-30 w-44 min-w-[11rem] bg-surface-2 px-4 py-3 font-mono text-xs uppercase tracking-wide text-muted"
+                    className="w-44 min-w-[11rem] bg-surface-2 px-4 py-3 font-display text-xs font-[460] lowercase tracking-tight text-muted"
                   >
                     Attribute
                   </th>
@@ -267,7 +267,7 @@ export function ComparePage() {
                     <th
                       key={entry.model_id}
                       scope="col"
-                      className="sticky top-0 z-20 bg-surface-2 px-4 py-3 align-top"
+                      className="bg-surface-2 px-4 py-3 align-top"
                     >
                       <span className="block font-display text-base font-[460] text-ink">
                         {entry.name}
@@ -279,7 +279,7 @@ export function ComparePage() {
               </thead>
               <tbody className="divide-y divide-line">
                 <tr className={rowDiffers(entries.map((entry) => String(isDeprecatedEntry(entry)))) ? "bg-accent/5" : undefined}>
-                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Status
                   </th>
                   {entries.map((entry) => (
@@ -303,7 +303,7 @@ export function ComparePage() {
                   ))}
                 </tr>
                 <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="bg-surface px-4 py-3 font-medium text-muted">
                     Modality
                   </th>
                   {entries.map((entry) => (
@@ -323,7 +323,7 @@ export function ComparePage() {
                   ))}
                 </tr>
                 <tr className={rowDiffers(entries.map((entry) => String(entry.context_window ?? ""))) ? "bg-accent/5" : undefined}>
-                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Context window
                   </th>
                   {entries.map((entry) => (
@@ -335,7 +335,7 @@ export function ComparePage() {
                   ))}
                 </tr>
                 <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="bg-surface px-4 py-3 font-medium text-muted">
                     Documented languages
                   </th>
                   {entries.map((entry) => (
@@ -349,7 +349,7 @@ export function ComparePage() {
                   ))}
                 </tr>
                 <tr className={rowDiffers(entries.map((entry) => entry.pricing.join("|"))) ? "bg-accent/5" : undefined}>
-                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Pricing
                   </th>
                   {entries.map((entry) => (
@@ -363,7 +363,7 @@ export function ComparePage() {
                   ))}
                 </tr>
                 <tr className={rowDiffers(entries.map((entry) => entry.rate_limits.join("|"))) ? "bg-accent/5" : undefined}>
-                  <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Rate limits
                   </th>
                   {entries.map((entry) => (
@@ -377,7 +377,7 @@ export function ComparePage() {
                   ))}
                 </tr>
                 <tr>
-                  <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-3 font-medium text-muted">
+                  <th scope="row" className="bg-surface px-4 py-3 font-medium text-muted">
                     Source
                   </th>
                   {entries.map((entry) => (

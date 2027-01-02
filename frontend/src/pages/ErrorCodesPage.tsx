@@ -204,13 +204,13 @@ export function ErrorCodesPage() {
             </div>
             <dl className="mt-4 space-y-3 text-sm">
               <div>
-                <dt className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                <dt className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                   Cause
                 </dt>
                 <dd className="mt-1 leading-relaxed text-ink">{selected.cause}</dd>
               </div>
               <div>
-                <dt className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                <dt className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                   Fix
                 </dt>
                 <dd className="mt-1 leading-relaxed text-ink">{selected.fix}</dd>

@@ -195,7 +195,7 @@ export function ChangesPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setFilter("category", value)}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${active
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ease-smooth ${active
                         ? "bg-accent font-semibold text-accent-ink"
                         : "text-muted hover:text-ink"
                       }`}
@@ -305,7 +305,7 @@ export function ChangesPage() {
 
                   {item.change_summary ? (
                     <div className="mt-2 text-sm leading-relaxed text-ink">
-                      <span className="text-[0.8125rem] font-semibold lowercase text-ink">
+                      <span className="font-display text-[0.8125rem] font-[460] lowercase tracking-tight text-ink">
                         {summaryKindLabel(item.summary_kind)}:
                       </span>{" "}
                       <MarkdownText text={item.change_summary} />
@@ -316,13 +316,13 @@ export function ChangesPage() {
                     <dl className="mt-2 space-y-1 text-sm">
                       {item.added_headings.length > 0 ? (
                         <div className="flex gap-2">
-                          <dt className="font-mono text-xs font-semibold text-ok">+ added</dt>
+                          <dt className="font-display text-xs font-[460] lowercase tracking-tight text-ok">+ added</dt>
                           <dd className="text-ok">{item.added_headings.join(", ")}</dd>
                         </div>
                       ) : null}
                       {item.removed_headings.length > 0 ? (
                         <div className="flex gap-2">
-                          <dt className="font-mono text-xs font-semibold text-bad">− removed</dt>
+                          <dt className="font-display text-xs font-[460] lowercase tracking-tight text-bad">− removed</dt>
                           <dd className="text-bad">{item.removed_headings.join(", ")}</dd>
                         </div>
                       ) : null}
@@ -361,7 +361,7 @@ export function ChangesPage() {
                         <>
                           {row.detail.old_content_excerpt ? (
                             <div>
-                              <h4 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                              <h4 className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                                 Previous version (excerpt)
                               </h4>
                               <pre className="mt-1.5 max-h-64 overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed text-muted">
@@ -371,7 +371,7 @@ export function ChangesPage() {
                           ) : null}
                           {row.detail.new_content_excerpt ? (
                             <div>
-                              <h4 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                              <h4 className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                                 New version (excerpt)
                               </h4>
                               <pre className="mt-1.5 max-h-64 overflow-x-auto whitespace-pre-wrap rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs leading-relaxed text-ink">
@@ -381,7 +381,7 @@ export function ChangesPage() {
                           ) : null}
                           {row.detail.added_lines.length > 0 ? (
                             <div>
-                              <h4 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-ok">
+                              <h4 className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-ok">
                                 Added lines
                               </h4>
                               <pre className="mt-1.5 max-h-64 overflow-x-auto whitespace-pre-wrap rounded-lg border border-ok/30 bg-ok-soft p-3 font-mono text-xs leading-relaxed text-ok">
@@ -391,7 +391,7 @@ export function ChangesPage() {
                           ) : null}
                           {row.detail.removed_lines.length > 0 ? (
                             <div>
-                              <h4 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-bad">
+                              <h4 className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-bad">
                                 Removed lines
                               </h4>
                               <pre className="mt-1.5 max-h-64 overflow-x-auto whitespace-pre-wrap rounded-lg border border-bad/30 bg-bad-soft p-3 font-mono text-xs leading-relaxed text-bad">

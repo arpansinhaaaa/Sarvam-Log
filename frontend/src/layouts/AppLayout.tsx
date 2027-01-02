@@ -116,6 +116,7 @@ export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLDivElement>(null);
+  const toolsHoverRef = useRef(false);
   const location = useLocation();
   const contentWidth = WIDE_PATHS.test(location.pathname)
     ? "max-w-[1160px]"
@@ -207,13 +208,30 @@ export function AppLayout() {
                   )}
                 </NavLink>
               ))}
-              <div ref={toolsRef} className="relative">
+              <div
+                ref={toolsRef}
+                className="relative"
+                onMouseEnter={() => {
+                  toolsHoverRef.current = true;
+                  setToolsOpen(true);
+                }}
+                onMouseLeave={() => {
+                  toolsHoverRef.current = false;
+                  setToolsOpen(false);
+                }}
+              >
                 <button
                   type="button"
                   aria-expanded={toolsOpen}
                   aria-haspopup="true"
                   aria-controls="tools-menu"
-                  onClick={() => setToolsOpen((open) => !open)}
+                  onClick={() => {
+                    if (toolsHoverRef.current && toolsOpen) {
+                      toolsHoverRef.current = false;
+                      return;
+                    }
+                    setToolsOpen((open) => !open);
+                  }}
                   className={`relative inline-flex items-center gap-1 whitespace-nowrap py-1 text-lg lowercase transition-colors duration-150 ease-smooth ${toolsActive ? "text-accent-text" : "text-muted hover:text-ink"
                     }`}
                 >
@@ -246,12 +264,13 @@ export function AppLayout() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.12, ease: EASE }}
-                      className="absolute right-0 top-full z-50 mt-3 w-[30rem] rounded-xl border border-line bg-canvas p-4 shadow-soft"
+                      className="absolute right-0 top-full z-50 w-[30rem] pt-3"
                     >
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="rounded-xl border border-line bg-canvas p-4 shadow-soft">
+                        <div className="grid grid-cols-3 gap-4">
                         {TOOL_GROUPS.map((group) => (
                           <div key={group.label}>
-                            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                            <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-muted">
                               {group.label}
                             </p>
                             <ul className="mt-2 space-y-1.5 text-sm">
@@ -261,7 +280,7 @@ export function AppLayout() {
                                     <NavLink
                                       to={item.to}
                                       className={({ isActive }) =>
-                                        `block rounded-md px-2 py-1.5 lowercase transition-colors duration-150 ease-smooth ${isActive
+                                        `block rounded-md px-2 py-1.5 transition-colors duration-150 ease-smooth ${isActive
                                           ? "bg-surface-2 font-semibold text-accent-text"
                                           : "text-muted hover:bg-surface-2 hover:text-ink"
                                         }`
@@ -272,7 +291,7 @@ export function AppLayout() {
                                   ) : (
                                     <a
                                       href={item.href}
-                                      className="block rounded-md px-2 py-1.5 lowercase text-muted transition-colors duration-150 ease-smooth hover:bg-surface-2 hover:text-ink"
+                                      className="block rounded-md px-2 py-1.5 text-muted transition-colors duration-150 ease-smooth hover:bg-surface-2 hover:text-ink"
                                     >
                                       {item.label}
                                     </a>
@@ -282,6 +301,7 @@ export function AppLayout() {
                             </ul>
                           </div>
                         ))}
+                        </div>
                       </div>
                     </motion.div>
                   ) : null}
@@ -333,13 +353,13 @@ export function AppLayout() {
                     </li>
                   ))}
                   <li className="mt-4 border-t border-line pt-3">
-                    <p className="px-3 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                    <p className="px-3 font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-muted">
                       Tools
                     </p>
                   </li>
                   {TOOL_GROUPS.map((group) => (
                     <li key={group.label} className="mt-3 border-t border-line pt-3">
-                      <p className="px-3 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                      <p className="px-3 font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-muted">
                         {group.label}
                       </p>
                       <ul className="mt-1">
@@ -349,7 +369,7 @@ export function AppLayout() {
                               <NavLink
                                 to={item.to}
                                 className={({ isActive }) =>
-                                  `block whitespace-nowrap rounded-lg px-3 py-2.5 text-base lowercase transition-colors duration-150 ease-smooth ${isActive
+                                  `block whitespace-nowrap rounded-lg px-3 py-2.5 text-base transition-colors duration-150 ease-smooth ${isActive
                                     ? "bg-surface-2 font-semibold text-accent-text"
                                     : "text-muted hover:bg-surface-2 hover:text-ink"
                                   }`
@@ -360,7 +380,7 @@ export function AppLayout() {
                             ) : (
                               <a
                                 href={item.href}
-                                className="block whitespace-nowrap rounded-lg px-3 py-2.5 text-base lowercase text-muted transition-colors duration-150 ease-smooth hover:bg-surface-2 hover:text-ink"
+                                className="block whitespace-nowrap rounded-lg px-3 py-2.5 text-base text-muted transition-colors duration-150 ease-smooth hover:bg-surface-2 hover:text-ink"
                               >
                                 {item.label}
                               </a>
@@ -411,19 +431,19 @@ export function AppLayout() {
           </motion.div>
         </main>
 
-        <footer className="border-t border-line">
+        <footer className="border-t border-line bg-canvas/85 backdrop-blur-sm">
           <div className="mx-auto w-full max-w-[1160px] px-4 py-12 sm:px-6 lg:px-8">
             <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]">
               <div className="max-w-sm">
                 <Wordmark />
-                <p className="mt-3 text-sm leading-relaxed text-muted lowercase">
+                <p className="mt-3 text-sm leading-relaxed text-muted">
                   A developer intelligence and discovery platform for Sarvam AI. Independent,
                   evidence-cited and continuously updated through automated documentation indexing.
                 </p>
               </div>
 
               <nav aria-label="Explore">
-                <h2 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                <h2 className="font-display text-sm font-[460] lowercase tracking-tight text-muted">
                   explore
                 </h2>
                 <ul className="mt-3 space-y-2.5 text-sm">
@@ -432,7 +452,7 @@ export function AppLayout() {
                       <NavLink
                         to={item.to}
                         end={item.end}
-                        className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                        className="w-fit text-muted transition-colors duration-150 ease-smooth hover:text-ink"
                       >
                         {item.label}
                       </NavLink>
@@ -442,7 +462,7 @@ export function AppLayout() {
               </nav>
 
               <nav aria-label="Resources">
-                <h2 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                <h2 className="font-display text-sm font-[460] lowercase tracking-tight text-muted">
                   resources
                 </h2>
                 <ul className="mt-3 space-y-2.5 text-sm">
@@ -451,7 +471,7 @@ export function AppLayout() {
                       <NavLink
                         to={item.to}
                         end={item.end}
-                        className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                        className="w-fit text-muted transition-colors duration-150 ease-smooth hover:text-ink"
                       >
                         {item.label}
                       </NavLink>
@@ -461,7 +481,7 @@ export function AppLayout() {
               </nav>
 
               <nav aria-label="Tools">
-                <h2 className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                <h2 className="font-display text-sm font-[460] lowercase tracking-tight text-muted">
                   tools
                 </h2>
                 <ul className="mt-3 space-y-2.5 text-sm">
@@ -469,7 +489,7 @@ export function AppLayout() {
                     <li key={item.to}>
                       <NavLink
                         to={item.to}
-                        className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                        className="w-fit text-muted transition-colors duration-150 ease-smooth hover:text-ink"
                       >
                         {item.label}
                       </NavLink>
@@ -479,7 +499,7 @@ export function AppLayout() {
                     <li key={item.href}>
                       <a
                         href={item.href}
-                        className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                        className="w-fit text-muted transition-colors duration-150 ease-smooth hover:text-ink"
                       >
                         {item.label}
                       </a>

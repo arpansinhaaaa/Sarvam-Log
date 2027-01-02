@@ -182,6 +182,27 @@ it("renders the empty state before any question is asked", () => {
   expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
 });
 
+it("uses the wordmark font for the homepage explore subheadings and leaves body text as written", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(
+    <MemoryRouter>
+      <AskPage />
+    </MemoryRouter>,
+  );
+
+  for (const title of ["model explorer", "api explorer", "what's new"]) {
+    const heading = screen.getByText(title);
+    expect(heading.className).toContain("font-display");
+    expect(heading.className).toContain("font-[460]");
+    expect(heading.className).toContain("text-[0.9375rem]");
+  }
+  const description = screen.getByText("Browse the public model catalogue.");
+  expect(description.className).not.toContain("lowercase");
+  expect(description.className).not.toContain("uppercase");
+});
+
 it("re-runs a question from a shareable permalink", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
@@ -775,7 +796,7 @@ it("keeps the language pill visual state in sync with aria-pressed", () => {
   expect(english.className).not.toContain("bg-[#ffb48c]");
 });
 
-it("keeps the answer actions in a sticky bar and announces copy feedback", async () => {
+it("keeps the answer actions in the answer bar and announces copy feedback", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   stubChat(fetchMock, chatResponse());
@@ -791,10 +812,11 @@ it("keeps the answer actions in a sticky bar and announces copy feedback", async
   expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
 
   const copyButton = screen.getByRole("button", { name: "Copy link" });
-  const stickyBar = copyButton.closest("div.sticky");
-  expect(stickyBar).not.toBeNull();
-  expect(stickyBar?.className).toContain("sticky");
-  expect(stickyBar?.className).toContain("top-20");
+  const actionsBar = copyButton.closest("div.rounded-xl");
+  expect(actionsBar).not.toBeNull();
+  expect(actionsBar?.className).toContain("bg-paper");
+  expect(actionsBar?.className).not.toContain("sticky");
+  expect(copyButton.closest("div.sticky")).toBeNull();
   expect(screen.getByRole("button", { name: "Share answer" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "New conversation" })).toBeInTheDocument();
 
@@ -876,7 +898,7 @@ it("focuses the composer from the Ask with citations path", () => {
   expect(screen.getByLabelText("Your question")).toHaveFocus();
 });
 
-it("keeps Ask a follow-up in the sticky bar and returns to the composer", async () => {
+it("keeps Ask a follow-up in the answer bar and returns to the composer", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   stubChat(fetchMock, chatResponse());
@@ -890,9 +912,11 @@ it("keeps Ask a follow-up in the sticky bar and returns to the composer", async 
   expect(await screen.findByRole("link", { name: "E1" })).toBeInTheDocument();
 
   const followUp = screen.getByRole("button", { name: "Ask a follow-up" });
-  const stickyBar = followUp.closest("div.sticky");
-  expect(stickyBar).not.toBeNull();
-  expect(stickyBar?.className).toContain("bg-paper");
+  const actionsBar = followUp.closest("div.rounded-xl");
+  expect(actionsBar).not.toBeNull();
+  expect(actionsBar?.className).toContain("bg-paper");
+  expect(actionsBar?.className).not.toContain("sticky");
+  expect(followUp.closest("div.sticky")).toBeNull();
   // No fixed bottom bar overlays the answer text.
   expect(document.querySelector("div.fixed")).toBeNull();
 

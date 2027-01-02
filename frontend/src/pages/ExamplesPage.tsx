@@ -312,7 +312,7 @@ export function ExamplesPage() {
                     <code>{example.code}</code>
                   </pre>
                   <div className="mt-3 space-y-1.5 text-xs text-faint">
-                    <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                       Source pages
                     </p>
                     <ul className="space-y-1.5">

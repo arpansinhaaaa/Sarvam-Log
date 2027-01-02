@@ -171,7 +171,7 @@ export function DigestPage() {
         <>
           <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3">
             <div>
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 Week
               </p>
               <p className="mt-1 text-sm text-ink">
@@ -179,13 +179,13 @@ export function DigestPage() {
               </p>
             </div>
             <div>
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 New documents
               </p>
               <p className="mt-1 font-display text-xl font-[460] text-ink">{digest.new_count}</p>
             </div>
             <div>
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 Changed documents
               </p>
               <p className="mt-1 font-display text-xl font-[460] text-ink">
@@ -220,7 +220,7 @@ export function DigestPage() {
                     {item.summary ? (
                       <div className="mt-2 text-sm leading-relaxed text-ink">
                         {item.summary_kind && item.summary_kind !== "excerpt" ? (
-                          <span className="mr-1.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-faint">
+                          <span className="mr-1.5 font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                             {summaryKindLabel(item.summary_kind)}:
                           </span>
                         ) : null}

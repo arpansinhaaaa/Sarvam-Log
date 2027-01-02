@@ -57,6 +57,46 @@ it("opens the Tools dropdown with grouped links and closes on Escape", () => {
   expect(tools).toHaveAttribute("aria-expanded", "false");
 });
 
+it("opens Tools on mouse enter and closes on mouse leave without flicker", () => {
+  renderLayout("/");
+  const tools = screen.getByRole("button", { name: /tools/i });
+  const wrapper = tools.parentElement as HTMLElement;
+  expect(document.getElementById("tools-menu")).toBeNull();
+
+  fireEvent.mouseEnter(wrapper);
+  expect(tools).toHaveAttribute("aria-expanded", "true");
+  expect(document.getElementById("tools-menu")).not.toBeNull();
+
+  // Clicking while hover-opened keeps the menu open instead of closing it.
+  fireEvent.click(tools);
+  expect(tools).toHaveAttribute("aria-expanded", "true");
+
+  fireEvent.mouseLeave(wrapper);
+  expect(tools).toHaveAttribute("aria-expanded", "false");
+});
+
+it("keeps Tools click and keyboard toggling accessible", () => {
+  renderLayout("/");
+  const tools = screen.getByRole("button", { name: /tools/i });
+  fireEvent.click(tools);
+  expect(tools).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(tools);
+  expect(tools).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(tools);
+  expect(tools).toHaveAttribute("aria-expanded", "true");
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(tools).toHaveAttribute("aria-expanded", "false");
+});
+
+it("renders navbar labels lowercase", () => {
+  renderLayout("/");
+  const nav = screen.getByRole("navigation", { name: "Primary" });
+  for (const label of ["Ask", "What's New", "Models", "APIs", "Changes", "Sources", "About"]) {
+    expect(within(nav).getByRole("link", { name: label }).className).toContain("lowercase");
+  }
+  expect(within(nav).getByRole("button", { name: /tools/i }).className).toContain("lowercase");
+});
+
 it("marks Tools active when a tool route is open", () => {
   renderLayout("/pricing");
   expect(screen.getByRole("button", { name: /tools/i }).className).toContain("text-accent-text");
@@ -110,6 +150,40 @@ it("links to the RSS, Atom and JSON feeds from the footer", () => {
     "href",
     "/feed.json",
   );
+});
+
+it("matches the footer background, blur and border to the header navbar", () => {
+  renderLayout("/");
+  const header = document.querySelector("header.sticky");
+  const footer = screen.getByRole("contentinfo");
+  expect(header).not.toBeNull();
+  for (const className of ["bg-canvas/85", "backdrop-blur-sm", "border-line"]) {
+    expect(header?.className).toContain(className);
+    expect(footer.className).toContain(className);
+  }
+  expect(footer.className).not.toContain("sticky");
+});
+
+it("keeps only the navbar sticky", () => {
+  renderLayout("/");
+  const sticky = Array.from(document.querySelectorAll(".sticky"));
+  expect(sticky).toHaveLength(1);
+  expect(sticky[0].tagName).toBe("HEADER");
+});
+
+it("uses section-heading fonts for subheadings and leaves body text as written", () => {
+  renderLayout("/");
+  const footer = screen.getByRole("contentinfo");
+  const footerHeading = within(footer).getByRole("heading", { name: "explore" });
+  expect(footerHeading.className).toContain("font-display");
+  expect(footerHeading.className).toContain("font-[460]");
+  expect(footerHeading.className).toContain("text-sm");
+  expect(footerHeading.className).not.toContain("uppercase");
+  const description = within(footer).getByText(/A developer intelligence/);
+  expect(description.className).not.toContain("lowercase");
+  expect(description.className).not.toContain("uppercase");
+  const privacy = within(footer).getByRole("link", { name: "Privacy" });
+  expect(privacy.className).not.toContain("lowercase");
 });
 
 it("redirects /ask to / and keeps the query string", () => {

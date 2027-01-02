@@ -385,33 +385,6 @@ export function CaseStudyPage() {
           </p>
         </Section>
 
-        <Section title="Closing">
-          <p>
-            I started this because I wanted one question answered about an API I was already
-            using, and I could not get that answer without six tabs and a guess about which page
-            was current.
-          </p>
-          <p>
-            Building Sarvam Log taught me that most developer friction is not a missing feature. It
-            is information that exists in several places, none of which tells you whether it is
-            still true. A search box does not fix that. A citation does.
-          </p>
-          <p>
-            The project is open at{" "}
-            <ExternalLink
-              href="https://github.com/arpansinhaaaa/Sarvam-Log"
-              className="hl-link font-medium"
-            >
-              github.com/arpansinhaaaa/Sarvam-Log
-            </ExternalLink>{" "}
-            under the MIT licence, and the live site is{" "}
-            <ExternalLink href="https://sarvamlog.mrsinhaaaa.in/" className="hl-link font-medium">
-              sarvamlog.mrsinhaaaa.in
-            </ExternalLink>
-            .
-          </p>
-        </Section>
-
         <Section title="Ingestion">
           <p>
             A small source registry seeds the official website, blog, pricing and legal pages, the
@@ -480,6 +453,33 @@ export function CaseStudyPage() {
           </ul>
         </Section>
 
+        <Section title="Closing">
+          <p>
+            I started this because I wanted one question answered about an API I was already
+            using, and I could not get that answer without six tabs and a guess about which page
+            was current.
+          </p>
+          <p>
+            Building Sarvam Log taught me that most developer friction is not a missing feature. It
+            is information that exists in several places, none of which tells you whether it is
+            still true. A search box does not fix that. A citation does.
+          </p>
+          <p>
+            The project is open at{" "}
+            <ExternalLink
+              href="https://github.com/arpansinhaaaa/Sarvam-Log"
+              className="hl-link font-medium"
+            >
+              github.com/arpansinhaaaa/Sarvam-Log
+            </ExternalLink>{" "}
+            under the MIT licence, and the live site is{" "}
+            <ExternalLink href="https://sarvamlog.mrsinhaaaa.in/" className="hl-link font-medium">
+              sarvamlog.mrsinhaaaa.in
+            </ExternalLink>
+            .
+          </p>
+        </Section>
+
         <Section title="Metrics">
           <p>Live counts from the running index. Nothing here is hand-entered.</p>
           {error ? (
@@ -494,7 +494,7 @@ export function CaseStudyPage() {
                     key={metric.label}
                     className="rounded-xl border border-line bg-surface p-4 shadow-soft"
                   >
-                    <dt className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    <dt className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                       {metric.label}
                     </dt>
                     <dd className="mt-1 font-display text-2xl font-[460] text-ink">{metric.value}</dd>
@@ -514,67 +514,11 @@ export function CaseStudyPage() {
             </p>
           )}
         </Section>
-
-        <Section title="References">
-          <ul className="list-disc space-y-1.5 pl-5 text-sm">
-            <li>
-              Sarvam Log, live site:{" "}
-              <ExternalLink href="https://sarvamlog.mrsinhaaaa.in/" className="hl-link">
-                https://sarvamlog.mrsinhaaaa.in/
-              </ExternalLink>
-            </li>
-            <li>
-              Sarvam Log repository, MIT licence:{" "}
-              <ExternalLink
-                href="https://github.com/arpansinhaaaa/Sarvam-Log"
-                className="hl-link"
-              >
-                https://github.com/arpansinhaaaa/Sarvam-Log
-              </ExternalLink>
-            </li>
-            <li>
-              Live index stats at the time of writing:{" "}
-              <ExternalLink href="https://sarvamlog.mrsinhaaaa.in/api/stats" className="hl-link">
-                https://sarvamlog.mrsinhaaaa.in/api/stats
-              </ExternalLink>
-            </li>
-            <li>
-              Live source list and health:{" "}
-              <ExternalLink href="https://sarvamlog.mrsinhaaaa.in/api/sources" className="hl-link">
-                https://sarvamlog.mrsinhaaaa.in/api/sources
-              </ExternalLink>
-            </li>
-            <li>
-              Sarvam AI documentation:{" "}
-              <ExternalLink href="https://docs.sarvam.ai/" className="hl-link">
-                https://docs.sarvam.ai/
-              </ExternalLink>
-            </li>
-            <li>
-              Sarvam AI changelog:{" "}
-              <ExternalLink href="https://docs.sarvam.ai/changelog/" className="hl-link">
-                https://docs.sarvam.ai/changelog/
-              </ExternalLink>
-            </li>
-            <li>
-              Sarvam AI API pricing:{" "}
-              <ExternalLink href="https://www.sarvam.ai/api-pricing" className="hl-link">
-                https://www.sarvam.ai/api-pricing
-              </ExternalLink>
-            </li>
-            <li>
-              Sarvam AI GitHub organisation:{" "}
-              <ExternalLink href="https://github.com/sarvamai" className="hl-link">
-                https://github.com/sarvamai
-              </ExternalLink>
-            </li>
-          </ul>
-          <p className="text-sm text-muted">
-            Sarvam Log is an independent community project and is not affiliated with or endorsed
-            by Sarvam AI. Sarvam, Sarvam product names and model names belong to Sarvam AI. All
-            indexed content remains the property of its original publishers.
-          </p>
-        </Section>
+        <p className="text-sm text-muted">
+          Sarvam Log is an independent community project and is not affiliated with or endorsed
+          by Sarvam AI. Sarvam, Sarvam product names and model names belong to Sarvam AI. All
+          indexed content remains the property of its original publishers.
+        </p>
       </div>
 
       <div className="mt-10 rounded-[28px] border border-line bg-surface-2 p-6 shadow-soft">

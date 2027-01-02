@@ -200,19 +200,19 @@ export function PricingPage() {
       {summary ? (
         <div className="mb-6 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3">
           <div>
-            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+            <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
               Entries
             </p>
             <p className="mt-1 font-display text-xl font-[460] text-ink">{list.total}</p>
           </div>
           <div>
-            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+            <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
               Sources
             </p>
             <p className="mt-1 font-display text-xl font-[460] text-ink">{summary.sources_count}</p>
           </div>
           <div>
-            <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+            <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
               Last verified from source
             </p>
             <p className="mt-1 text-sm text-ink">

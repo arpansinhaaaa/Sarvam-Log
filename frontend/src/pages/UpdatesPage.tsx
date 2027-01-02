@@ -151,7 +151,7 @@ export function UpdatesPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilter("category", value)}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${active
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ease-smooth ${active
                       ? "bg-accent font-semibold text-accent-ink"
                       : "text-muted hover:text-ink"
                     }`}
@@ -224,7 +224,7 @@ export function UpdatesPage() {
           <div className="relative border-l border-line pl-6">
             {groups.map((group) => (
               <section key={group.key} className="mt-10 first:mt-0">
-                <h2 className="mb-4 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+                <h2 className="mb-4 font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-muted">
                   {group.label}
                 </h2>
                 <ul className="divide-y divide-line">
@@ -263,7 +263,7 @@ export function UpdatesPage() {
                           {item.summary ? (
                             <div className="mt-3 text-[0.9375rem] leading-relaxed text-ink">
                               {item.summary_kind && item.summary_kind !== "excerpt" ? (
-                                <span className="mr-1.5 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-faint">
+                                <span className="mr-1.5 font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                                   {summaryKindLabel(item.summary_kind)}:
                                 </span>
                               ) : null}

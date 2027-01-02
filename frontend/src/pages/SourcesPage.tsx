@@ -168,7 +168,7 @@ export function SourcesPage() {
             <>
               <div className="mb-4 grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-3 lg:grid-cols-4">
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Indexed documents
                   </p>
                   <p className="mt-1 font-display text-xl font-[460] text-ink">
@@ -176,7 +176,7 @@ export function SourcesPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Sources enabled
                   </p>
                   <p className="mt-1 font-display text-xl font-[460] text-ink">
@@ -185,7 +185,7 @@ export function SourcesPage() {
                   <p className="mt-0.5 text-xs text-muted">in the registry</p>
                 </div>
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Healthy
                   </p>
                   <p className="mt-1 font-display text-xl font-[460] text-ink">
@@ -193,7 +193,7 @@ export function SourcesPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Stale
                   </p>
                   <p className="mt-1 font-display text-xl font-[460] text-ink">
@@ -201,7 +201,7 @@ export function SourcesPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Failed
                   </p>
                   <p className="mt-1 font-display text-xl font-[460] text-ink">
@@ -209,7 +209,7 @@ export function SourcesPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Last successful run
                   </p>
                   <p className="mt-1 text-sm text-ink">
@@ -217,7 +217,7 @@ export function SourcesPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                  <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                     Last job
                   </p>
                   <p className="mt-1 text-sm text-ink">
@@ -249,29 +249,29 @@ export function SourcesPage() {
           <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface shadow-soft xl:block">
             <table className="w-full text-left text-sm">
               <thead className="bg-surface-2">
-                <tr className="text-xs uppercase tracking-wide text-muted">
-                  <th scope="col" className="min-w-[120px] px-2.5 py-2.5 font-medium">
+                <tr className="font-display text-xs font-[460] lowercase tracking-tight text-muted">
+                  <th scope="col" className="min-w-[120px] px-2.5 py-2.5 font-[460]">
                     Source
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-medium">
+                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-[460]">
                     Category
                   </th>
-                  <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-medium 2xl:table-cell">
+                  <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-[460] 2xl:table-cell">
                     Type
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-medium">
+                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-[460]">
                     Reliability
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-medium">
+                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-[460]">
                     Active
                   </th>
-                  <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-medium 2xl:table-cell">
+                  <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-[460] 2xl:table-cell">
                     Last checked
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-medium">
+                  <th scope="col" className="whitespace-nowrap px-2.5 py-2.5 font-[460]">
                     Last source sync
                   </th>
-                  <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-medium xl:table-cell">
+                  <th scope="col" className="hidden whitespace-nowrap px-2.5 py-2.5 font-[460] xl:table-cell">
                     Docs
                   </th>
                 </tr>

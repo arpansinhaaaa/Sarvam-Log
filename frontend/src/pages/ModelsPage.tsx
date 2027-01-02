@@ -144,7 +144,7 @@ function ModelCard({
 
       {model.capabilities.length > 0 ? (
         <div className="mt-3">
-          <h3 className="text-[0.8125rem] font-semibold lowercase text-ink">
+          <h3 className="font-display text-[0.8125rem] font-[460] lowercase tracking-tight text-ink">
             Documented sections
           </h3>
           <ul className="mt-1.5 flex flex-wrap gap-1.5">

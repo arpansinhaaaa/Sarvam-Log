@@ -18,7 +18,7 @@ export function PageHeader({ title, eyebrow, description, children }: PageHeader
   return (
     <header className="mb-10">
       {eyebrow ? (
-        <p className="flex items-center gap-2 font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+        <p className="flex items-center gap-2 font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-muted">
           <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
           {eyebrow}
         </p>

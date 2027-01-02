@@ -35,17 +35,17 @@ const SUGGESTED_QUESTIONS = [
 const EXPLORE_LINKS = [
   {
     to: "/models",
-    title: "Model Explorer",
+    title: "model explorer",
     description: "Browse the public model catalogue.",
   },
   {
     to: "/apis",
-    title: "API Explorer",
+    title: "api explorer",
     description: "Find endpoints and code examples.",
   },
   {
     to: "/updates",
-    title: "What's New",
+    title: "what's new",
     description: "Follow changes across the ecosystem.",
   },
 ];
@@ -213,7 +213,7 @@ export function AskPage() {
     void import("../components/CitationCard");
   }, []);
 
-  /** Scrolls back to the composer and focuses it (first-viewport path + sticky bar). */
+  /** Scrolls back to the composer and focuses it (first-viewport path + answer actions bar). */
   function focusComposer() {
     const input = questionInputRef.current;
     if (!input) return;
@@ -432,7 +432,7 @@ export function AskPage() {
         <div className="notepad-editor">
           <label
             htmlFor="question-input"
-            className="mb-1.5 block font-mono text-[0.6875rem] font-medium lowercase text-[#808080]"
+            className="mb-1.5 block font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-[#808080]"
           >
             Your question
           </label>
@@ -463,9 +463,8 @@ export function AskPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setResponseLanguage(code)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
-                    active ? "bg-[#ffb48c] text-black" : "text-[#5a5a5a] hover:text-black"
-                  }`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors duration-150 ease-smooth ${active ? "bg-[#ffb48c] text-black" : "text-[#5a5a5a] hover:text-black"
+                    }`}
                 >
                   {PILL_LABELS[code] ?? SUPPORTED_LANGUAGES[code]}
                 </button>
@@ -515,8 +514,8 @@ export function AskPage() {
             transition={{ duration: reduceMotion ? 0 : 0.15, ease: [0.16, 1, 0.3, 1] }}
             className="paper rounded-[28px] border border-paper-line p-5 shadow-lift sm:p-6"
           >
-            <div className="sticky top-20 z-30 -mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border-b border-paper-line bg-paper px-2 py-1.5 shadow-sm">
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-faint">
+            <div className="-mx-2 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border-b border-paper-line bg-paper px-2 py-1.5 shadow-sm">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 {sharedView ? "Shared answer" : `You asked${askedAsFollowUp ? " · follow-up" : ""}`}
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -634,9 +633,8 @@ export function AskPage() {
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       aria-hidden="true"
-                      className={`shrink-0 text-muted transition-transform duration-150 ease-smooth ${
-                        sourcesOpen ? "rotate-180" : ""
-                      }`}
+                      className={`shrink-0 text-muted transition-transform duration-150 ease-smooth ${sourcesOpen ? "rotate-180" : ""
+                        }`}
                     >
                       <path d="m6 9 6 6 6-6" />
                     </svg>
@@ -646,9 +644,8 @@ export function AskPage() {
                   id="sources-panel"
                   aria-hidden={!sourcesOpen}
                   inert={!sourcesOpen}
-                  className={`grid transition-[grid-template-rows] duration-150 ease-smooth ${
-                    sourcesOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-                  }`}
+                  className={`grid transition-[grid-template-rows] duration-150 ease-smooth ${sourcesOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                    }`}
                 >
                   <div className="overflow-hidden">
                     <p className="mt-1 text-xs text-muted">
@@ -949,7 +946,7 @@ export function AskPage() {
                 className="group flex w-full items-baseline justify-between gap-3 py-2.5 transition-colors duration-150 ease-smooth hover:bg-surface-2"
               >
                 <span className="min-w-0">
-                  <span className="block text-[0.9375rem] font-medium text-ink">{title}</span>
+                  <span className="block font-display text-[0.9375rem] font-[460] text-ink">{title}</span>
                   <span className="mt-0.5 block text-sm text-muted">{description}</span>
                 </span>
                 <span aria-hidden="true" className="shrink-0 text-sm text-faint transition-colors duration-150 ease-smooth group-hover:text-accent-text">

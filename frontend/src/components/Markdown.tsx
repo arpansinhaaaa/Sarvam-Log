@@ -90,7 +90,7 @@ const COMPONENTS: Components = {
     <h3 className="font-display text-base font-[460] tracking-tight text-ink">{children}</h3>
   ),
   h4: ({ children }) => (
-    <h4 className="text-sm font-semibold text-ink">{children}</h4>
+    <h4 className="font-display text-sm font-[460] tracking-tight text-ink">{children}</h4>
   ),
   h5: ({ children }) => (
     <h5 className="text-sm font-semibold text-ink">{children}</h5>

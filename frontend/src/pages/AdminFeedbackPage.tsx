@@ -106,19 +106,19 @@ export function AdminFeedbackPage() {
         <div className="mt-6 space-y-6">
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-line bg-surface p-4 shadow-soft">
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 Total responses
               </p>
               <p className="mt-1 font-display text-2xl font-[460] text-ink">{analytics.total}</p>
             </div>
             <div className="rounded-xl border border-line bg-surface p-4 shadow-soft">
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 Helpful rate
               </p>
               <p className="mt-1 font-display text-2xl font-[460] text-ink">{helpfulRate}</p>
             </div>
             <div className="rounded-xl border border-line bg-surface p-4 shadow-soft">
-              <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+              <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                 By type
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -139,11 +139,11 @@ export function AdminFeedbackPage() {
               <div className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface shadow-soft">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-surface-2">
-                    <tr className="text-xs uppercase tracking-wide text-muted">
-                      <th scope="col" className="px-4 py-2.5 font-medium">Date</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Helpful</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Not helpful</th>
-                      <th scope="col" className="px-4 py-2.5 font-medium">Issues</th>
+                    <tr className="font-display text-xs font-[460] lowercase tracking-tight text-muted">
+                      <th scope="col" className="px-4 py-2.5 font-[460]">Date</th>
+                      <th scope="col" className="px-4 py-2.5 font-[460]">Helpful</th>
+                      <th scope="col" className="px-4 py-2.5 font-[460]">Not helpful</th>
+                      <th scope="col" className="px-4 py-2.5 font-[460]">Issues</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">

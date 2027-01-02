@@ -199,14 +199,14 @@ export function DeprecationsPage() {
                   <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                     {guide.deprecated_date ? (
                       <div>
-                        <dt className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                        <dt className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                           Deprecated date
                         </dt>
                         <dd className="mt-0.5 text-ink">{guide.deprecated_date}</dd>
                       </div>
                     ) : null}
                     <div>
-                      <dt className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                      <dt className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                         Shutdown date
                       </dt>
                       <dd className="mt-0.5 text-ink">
@@ -214,7 +214,7 @@ export function DeprecationsPage() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                      <dt className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                         Replacement
                       </dt>
                       <dd className="mt-0.5 text-ink">{guide.replacement || "not documented"}</dd>
@@ -260,7 +260,7 @@ export function DeprecationsPage() {
                   ) : null}
 
                   <div className="mt-3 space-y-1.5 text-xs text-faint">
-                    <p className="font-mono text-[0.6875rem] font-semibold uppercase tracking-wide text-faint">
+                    <p className="font-display text-[0.6875rem] font-[460] lowercase tracking-tight text-faint">
                       Sources
                     </p>
                     <ul className="space-y-1.5">
