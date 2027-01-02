@@ -13,13 +13,16 @@ from fastapi.testclient import TestClient
 from app.db.models import Document, DocumentVersion, Source
 from app.db.session import get_session_factory
 from app.main import create_app
-from app.services.insights import has_pricing_value, normalise_model_id
+from app.services.insights import has_pricing_value, normalise_model_id, title_case_heading
 
 PRICE_OR_LIMIT_RE = re.compile(
     r"(₹\s*\d|\$\s*\d|€\s*\d|\bRs\.?\s*\d|\bINR\s*\d|\bUSD\s*\d|"
-    r"\b\d[\d,]*\s*(?:tokens?|characters?|requests?|calls?|rpm|rps|qps|concurrent)\b|"
-    r"\bper\s+1[KkMm]\b|\bper\s+1,?000\b|\bper\s+token\b|\bper\s+character\b|"
-    r"\bper\s+minute\b|\bper\s+hour\b|\bper\s+request\b|\bcredits?\b|\bfree\b)",
+    r"\b\d+(?:\.\d+)?\s*(?:₹|Rs\.?|INR|USD|\$|€)|\b\d+(?:\.\d+)?\s*credits?\b|"
+    r"\b\d+(?:\.\d+)?\s*(?:per\s+1[KkMm]\b|per\s+1,?000\b|per\s+token\b|per\s+character\b)|"
+    r"\b\d[\d,]*\s*(?:requests?|calls?)\s*(?:per|/)\s*(?:second|minute|hour|day)\b|"
+    r"\b\d[\d,]*\s*(?:rpm|rps|qps)\b|\b\d[\d,]*\s*concurrent\b|"
+    r"\bconcurren\w*\s*(?:requests?|calls?)?\s*[:=]?\s*\d|"
+    r"\b\d[\d,]*\s*(?:tokens?|characters?|chars?|kb|mb|pages?|languages?)\b)",
     re.IGNORECASE,
 )
 
@@ -127,14 +130,29 @@ async def test_pricing_contract_groups_filters_dedupes_and_stats_total(
             "Rate limit: 100 requests per minute per key.\n"
         ),
     )
-    # Same price line repeated on a model page must dedupe.
+    # A docs page with real prices plus error, setup and prose lines that must
+    # never become pricing cards.
     await _add_doc(
         db_session,
         sources["docs"],
         url="https://docs.sarvam.ai/api/token-factory/models/sarvam-105b",
         title="Sarvam-105B",
         category="model_doc",
-        content="# Sarvam-105B\n\nSarvam-105B · Input · Rs 10 per 1M tokens.\n",
+        content=(
+            "# Sarvam-105B\n\n"
+            "Sarvam-105B · Input · Rs 10 per 1M tokens.\n\n"
+            "## Overview\n\n"
+            "Supports 11 languages and files up to 5 MB.\n"
+            "Billed per request with credits.\n"
+            "Free tier available.\n\n"
+            "## Errors\n\n"
+            "A missing key returns 401 Unauthorized.\n"
+            "Too many calls return 429 Too Many Requests.\n\n"
+            "## Setup\n\n"
+            "Step 1: pip install sarvamai\n"
+            "Send 2 requests to the endpoint.\n"
+            "curl https://api.sarvam.ai/v2/chat/completions\n"
+        ),
     )
     await db_session.commit()
 
@@ -148,18 +166,24 @@ async def test_pricing_contract_groups_filters_dedupes_and_stats_total(
     assert "Example" not in labels
     assert "GPT-4o" not in labels
     assert "curl" not in values.lower()
+    # Error codes, setup steps, language/MB prose and bare per-request prose are
+    # not pricing rows.
+    for rejected in ("401", "429", "Step 1", "pip install", "11 languages", "5 MB"):
+        assert rejected not in values, rejected
+    assert "per request" not in values.lower()
+    assert "credits" not in values.lower()
+    assert "free tier" not in values.lower()
 
     # Every returned row carries an actual price, rate or limit value.
     for item in items:
         assert has_pricing_value(item["value_text"]), item
         assert PRICE_OR_LIMIT_RE.search(item["value_text"]), item
 
-    # Group headings are Title Case and rate limits have their own group.
+    # Group headings are Title Case, non-empty and never generic.
     for item in items:
-        assert item["group"] == item["group"].title(), item
-    rate_items = [item for item in items if item["kind"] == "rate_limit"]
-    assert rate_items
-    assert all(item["group"] == "Rate Limits" for item in rate_items)
+        assert item["group"], item
+        assert item["group"] == title_case_heading(item["group"]), item
+        assert item["group"].lower() not in {"pricing", "overview", "setup", "errors"}
 
     # No duplicate normalised model + item + value rows remain.
     keys = [
@@ -172,19 +196,91 @@ async def test_pricing_contract_groups_filters_dedupes_and_stats_total(
     ]
     assert len(keys) == len(set(keys))
 
-    # Input limits and Max input length merge into one row.
+    # Input limits are their own kind, merged into one row, and not pricing.
     input_limit_rows = [item for item in items if item["item"] == "Input limits"]
     assert len(input_limit_rows) == 1
+    assert input_limit_rows[0]["kind"] == "limit"
     assert "4096 tokens" in input_limit_rows[0]["value_text"]
     assert "8192 tokens" in input_limit_rows[0]["value_text"]
+    assert all(item["kind"] != "limit" for item in items if item["kind"] == "price")
+
+    # Kind filters return only that kind and agree with the summary counts.
+    price_body = client.get("/api/pricing", params={"per_page": 100, "kind": "price"}).json()
+    rate_body = client.get(
+        "/api/pricing", params={"per_page": 100, "kind": "rate_limit"}
+    ).json()
+    limit_body = client.get("/api/pricing", params={"per_page": 100, "kind": "limit"}).json()
+    assert price_body["items"] and all(i["kind"] == "price" for i in price_body["items"])
+    assert rate_body["items"] and all(i["kind"] == "rate_limit" for i in rate_body["items"])
+    assert limit_body["items"] and all(i["kind"] == "limit" for i in limit_body["items"])
+    summary = body["summary"]
+    assert summary["price_total"] == price_body["meta"]["total"]
+    assert summary["rate_limit_total"] == rate_body["meta"]["total"]
+    assert summary["limit_total"] == limit_body["meta"]["total"]
+    assert summary["total_entries"] == body["meta"]["total"]
+    assert summary["total_entries"] == (
+        summary["price_total"] + summary["rate_limit_total"] + summary["limit_total"]
+    )
+
+    # Grouped response: groups are unique and flatten to the page items.
+    groups = body["groups"]
+    assert [group["group"] for group in groups] == sorted(
+        (group["group"] for group in groups), key=str.lower
+    )
+    assert len({group["group"] for group in groups}) == len(groups)
+    assert [item["id"] for group in groups for item in group["items"]] == [
+        item["id"] for item in items
+    ]
+    assert body["meta"]["total_groups"] == len(groups)
 
     # Stable sort: repeated calls return the same order.
     again = client.get("/api/pricing", params={"per_page": 100}).json()
     assert [item["id"] for item in again["items"]] == [item["id"] for item in items]
 
-    # Stats pricing_total comes from the same pricing query.
+    # Stats pricing_total is price-only and agrees with the Pricing tab count.
     stats = client.get("/api/stats").json()
-    assert stats["pricing_total"] == body["meta"]["total"]
+    assert stats["pricing_total"] == summary["price_total"]
+    assert stats["rate_limit_total"] == summary["rate_limit_total"]
+    assert stats["limit_total"] == summary["limit_total"]
+
+
+async def test_pricing_pagination_keeps_model_groups_whole(client, db_session, sources):
+    rows = "\n".join(
+        f"| Model-{index} | Input | Rs {index + 1} per 1M tokens |\n"
+        f"| Model-{index} | Output | Rs {index + 11} per 1M tokens |"
+        for index in range(1, 6)
+    )
+    await _add_doc(
+        db_session,
+        sources["pricing"],
+        url="https://www.sarvam.ai/api-pricing",
+        title="Sarvam API Pricing",
+        category="pricing",
+        content=f"# Pricing\n\n| Model | Item | Price |\n|---|---|---|\n{rows}\n",
+    )
+    await db_session.commit()
+
+    pages = [
+        client.get("/api/pricing", params={"per_page": 2, "page": page}).json()
+        for page in (1, 2, 3)
+    ]
+    assert pages[0]["meta"]["total_groups"] == 5
+    assert pages[0]["meta"]["total"] == 10
+    assert [len(page["groups"]) for page in pages] == [2, 2, 1]
+    seen_groups: set[str] = set()
+    for page in pages:
+        for group in page["groups"]:
+            assert group["group"] not in seen_groups
+            seen_groups.add(group["group"])
+            # Both rows of a model stay on the same page.
+            assert len(group["items"]) == 2
+            assert {item["model"] for item in group["items"]} == {group["group"]}
+    assert len(seen_groups) == 5
+    # Repeated calls return the same order.
+    again = client.get("/api/pricing", params={"per_page": 2, "page": 1}).json()
+    assert [group["group"] for group in again["groups"]] == [
+        group["group"] for group in pages[0]["groups"]
+    ]
 
 
 async def test_deprecations_contract_fixtures_merged_sources_and_catalogue_validation(

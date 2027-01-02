@@ -2,11 +2,13 @@ interface PaginationProps {
   page: number;
   perPage: number;
   total: number;
+  /** Optional unit for grouped lists, e.g. "groups". */
+  itemLabel?: string;
   onPageChange: (page: number) => void;
 }
 
 /** Previous / next pagination with an honest total count. */
-export function Pagination({ page, perPage, total, onPageChange }: PaginationProps) {
+export function Pagination({ page, perPage, total, itemLabel, onPageChange }: PaginationProps) {
   const pageCount = Math.max(1, Math.ceil(total / perPage));
   const from = total === 0 ? 0 : (page - 1) * perPage + 1;
   const to = Math.min(page * perPage, total);
@@ -19,7 +21,7 @@ export function Pagination({ page, perPage, total, onPageChange }: PaginationPro
       aria-label="Pagination"
       className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm text-muted"
     >
-      <p className="tabular-nums">{`Showing ${from}–${to} of ${total}`}</p>
+      <p className="tabular-nums">{`Showing ${from}–${to} of ${total}${itemLabel ? ` ${itemLabel}` : ""}`}</p>
       <div className="flex items-center gap-3">
         <button
           type="button"

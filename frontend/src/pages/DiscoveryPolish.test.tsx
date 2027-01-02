@@ -42,6 +42,9 @@ function jsonResponse(body: unknown, init?: { status?: number }): Response {
 
 const SUMMARY = {
   total_entries: 1,
+  price_total: 1,
+  rate_limit_total: 0,
+  limit_total: 0,
   sources_count: 1,
   last_verified_at: "2026-12-24T09:00:00Z",
   last_successful_sync_at: "2027-01-01T06:25:37Z",
@@ -52,7 +55,10 @@ function pricingEntry(overrides: Partial<PricingEntry> = {}): PricingEntry {
     id: "doc-1:0",
     kind: "price",
     label: "Sarvam-105B",
-    value_text: "Rs 10 per 1M tokens",
+    group: "Sarvam-105B",
+    item: "Input",
+    value_text: "Sarvam-105B · Input · Rs 10 per 1M tokens",
+    value_part: "Rs 10 per 1M tokens",
     cells: [],
     source_title: "Sarvam API Pricing",
     url: "https://www.sarvam.ai/api-pricing",
@@ -68,11 +74,22 @@ function pricingPage(
   items: PricingEntry[],
   total = items.length,
   page = 1,
+  overrides: Partial<PricingPageData> = {},
 ): PricingPageData {
+  const groupsMap = new Map<string, PricingEntry[]>();
+  for (const item of items) {
+    const label = item.group || item.label;
+    const existing = groupsMap.get(label);
+    if (existing) existing.push(item);
+    else groupsMap.set(label, [item]);
+  }
+  const groups = Array.from(groupsMap, ([group, groupItems]) => ({ group, items: groupItems }));
   return {
     items,
-    meta: { page, per_page: 20, total },
+    groups,
+    meta: { page, per_page: 20, total, total_groups: groups.length },
     summary: { ...SUMMARY, total_entries: total },
+    ...overrides,
   };
 }
 
@@ -228,17 +245,48 @@ afterEach(() => {
 });
 
 describe("pricing dashboard", () => {
-  it("renders exact pagination text on a 319-row fixture with Title Case headings", async () => {
+  it("renders grouped numeric prices with one heading per group and group pagination", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const items = Array.from({ length: 20 }, (_, index) =>
+    const items = [
       pricingEntry({
-        id: `p-${index}`,
+        id: "p-1",
+        group: "Sarvam-105B",
         label: "Sarvam-105B",
-        value_text: `Rs ${index + 1} per 1M tokens`,
+        item: "Input",
+        value_part: "Rs 10 per 1M tokens",
+        value_text: "Sarvam-105B · Input · Rs 10 per 1M tokens",
       }),
+      pricingEntry({
+        id: "p-2",
+        group: "Sarvam-105B",
+        label: "Sarvam-105B",
+        item: "Output",
+        value_part: "Rs 20 per 1M tokens",
+        value_text: "Sarvam-105B · Output · Rs 20 per 1M tokens",
+      }),
+      pricingEntry({
+        id: "p-3",
+        group: "Sarvam-Translate",
+        label: "Sarvam-Translate",
+        item: "Input",
+        value_part: "Rs 5 per 1M tokens",
+        value_text: "Sarvam-Translate · Input · Rs 5 per 1M tokens",
+      }),
+    ];
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        pricingPage(items, 3, 1, {
+          summary: {
+            ...SUMMARY,
+            total_entries: 3,
+            price_total: 3,
+            rate_limit_total: 0,
+            limit_total: 0,
+          },
+        }),
+      ),
     );
-    fetchMock.mockResolvedValue(jsonResponse(pricingPage(items, 319)));
 
     const { container } = render(
       <MemoryRouter>
@@ -246,25 +294,45 @@ describe("pricing dashboard", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Showing 1–20 of 319")).toBeInTheDocument();
-    expect(screen.getByText("Page 1 of 16")).toBeInTheDocument();
+    expect(await screen.findByText("Showing 1–2 of 2 groups")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { name: "Sarvam-105B" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "Sarvam-Translate" })).toHaveLength(1);
 
     const cards = screen.getAllByRole("listitem");
-    expect(cards).toHaveLength(20);
-    // The group heading already shows the label, so the card body does not repeat it.
+    expect(cards).toHaveLength(3);
+    // The group heading already shows the model, so the card body does not repeat it.
     expect(within(cards[0]).queryByRole("heading")).not.toBeInTheDocument();
     expect(within(cards[0]).queryByText("Sarvam-105B")).not.toBeInTheDocument();
-    expect(within(cards[0]).getByText("Rs 1 per 1M tokens")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("Input")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("Rs 10 per 1M tokens")).toBeInTheDocument();
     for (const card of cards) {
-      expect(card.textContent ?? "").toMatch(/(Rs|₹|\$|per|requests|tokens|limit|free)/i);
+      expect(card.textContent ?? "").toMatch(/(₹|Rs\.?|INR|USD|\$)\s*\d/);
     }
+    // No error-code, setup, language or MB prose on the Pricing page.
+    expect(container.textContent ?? "").not.toMatch(
+      /401|429|Step 1|pip install|11 languages|5 MB|per request|credits|Free tier/i,
+    );
+    // Tabs show the summary counts.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "All" }).textContent).toContain("3");
+    });
+    expect(screen.getByRole("button", { name: "Pricing" }).textContent).toContain("3");
+    expect(screen.getByRole("button", { name: "Rate limits" }).textContent).toContain("0");
+    expect(screen.getByRole("button", { name: "Limits" }).textContent).toContain("0");
     assertNoDigitLetterJoins(container);
   });
 
-  it("puts rate limits in their own tab and groups by model/API heading", async () => {
+  it("puts rate limits and input limits in their own tabs and requests the matching kind", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
+    const summary = {
+      ...SUMMARY,
+      total_entries: 3,
+      price_total: 1,
+      rate_limit_total: 1,
+      limit_total: 1,
+    };
     fetchMock.mockImplementation(async (input: string) => {
       if (input.includes("kind=rate_limit")) {
         return jsonResponse(
@@ -273,15 +341,40 @@ describe("pricing dashboard", () => {
               pricingEntry({
                 id: "rate-1",
                 kind: "rate_limit",
-                label: "Sarvam-105B Rate Limits",
-                value_text: "100 requests per minute",
+                group: "Sarvam-105B",
+                label: "Sarvam-105B",
+                item: "Requests",
+                value_part: "100 requests per minute",
+                value_text: "Rate limit: 100 requests per minute",
               }),
             ],
             1,
+            1,
+            { summary },
           ),
         );
       }
-      return jsonResponse(pricingPage([pricingEntry()], 1));
+      if (input.includes("kind=limit")) {
+        return jsonResponse(
+          pricingPage(
+            [
+              pricingEntry({
+                id: "limit-1",
+                kind: "limit",
+                group: "Sarvam-105B",
+                label: "Sarvam-105B",
+                item: "Input limits",
+                value_part: "4096 tokens",
+                value_text: "Sarvam-105B · Input limits · 4096 tokens",
+              }),
+            ],
+            1,
+            1,
+            { summary },
+          ),
+        );
+      }
+      return jsonResponse(pricingPage([pricingEntry({ id: "p-1" })], 1, 1, { summary }));
     });
 
     render(
@@ -291,24 +384,47 @@ describe("pricing dashboard", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Sarvam-105B" })).toBeInTheDocument();
+    expect(screen.getByText("Price")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "All" }).textContent).toContain("3");
+    });
+    expect(screen.getByRole("button", { name: "Pricing" }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: "Rate limits" }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: "Limits" }).textContent).toContain("1");
+
     fireEvent.click(screen.getByRole("button", { name: "Rate limits" }));
-    expect(
-      await screen.findByRole("heading", { name: "Sarvam-105B Rate Limits" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Rate limit")).toBeInTheDocument();
+    expect(await screen.findByText("Rate limit")).toBeInTheDocument();
     expect(screen.getByText("100 requests per minute")).toBeInTheDocument();
+    expect(screen.queryByText("Price")).not.toBeInTheDocument();
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map((call) => String(call[0]));
       expect(urls.some((url) => url.includes("kind=rate_limit"))).toBe(true);
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "Limits" }));
+    expect(await screen.findByText("Limit")).toBeInTheDocument();
+    expect(screen.getByText("4096 tokens")).toBeInTheDocument();
+    expect(screen.queryByText("Rate limit")).not.toBeInTheDocument();
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+      expect(urls.some((url) => url.includes("kind=limit"))).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Pricing" }));
+    expect(await screen.findByText("Price")).toBeInTheDocument();
+    expect(screen.getByText("Rs 10 per 1M tokens")).toBeInTheDocument();
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+      expect(urls.some((url) => url.includes("kind=price"))).toBe(true);
+    });
   });
 
-  it("collapses duplicate normalised rows and keeps the count honest", async () => {
+  it("renders the API total without client-side dedupe drift", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const duplicate = pricingEntry({ id: "dup-1", value_text: "Rs 10 per 1M tokens" });
-    const duplicateAgain = pricingEntry({ id: "dup-2", value_text: "Rs 10 per 1M tokens" });
-    fetchMock.mockResolvedValue(jsonResponse(pricingPage([duplicate, duplicateAgain], 2)));
+    const first = pricingEntry({ id: "dup-1" });
+    const second = pricingEntry({ id: "dup-2" });
+    fetchMock.mockResolvedValue(jsonResponse(pricingPage([first, second], 2)));
 
     render(
       <MemoryRouter>
@@ -316,9 +432,79 @@ describe("pricing dashboard", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Rs 10 per 1M tokens")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
-    expect(screen.getByText("Showing 1–1 of 1")).toBeInTheDocument();
+    expect(await screen.findAllByText("Rs 10 per 1M tokens")).toHaveLength(2);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByText("2 entries")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1–1 of 1 groups")).toBeInTheDocument();
+  });
+
+  it("paginates by model group so a group is never split across pages", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const page1 = pricingPage(
+      [
+        pricingEntry({
+          id: "m1-a",
+          group: "Model-1",
+          label: "Model-1",
+          value_part: "Rs 1 per 1M tokens",
+          value_text: "Model-1 · Input · Rs 1 per 1M tokens",
+        }),
+        pricingEntry({
+          id: "m1-b",
+          group: "Model-1",
+          label: "Model-1",
+          item: "Output",
+          value_part: "Rs 2 per 1M tokens",
+          value_text: "Model-1 · Output · Rs 2 per 1M tokens",
+        }),
+        pricingEntry({
+          id: "m2-a",
+          group: "Model-2",
+          label: "Model-2",
+          value_part: "Rs 3 per 1M tokens",
+          value_text: "Model-2 · Input · Rs 3 per 1M tokens",
+        }),
+      ],
+      10,
+      1,
+      { meta: { page: 1, per_page: 2, total: 10, total_groups: 5 } },
+    );
+    const page2 = pricingPage(
+      [
+        pricingEntry({
+          id: "m3-a",
+          group: "Model-3",
+          label: "Model-3",
+          value_part: "Rs 4 per 1M tokens",
+          value_text: "Model-3 · Input · Rs 4 per 1M tokens",
+        }),
+      ],
+      10,
+      2,
+      { meta: { page: 2, per_page: 2, total: 10, total_groups: 5 } },
+    );
+    fetchMock.mockImplementation(async (input: string) => {
+      const page = new URL(input, "http://localhost").searchParams.get("page");
+      return page === "2" ? jsonResponse(page2) : jsonResponse(page1);
+    });
+
+    render(
+      <MemoryRouter>
+        <PricingPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Showing 1–2 of 5 groups")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: "Model-1" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "Model-2" })).toHaveLength(1);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Model-3" })).toBeInTheDocument();
+    expect(screen.getByText("Showing 3–4 of 5 groups")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
   });
 
   it("uses pill-shaped 44px filter chips", async () => {
@@ -1172,32 +1358,68 @@ describe("global listing polish", () => {
     }
   });
 
-  it("shows the pricing count on the case study equal to stats.pricing_total", async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+  it("shows pricing, rate-limit and input-limit counts that agree with the Pricing tabs", async () => {
+    const counts = { total_entries: 6, price_total: 3, rate_limit_total: 2, limit_total: 1 };
     const stats: StatsResponse = {
       documents_total: 10,
       sources_total: 2,
       sources_active: 2,
-      models_total: 3,
-      apis_total: 4,
-      updates_total: 5,
-      changes_total: 6,
-      examples_total: 7,
-      pricing_total: 319,
+      models_total: 11,
+      apis_total: 12,
+      updates_total: 13,
+      changes_total: 14,
+      examples_total: 15,
+      pricing_total: counts.price_total,
+      rate_limit_total: counts.rate_limit_total,
+      limit_total: counts.limit_total,
       last_successful_sync_at: "2027-01-01T06:25:37Z",
       ingestion_job_counts: { completed: 1 },
       generated_at: "2027-01-01T08:00:00Z",
     };
-    fetchMock.mockResolvedValue(jsonResponse(stats));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockImplementation(async (input: string) => {
+      if (input.includes("/api/stats")) return jsonResponse(stats);
+      return jsonResponse(
+        pricingPage([pricingEntry()], counts.price_total, 1, {
+          summary: { ...SUMMARY, ...counts },
+        }),
+      );
+    });
 
-    render(
+    const caseStudy = render(
       <MemoryRouter>
         <CaseStudyPage />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText("Pricing entries")).toBeInTheDocument();
-    expect(screen.getByText("319")).toBeInTheDocument();
+    const pricingMetric = (await screen.findByText("Pricing entries")).closest("div");
+    expect(pricingMetric).not.toBeNull();
+    expect(within(pricingMetric as HTMLElement).getByText(String(counts.price_total))).toBeInTheDocument();
+    const rateMetric = screen.getByText("Rate-limit entries").closest("div");
+    expect(within(rateMetric as HTMLElement).getByText(String(counts.rate_limit_total))).toBeInTheDocument();
+    const limitMetric = screen.getByText("Input limits").closest("div");
+    expect(within(limitMetric as HTMLElement).getByText(String(counts.limit_total))).toBeInTheDocument();
+    caseStudy.unmount();
+
+    render(
+      <MemoryRouter>
+        <PricingPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "All" })).toHaveTextContent(
+        String(counts.total_entries),
+      );
+    });
+    expect(screen.getByRole("button", { name: "Pricing" })).toHaveTextContent(
+      String(counts.price_total),
+    );
+    expect(screen.getByRole("button", { name: "Rate limits" })).toHaveTextContent(
+      String(counts.rate_limit_total),
+    );
+    expect(screen.getByRole("button", { name: "Limits" })).toHaveTextContent(
+      String(counts.limit_total),
+    );
   });
 });

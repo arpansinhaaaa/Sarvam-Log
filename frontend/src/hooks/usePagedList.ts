@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../services/api";
 import { listCacheKey, readListCache, writeListCache } from "../services/listCache";
-import type { Paged } from "../types";
+import type { PageMeta, Paged } from "../types";
 
 export type ListStatus = "loading" | "ready" | "error";
 
@@ -12,6 +12,8 @@ export interface PagedListState<T> {
   total: number;
   page: number;
   error: ApiError | null;
+  /** Response meta (page, per_page, total and any extra fields). */
+  meta: PageMeta | null;
   /** Extra response fields beyond items/meta (facets, summary). */
   extra: Record<string, unknown> | null;
 }
@@ -47,6 +49,7 @@ export function usePagedList<T>(
     total: 0,
     page: 1,
     error: null,
+    meta: null,
     extra: null,
   });
   const [requestedPage, setRequestedPage] = useState(1);
@@ -72,6 +75,7 @@ export function usePagedList<T>(
       items: [],
       total: 0,
       error: null,
+      meta: null,
       extra: null,
     }));
   }
@@ -88,6 +92,9 @@ export function usePagedList<T>(
       total: cached ? cached.total : 0,
       error: null,
       page: requestedPage,
+      meta: cached
+        ? { page: cached.page, per_page: 0, total: cached.total }
+        : null,
       extra: null,
     }));
 
@@ -104,6 +111,7 @@ export function usePagedList<T>(
           total: meta.total,
           page: meta.page,
           error: null,
+          meta,
           extra,
         });
       })

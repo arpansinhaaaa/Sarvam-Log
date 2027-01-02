@@ -24,6 +24,8 @@ class StatsOut(BaseModel):
     changes_total: int = 0
     examples_total: int = 0
     pricing_total: int = 0
+    rate_limit_total: int = 0
+    limit_total: int = 0
     last_successful_sync_at: datetime | None = None
     ingestion_job_counts: dict[str, int] = {}
     generated_at: datetime
@@ -105,12 +107,13 @@ class DeprecationPage(BaseModel):
 
 class PricingEntry(BaseModel):
     id: str
-    kind: str  # price | rate_limit
+    kind: str  # price | rate_limit | limit
     group: str = ""
     model: str = ""
     item: str = ""
     label: str
     value_text: str
+    value_part: str = ""
     cells: list[str] = []
     source_title: str
     url: str
@@ -120,16 +123,29 @@ class PricingEntry(BaseModel):
     last_verified_at: datetime | None = None
 
 
+class PricingGroup(BaseModel):
+    group: str
+    items: list[PricingEntry]
+
+
 class PricingSummary(BaseModel):
     total_entries: int = 0
+    price_total: int = 0
+    rate_limit_total: int = 0
+    limit_total: int = 0
     sources_count: int = 0
     last_verified_at: datetime | None = None
     last_successful_sync_at: datetime | None = None
 
 
+class PricingPageMeta(PageMeta):
+    total_groups: int = 0
+
+
 class PricingPage(BaseModel):
     items: list[PricingEntry]
-    meta: PageMeta
+    groups: list[PricingGroup] = []
+    meta: PricingPageMeta
     summary: PricingSummary
 
 

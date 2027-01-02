@@ -521,20 +521,45 @@ def deprecation_matches_model(
 _PRICE_VALUE_RE = re.compile(
     r"(₹\s*\d|\$\s*\d|€\s*\d|\bRs\.?\s*\d|\bINR\s*\d|\bUSD\s*\d|"
     r"\b\d+(?:\.\d+)?\s*(?:₹|Rs\.?|INR|USD|\$|€)|"
-    r"\bper\s+1[KkMm]\b|\bper\s+1,?000\b|\bper\s+token\b|\bper\s+character\b|"
-    r"\bper\s+minute\b|\bper\s+hour\b|\bper\s+request\b|\bcredits?\b|"
-    r"\bfree\s+(?:tier|plan|credits?|usage)\b)",
+    r"\b\d+(?:\.\d+)?\s*credits?\b|"
+    r"\b\d+(?:\.\d+)?\s*(?:per\s+1[KkMm]\b|per\s+1,?000\b|per\s+token\b|per\s+character\b|/\s*1[KkMm]\b))",
     re.IGNORECASE,
 )
 _RATE_VALUE_RE = re.compile(
-    r"(\b\d[\d,]*\s*(?:requests?|calls?|rpm|rps|qps|concurrent|per\s+(?:second|minute|hour|day))\b|"
-    r"\b(?:rpm|rps|qps)\s*[:=]?\s*\d|\bconcurren\w*\s*(?:requests?|calls?)?\s*[:=]?\s*\d|"
-    r"\brate\s*limit\w*\s*[:=]?\s*\d|\b429\b)",
+    r"(\b\d[\d,]*\s*(?:requests?|calls?)\s*(?:per|/)\s*(?:second|minute|hour|day)\b|"
+    r"\b\d[\d,]*\s*(?:rpm|rps|qps)\b|"
+    r"\b(?:rpm|rps|qps)\s*[:=]?\s*\d[\d,]*\b|"
+    r"\b\d[\d,]*\s*concurrent\s*(?:requests?|calls?)?\b|"
+    r"\bconcurren\w*\s*(?:requests?|calls?)?\s*[:=]?\s*\d[\d,]*\b|"
+    r"\brate\s*limit\w*\s*[:=]?\s*\d[\d,]*\b)",
     re.IGNORECASE,
 )
 _LIMIT_VALUE_RE = re.compile(
     r"(\b\d[\d,]*\s*(?:tokens?|characters?|chars?|kb|mb|pages?|languages?)\b|"
     r"\b(?:max(?:imum)?|limit|up to)\b[^.\n]{0,30}\d)",
+    re.IGNORECASE,
+)
+_LIMIT_ITEM_RE = re.compile(
+    r"^(input\s+limits?|max(?:imum)?\s+input(?:\s+(?:length|tokens?))?|"
+    r"max(?:imum)?\s+(?:tokens?|characters?|chars?|file\s+size|pages?|output(?:\s+tokens?)?)|"
+    r"context\s+window|output\s+limits?|token\s+limits?)$",
+    re.IGNORECASE,
+)
+_LIMIT_HEADING_RE = re.compile(r"\b(limits?|pricing|rate|quotas?|caps?)\b", re.IGNORECASE)
+_HTTP_STATUS_RE = re.compile(r"\b(?:400|401|403|404|408|409|413|422|429|500|502|503|504)\b")
+_ERROR_WORD_RE = re.compile(
+    r"\b(errors?|unauthorized|forbidden|not\s+found|too\s+many\s+requests|bad\s+request|"
+    r"internal\s+server|status\s+codes?|http)\b",
+    re.IGNORECASE,
+)
+_SETUP_LINE_RE = re.compile(
+    r"^\s*(?:step\s+\d+|pip\s+install|npm\s+install|yarn\s+add|import\s+|from\s+\w+\s+import|"
+    r"export\s+|curl\b|const\s+|let\s+|var\s+|def\s+|class\s+|function\s+)",
+    re.IGNORECASE,
+)
+_SETUP_TOKEN_RE = re.compile(
+    r"\b(api-subscription-key|content-type|authorization|bearer|pip\s+install|npm\s+install|"
+    r"\.env|base_url|environment\s+variable)\b",
     re.IGNORECASE,
 )
 _TABLE_SEPARATOR_RE = re.compile(r"^\|?[\s:\-|]+\|?$")
@@ -695,14 +720,30 @@ _PRICING_ITEM_ALIASES = {
     "maximum input length": "Input limits",
     "maximum input tokens": "Input limits",
 }
+_GENERIC_GROUP_RE = re.compile(
+    r"^(model|models|parameter|parameters|param|params|item|items|feature|features|plan|plans|"
+    r"price|prices|pricing|cost|costs|input|output|name|value|values|description|details|"
+    r"overview|introduction|setup|getting\s+started|errors?|status\s+codes?|authentication|"
+    r"rate\s+limits?|limits?|input\s+limits?|max\s+input(?:\s+length)?|context\s+window|"
+    r"related|related\s+links?|see\s+also|further\s+reading|next\s+steps|summary|changelog|"
+    r"migration|deprecation|examples?|curl|request|requests|response|responses|endpoint|"
+    r"endpoints|method|methods|url|notes?|faq|table\s+of\s+contents|contents)$",
+    re.IGNORECASE,
+)
 
 
 def title_case_heading(value: str) -> str:
-    """Title Case a group heading (Sarvam-105B, Rate Limits)."""
+    """Title Case a group heading, preserving acronyms and model IDs."""
     cleaned = clean_card_text(value)
     if not cleaned:
         return ""
-    return cleaned.title()
+    words: list[str] = []
+    for word in cleaned.split():
+        if len(word) >= 2 and word.isupper():
+            words.append(word)
+        else:
+            words.append(word.title())
+    return " ".join(words)
 
 
 def canonical_pricing_item(item: str) -> str:
@@ -712,15 +753,24 @@ def canonical_pricing_item(item: str) -> str:
     return _PRICING_ITEM_ALIASES.get(key, cleaned)
 
 
+def has_price_value(text: str) -> bool:
+    """True when text carries an actual numeric price."""
+    return bool(_PRICE_VALUE_RE.search(text or ""))
+
+
+def has_rate_limit_value(text: str) -> bool:
+    """True when text carries an actual numeric request rate limit."""
+    return bool(_RATE_VALUE_RE.search(text or ""))
+
+
+def has_limit_value(text: str) -> bool:
+    """True when text carries an actual numeric input limit."""
+    return bool(_LIMIT_VALUE_RE.search(text or ""))
+
+
 def has_pricing_value(text: str) -> bool:
     """True when text carries an actual price, rate or limit value."""
-    value = text or ""
-    return bool(
-        _PRICE_VALUE_RE.search(value)
-        or _RATE_VALUE_RE.search(value)
-        or _LIMIT_VALUE_RE.search(value)
-        or re.search(r"\bfree\b", value, re.IGNORECASE)
-    )
+    return has_price_value(text) or has_rate_limit_value(text) or has_limit_value(text)
 
 
 def is_legal_or_eula(text: str) -> bool:
@@ -742,23 +792,59 @@ class ExtractedPricing:
     value_part: str = ""
 
 
-def _fallback_pricing_label(heading: str, title: str | None, cleaned: str) -> str:
+def _specific_group(heading: str, title: str | None, kind: str) -> str:
     for candidate in (heading, title or ""):
         candidate = clean_card_text(candidate)[:80]
-        if candidate and not _GENERIC_PRICING_LABEL_RE.match(candidate.strip()):
+        if candidate and not _GENERIC_GROUP_RE.match(candidate.strip()):
             return candidate
-    # Last resort: the leading words of the line itself (e.g. "Input").
+    return {"rate_limit": "Rate Limits", "limit": "Input Limits"}.get(kind, "Pricing")
+
+
+def _line_item_and_value(cleaned: str, group: str, kind: str) -> tuple[str, str]:
+    segments = [
+        segment.strip()
+        for segment in re.split(r"\s*[·|]\s*|\s+-\s+|:\s*", cleaned)
+        if segment.strip()
+    ]
+    value_index = None
+    for index, segment in enumerate(segments):
+        if (
+            _PRICE_VALUE_RE.search(segment)
+            or _RATE_VALUE_RE.search(segment)
+            or _LIMIT_VALUE_RE.search(segment)
+        ):
+            value_index = index
+            break
+    if value_index is not None and value_index > 0:
+        candidate = segments[value_index - 1][:80]
+        if normalise_for_dedupe(candidate) != normalise_for_dedupe(group):
+            return candidate, " · ".join(segments[value_index:])[:400]
     lead = re.split(r"\s+(?=[\d₹$€]|Rs\.?\b|INR\b|USD\b)", cleaned, maxsplit=1)[0]
     lead = lead.strip(" -:·")[:80]
-    if lead and not _GENERIC_PRICING_LABEL_RE.match(lead):
-        return lead
-    return ""
+    default_item = {"rate_limit": "Rate limit", "limit": "Input limits"}.get(kind, "Price")
+    if kind == "limit" and lead.lower() in {"max", "maximum", "limit", "up to"}:
+        item = "Input limits"
+    elif kind == "rate_limit" and lead.lower() in {"max", "maximum", "limit", "rate limit"}:
+        item = "Rate limit"
+    elif (
+        lead
+        and len(lead.split()) <= 6
+        and not _GENERIC_PRICING_LABEL_RE.match(lead)
+        and normalise_for_dedupe(lead) != normalise_for_dedupe(group)
+    ):
+        item = lead
+    else:
+        item = default_item
+    value_part = cleaned[:400]
+    if value_index is not None:
+        value_part = " · ".join(segments[value_index:])[:400]
+    return item, value_part
 
 
 def extract_pricing_entries(
     content: str, title: str | None = None
 ) -> list[ExtractedPricing]:
-    """Extract exact price and rate-limit lines/rows from one document."""
+    """Extract exact price, rate-limit and input-limit rows from one document."""
     entries: list[ExtractedPricing] = []
     seen: set[tuple[str, str, str]] = set()
     heading = ""
@@ -786,7 +872,11 @@ def extract_pricing_entries(
         cleaned = clean_card_text(line)
         if not cleaned or is_legal_or_eula(cleaned):
             continue
-        if _NON_PRICING_VALUE_RE.match(cleaned):
+        if _NON_PRICING_VALUE_RE.match(cleaned) or _SETUP_LINE_RE.match(cleaned):
+            continue
+        if _SETUP_TOKEN_RE.search(cleaned):
+            continue
+        if len(cleaned.split()) > 30:
             continue
         cells = (
             [clean_card_text(cell) for cell in line.strip("|").split("|")]
@@ -795,48 +885,73 @@ def extract_pricing_entries(
         )
         cells = [cell for cell in cells if cell]
         is_rate = bool(_RATE_VALUE_RE.search(cleaned))
-        is_price = bool(_PRICE_VALUE_RE.search(cleaned)) or (
-            is_table and any(cell.strip().lower() == "free" for cell in cells)
-        )
-        is_limit = bool(_LIMIT_VALUE_RE.search(cleaned))
+        is_price = bool(_PRICE_VALUE_RE.search(cleaned))
+        if (
+            _HTTP_STATUS_RE.search(cleaned)
+            and _ERROR_WORD_RE.search(cleaned)
+            and not is_rate
+            and not is_price
+        ):
+            continue
+        table_item = ""
+        if is_table and len(cells) >= 3:
+            table_item = cells[1]
+        elif is_table and len(cells) == 2:
+            table_item = cells[0]
+        is_limit = False
+        if not is_rate and not is_price:
+            if is_table and _LIMIT_ITEM_RE.match(table_item.strip()):
+                is_limit = bool(_LIMIT_VALUE_RE.search(cleaned))
+            elif (
+                not is_table
+                and _LIMIT_HEADING_RE.search(heading)
+                and _LIMIT_VALUE_RE.search(cleaned)
+            ):
+                is_limit = True
         if not is_rate and not is_price and not is_limit:
             continue
-        kind = "rate_limit" if is_rate else "price"
+        kind = "rate_limit" if is_rate else ("price" if is_price else "limit")
         if is_table and cells:
-            model = cells[0][:80]
             if len(cells) >= 3:
+                raw_model = cells[0][:80]
                 item = cells[1][:80]
                 value_part = " · ".join(cells[2:])[:400]
+            elif len(cells) == 2:
+                raw_model = cells[0][:80]
+                if _LIMIT_ITEM_RE.match(raw_model.strip()) or _GENERIC_GROUP_RE.match(
+                    raw_model.strip()
+                ):
+                    item = raw_model
+                    value_part = cells[1][:400]
+                    raw_model = ""
+                else:
+                    item = {"rate_limit": "Rate limit", "limit": "Input limits"}.get(
+                        kind, "Price"
+                    )
+                    value_part = cells[1][:400]
             else:
-                item = cells[0][:80]
-                value_part = " · ".join(cells[1:])[:400]
-            label = model
+                raw_model = ""
+                item = {"rate_limit": "Rate limit", "limit": "Input limits"}.get(
+                    kind, "Price"
+                )
+                value_part = cells[0][:400]
+            if raw_model and not _GENERIC_GROUP_RE.match(raw_model.strip()):
+                group = raw_model
+            else:
+                group = _specific_group(heading, title, kind)
+            label = group
             value_text = " · ".join(cells)[:400]
             entry_cells = cells
         else:
-            label = heading[:80]
+            group = _specific_group(heading, title, kind)
+            item, value_part = _line_item_and_value(cleaned, group, kind)
+            label = group
             value_text = cleaned[:400]
             entry_cells = []
-            model = label
-            item = label
-            value_part = value_text
         if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
-            label = _fallback_pricing_label(heading, title, cleaned)
-            if not model or model == heading:
-                model = label
-            if not item or item == heading:
-                item = label
-        if not label:
+            label = _specific_group(heading, title, kind)
+        if not label or _GENERIC_PRICING_LABEL_RE.match(label.strip()):
             continue
-        if not is_table:
-            model = label
-            item = label
-            value_part = value_text
-            stripped = re.sub(
-                rf"^{re.escape(label)}\s*[·:\-]?\s*", "", value_text, flags=re.IGNORECASE
-            ).strip()
-            if stripped:
-                value_part = stripped
         if _NON_PRICING_LABEL_RE.match(label.strip()) or _NON_PRICING_LABEL_ANY_RE.search(label):
             continue
         if _NON_PRICING_LABEL_RE.match(item.strip()) or _NON_PRICING_LABEL_ANY_RE.search(item):
@@ -847,7 +962,7 @@ def extract_pricing_entries(
             continue
         item = canonical_pricing_item(item)
         key = (
-            normalise_for_dedupe(model),
+            normalise_for_dedupe(group),
             normalise_for_dedupe(item),
             normalise_for_dedupe(value_part),
         )
@@ -860,7 +975,7 @@ def extract_pricing_entries(
                 label=label,
                 value_text=value_text,
                 cells=entry_cells,
-                model=model,
+                model=group,
                 item=item,
                 value_part=value_part,
             )

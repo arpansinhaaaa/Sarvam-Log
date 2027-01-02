@@ -394,8 +394,12 @@ export interface StatsResponse {
   updates_total: number;
   changes_total: number;
   examples_total?: number;
-  /** Total deduplicated pricing and rate-limit entries (same as /api/pricing meta.total). */
+  /** Price-only entries (same as the Pricing tab count). */
   pricing_total?: number;
+  /** Rate-limit entries (same as the Rate limits tab count). */
+  rate_limit_total?: number;
+  /** Input-limit entries (same as the Limits tab count). */
+  limit_total?: number;
   last_successful_sync_at: string | null;
   ingestion_job_counts: Record<string, number>;
   generated_at: string;
@@ -471,13 +475,15 @@ export interface DeprecationGuide {
 
 export interface PricingEntry {
   id: string;
-  kind: "price" | "rate_limit";
+  kind: "price" | "rate_limit" | "limit";
   /** Title Case model/API group heading. */
   label: string;
   group?: string;
   model?: string;
   item?: string;
   value_text: string;
+  /** Value without the repeated model/item prefix. */
+  value_part?: string;
   cells?: string[];
   source_title: string;
   url: string;
@@ -487,14 +493,29 @@ export interface PricingEntry {
   last_verified_at: string | null;
 }
 
+export interface PricingGroup {
+  group: string;
+  items: PricingEntry[];
+}
+
 export interface PricingSummary {
   total_entries: number;
+  price_total?: number;
+  rate_limit_total?: number;
+  limit_total?: number;
   sources_count: number;
   last_verified_at: string | null;
   last_successful_sync_at: string | null;
 }
 
-export interface PricingPage extends Paged<PricingEntry> {
+export interface PricingPageMeta extends PageMeta {
+  total_groups?: number;
+}
+
+export interface PricingPage {
+  items: PricingEntry[];
+  groups?: PricingGroup[];
+  meta: PricingPageMeta;
   summary: PricingSummary;
 }
 

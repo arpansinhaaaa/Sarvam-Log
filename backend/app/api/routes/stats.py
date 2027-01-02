@@ -17,7 +17,7 @@ router = APIRouter()
 @router.get("/stats", response_model=StatsOut)
 async def stats(db: AsyncSession = Depends(get_db)) -> StatsOut:
     return await cached(
-        "stats:all",
+        "stats:v2:all",
         settings.browse_cache_ttl_seconds,
         lambda: insights_repo.get_stats(db),
     )

@@ -13,7 +13,7 @@ from app.schemas.insights import PricingPage
 
 router = APIRouter()
 
-_PRICING_KINDS = {"all", "price", "rate_limit"}
+_PRICING_KINDS = {"all", "price", "rate_limit", "limit"}
 
 
 @router.get("/pricing", response_model=PricingPage)
@@ -27,7 +27,7 @@ async def pricing(
     if kind not in _PRICING_KINDS:
         raise HTTPException(status_code=422, detail=f"Unknown pricing kind: {kind}")
     return await cached(
-        f"pricing:{page}:{per_page}:{q or ''}:{kind}",
+        f"pricing:v2:{page}:{per_page}:{q or ''}:{kind}",
         settings.browse_cache_ttl_seconds,
         lambda: insights_repo.list_pricing(db, page, per_page, q, kind),
     )

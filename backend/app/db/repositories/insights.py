@@ -50,7 +50,9 @@ from app.schemas.insights import (
     ModelCompareEntry,
     ModelCompareOut,
     PricingEntry,
+    PricingGroup,
     PricingPage,
+    PricingPageMeta,
     PricingSummary,
     SharedAnswerCreate,
     StatsOut,
@@ -68,7 +70,9 @@ from app.services.insights import (
     extract_error_code_snippets,
     extract_examples,
     extract_pricing_entries,
-    has_pricing_value,
+    has_limit_value,
+    has_price_value,
+    has_rate_limit_value,
     is_legal_or_eula,
     normalise_code,
     normalise_for_dedupe,
@@ -211,7 +215,6 @@ _DEPRECATION_SQL_PATTERNS = (
 
 _PRICING_SQL_PATTERNS = (
     "%rate limit%",
-    "%pricing%",
     "%₹%",
     "%per 1k%",
     "%per 1m%",
@@ -219,6 +222,14 @@ _PRICING_SQL_PATTERNS = (
     "%per token%",
     "%per character%",
     "%requests per%",
+    "%rpm%",
+    "%concurrent%",
+    "%credits%",
+    "%input limits%",
+    "%max input%",
+    "%context window%",
+    "%usd%",
+    "%inr%",
 )
 
 _ERROR_CODE_DEFS: dict[int, dict] = {
@@ -375,14 +386,18 @@ async def _current_rows(
     db: AsyncSession,
     *filters,
     limit: int | None = None,
+    order_by: tuple | None = None,
 ) -> list[tuple[DocumentVersion, Document, Source]]:
     stmt = (
         select(DocumentVersion, Document, Source)
         .join(Document, Document.id == DocumentVersion.document_id)
         .join(Source, Source.id == Document.source_id)
         .where(Document.current_version_id == DocumentVersion.id, *filters)
-        .order_by(DocumentVersion.last_changed_at.desc())
     )
+    if order_by is not None:
+        stmt = stmt.order_by(*order_by)
+    else:
+        stmt = stmt.order_by(DocumentVersion.last_changed_at.desc())
     if limit:
         stmt = stmt.limit(limit)
     return list((await db.execute(stmt)).all())
@@ -416,7 +431,10 @@ async def get_stats(db: AsyncSession) -> StatsOut:
         )
     ).scalar() or 0
     examples_total = len(await _cached_examples(db))
-    pricing_total = len(await _cached_pricing(db))
+    pricing_entries = await _cached_pricing(db)
+    pricing_total = sum(1 for entry in pricing_entries if entry.kind == "price")
+    rate_limit_total = sum(1 for entry in pricing_entries if entry.kind == "rate_limit")
+    limit_total = sum(1 for entry in pricing_entries if entry.kind == "limit")
     job_rows = (
         await db.execute(select(IngestionJob.status, func.count()).group_by(IngestionJob.status))
     ).all()
@@ -430,6 +448,8 @@ async def get_stats(db: AsyncSession) -> StatsOut:
         changes_total=changes_total,
         examples_total=examples_total,
         pricing_total=pricing_total,
+        rate_limit_total=rate_limit_total,
+        limit_total=limit_total,
         last_successful_sync_at=await last_successful_sync_at(db),
         ingestion_job_counts={str(status): count for status, count in job_rows},
         generated_at=datetime.now(timezone.utc),
@@ -690,6 +710,16 @@ async def list_deprecations(
 
 # --- Pricing and rate limits ---
 
+_PRICING_KIND_ORDER = {"price": 0, "rate_limit": 1, "limit": 2}
+
+
+def _pricing_entry_has_value(entry: PricingEntry) -> bool:
+    if entry.kind == "rate_limit":
+        return has_rate_limit_value(entry.value_text)
+    if entry.kind == "limit":
+        return has_limit_value(entry.value_text)
+    return has_price_value(entry.value_text)
+
 
 async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
     filters = [
@@ -699,7 +729,12 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
             *[DocumentVersion.content.ilike(pattern) for pattern in _PRICING_SQL_PATTERNS],
         ),
     ]
-    rows = await _current_rows(db, *filters, limit=300)
+    rows = await _current_rows(
+        db,
+        *filters,
+        limit=1000,
+        order_by=(Document.category, Document.canonical_url, Document.id),
+    )
     entries: list[PricingEntry] = []
     for version, document, source in rows:
         if _is_legal_like(document):
@@ -713,59 +748,63 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
             value_text = clean_card_text(item.value_text)
             cells = [clean_card_text(cell) for cell in item.cells]
             cells = [cell for cell in cells if cell]
-            model = clean_card_text(item.model) or label
+            group = clean_card_text(item.model) or label
             row_item = canonical_pricing_item(item.item or label)
             if not value_text or is_legal_or_eula(value_text) or is_legal_or_eula(label):
                 continue
             if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
                 continue
-            if len(value_text.split()) > 60:
+            if len(value_text.split()) > 30:
                 continue
-            if not has_pricing_value(value_text):
+            entry = PricingEntry(
+                id=f"{document.id}:{index}",
+                kind=item.kind,
+                group=title_case_heading(group or label or source.title or source.domain),
+                model=group,
+                item=row_item,
+                label=label,
+                value_text=value_text,
+                value_part=clean_card_text(item.value_part) or value_text,
+                cells=cells,
+                source_title=source.title or source.domain,
+                url=document.canonical_url,
+                category=document.category,
+                document_id=document.id,
+                version_id=version.id,
+                last_verified_at=_last_verified(version),
+            )
+            if not _pricing_entry_has_value(entry):
                 continue
-            group = (
-                "Rate Limits"
-                if item.kind == "rate_limit"
-                else title_case_heading(model or label or source.title or source.domain)
-            )
-            entries.append(
-                PricingEntry(
-                    id=f"{document.id}:{index}",
-                    kind=item.kind,
-                    group=group,
-                    model=model,
-                    item=row_item,
-                    label=label,
-                    value_text=value_text,
-                    cells=cells,
-                    source_title=source.title or source.domain,
-                    url=document.canonical_url,
-                    category=document.category,
-                    document_id=document.id,
-                    version_id=version.id,
-                    last_verified_at=_last_verified(version),
-                )
-            )
+            if item.kind == "rate_limit" and not entry.group:
+                entry.group = "Rate Limits"
+            if item.kind == "limit" and not entry.group:
+                entry.group = "Input Limits"
+            entries.append(entry)
     # Prefer the pricing page over a model/API page, then the latest verified
     # copy, and dedupe the same row repeated across documents.
     entries.sort(
         key=lambda entry: (
             _PRICING_CATEGORY_ORDER.get(entry.category, 99),
             -(entry.last_verified_at.timestamp() if entry.last_verified_at else 0),
-            entry.source_title.lower(),
-            entry.label.lower(),
+            entry.group.lower(),
+            entry.item.lower(),
             entry.value_text.lower(),
+            entry.source_title.lower(),
+            entry.url,
+            entry.document_id,
         )
     )
     deduped: list[PricingEntry] = []
     seen: set[tuple[str, str, str]] = set()
-    by_model_item: dict[tuple[str, str], PricingEntry] = {}
+    by_group_item: dict[tuple[str, str], PricingEntry] = {}
     for entry in entries:
         if is_legal_or_eula(entry.value_text) or is_legal_or_eula(entry.label):
             continue
-        if not has_pricing_value(entry.value_text):
+        if not _pricing_entry_has_value(entry):
             continue
-        if len(entry.cells) >= 3:
+        if entry.value_part:
+            value_part = entry.value_part
+        elif len(entry.cells) >= 3:
             value_part = " · ".join(entry.cells[2:])
         elif len(entry.cells) == 2:
             value_part = entry.cells[1]
@@ -780,15 +819,15 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
             if stripped:
                 value_part = stripped
         key = (
-            normalise_for_dedupe(entry.model or entry.label),
+            normalise_for_dedupe(entry.group or entry.model or entry.label),
             normalise_for_dedupe(entry.item or entry.label),
             normalise_for_dedupe(value_part),
         )
         if not all(key) or key in seen:
             continue
         seen.add(key)
-        model_item_key = (key[0], key[1])
-        existing = by_model_item.get(model_item_key)
+        group_item_key = (key[0], key[1])
+        existing = by_group_item.get(group_item_key)
         if existing is not None and entry.item.lower() == "input limits":
             # Merge Input limits / Max input length rows into one card.
             if normalise_for_dedupe(value_part) not in normalise_for_dedupe(
@@ -799,18 +838,20 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
                 if cell not in existing.cells:
                     existing.cells.append(cell)
             continue
-        by_model_item[model_item_key] = entry
+        by_group_item[group_item_key] = entry
         deduped.append(entry)
     for index, entry in enumerate(deduped):
         entry.id = f"{entry.document_id}:{index}"
     deduped.sort(
         key=lambda entry: (
-            0 if entry.kind == "price" else 1,
+            _PRICING_KIND_ORDER.get(entry.kind, 99),
             entry.group.lower(),
-            entry.label.lower(),
+            entry.item.lower(),
             entry.value_text.lower(),
             entry.source_title.lower(),
             entry.url,
+            entry.document_id,
+            entry.id,
         )
     )
     return deduped
@@ -818,7 +859,7 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
 
 async def _cached_pricing(db: AsyncSession) -> list[PricingEntry]:
     return await cached(
-        "insights:pricing:all",
+        "insights:pricing:v2:all",
         settings.browse_cache_ttl_seconds,
         lambda: _all_pricing_entries(db),
     )
@@ -831,7 +872,8 @@ async def list_pricing(
     q: str | None = None,
     kind: str | None = None,
 ) -> PricingPage:
-    entries = await _cached_pricing(db)
+    all_entries = await _cached_pricing(db)
+    entries = all_entries
     if kind and kind != "all":
         entries = [entry for entry in entries if entry.kind == kind]
     if q and q.strip():
@@ -839,21 +881,36 @@ async def list_pricing(
         entries = [
             entry
             for entry in entries
-            if needle in f"{entry.label} {entry.value_text} {entry.source_title}".lower()
+            if needle
+            in f"{entry.group} {entry.label} {entry.item} {entry.value_text} {entry.source_title}".lower()
         ]
     total = len(entries)
+    # Group by model/API and paginate by group so a group is never split.
+    groups_map: dict[str, list[PricingEntry]] = {}
+    for entry in entries:
+        groups_map.setdefault(entry.group or entry.label or "Other", []).append(entry)
+    group_labels = sorted(groups_map, key=lambda label: label.lower())
+    total_groups = len(group_labels)
     start = (page - 1) * per_page
-    page_items = entries[start : start + per_page]
+    page_labels = group_labels[start : start + per_page]
+    groups = [PricingGroup(group=label, items=groups_map[label]) for label in page_labels]
+    page_items = [entry for group in groups for entry in group.items]
     verified = [entry.last_verified_at for entry in entries if entry.last_verified_at]
     summary = PricingSummary(
-        total_entries=total,
+        total_entries=len(all_entries),
+        price_total=sum(1 for entry in all_entries if entry.kind == "price"),
+        rate_limit_total=sum(1 for entry in all_entries if entry.kind == "rate_limit"),
+        limit_total=sum(1 for entry in all_entries if entry.kind == "limit"),
         sources_count=len({entry.document_id for entry in entries}),
         last_verified_at=max(verified) if verified else None,
         last_successful_sync_at=await last_successful_sync_at(db),
     )
     return PricingPage(
         items=page_items,
-        meta=PageMeta(page=page, per_page=per_page, total=total),
+        groups=groups,
+        meta=PricingPageMeta(
+            page=page, per_page=per_page, total=total, total_groups=total_groups
+        ),
         summary=summary,
     )
 

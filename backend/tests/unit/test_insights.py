@@ -497,6 +497,87 @@ def test_pricing_excludes_architecture_header_curl_and_third_party_rows():
     assert canonical_pricing_item("Max input length") == "Input limits"
     assert title_case_heading("sarvam-105b") == "Sarvam-105B"
     assert title_case_heading("Rate Limits") == "Rate Limits"
+    assert title_case_heading("Sarvam API Pricing") == "Sarvam API Pricing"
+
+
+def test_pricing_rejects_error_codes_setup_steps_and_bare_prose():
+    content = (
+        "# Chat Completions\n\n"
+        "## Overview\n\n"
+        "Supports 11 languages and files up to 5 MB.\n"
+        "Billed per request with credits.\n"
+        "Free tier available.\n\n"
+        "## Errors\n\n"
+        "A missing key returns 401 Unauthorized.\n"
+        "Too many calls return 429 Too Many Requests.\n\n"
+        "## Setup\n\n"
+        "Step 1: pip install sarvamai\n"
+        "Send 2 requests to the endpoint.\n"
+        "curl https://api.sarvam.ai/v2/chat/completions\n\n"
+        "## Pricing\n\n"
+        "Input: Rs 10 per 1M tokens.\n"
+        "Output: Rs 20 per 1M tokens.\n\n"
+        "## Rate limits\n\n"
+        "Rate limit: 100 requests per minute per key.\n"
+        "Max 5 concurrent requests.\n"
+    )
+    entries = extract_pricing_entries(content, title="Chat Completions API")
+    assert {entry.kind for entry in entries} == {"price", "rate_limit"}
+    values = " ".join(entry.value_text for entry in entries)
+    for rejected in (
+        "401",
+        "429",
+        "Step 1",
+        "pip install",
+        "11 languages",
+        "5 MB",
+        "per request",
+        "credits",
+        "Free tier",
+    ):
+        assert rejected not in values, rejected
+    assert {entry.model for entry in entries} == {"Chat Completions API"}
+
+
+def test_input_limits_are_a_separate_kind_and_group():
+    content = (
+        "# Sarvam-105B\n\n"
+        "| Model | Item | Value |\n"
+        "|---|---|---|\n"
+        "| Sarvam-105B | Input | Rs 10 per 1M tokens |\n"
+        "| Sarvam-105B | Input limits | 4096 tokens |\n"
+        "| Sarvam-105B | Max input length | 8192 tokens |\n"
+    )
+    entries = extract_pricing_entries(content, title="Sarvam-105B")
+    assert {entry.kind for entry in entries} == {"price", "limit"}
+    limits = [entry for entry in entries if entry.kind == "limit"]
+    assert len(limits) == 2
+    assert all(entry.model == "Sarvam-105B" for entry in limits)
+    assert all(entry.item == "Input limits" for entry in limits)
+
+
+def test_pricing_group_uses_model_or_specific_heading_not_generic_section():
+    content = (
+        "# Sarvam-105B\n\n"
+        "## Pricing\n\n"
+        "Input: Rs 10 per 1M tokens.\n\n"
+        "## Rate limits\n\n"
+        "Rate limit: 100 requests per minute.\n"
+    )
+    entries = extract_pricing_entries(content, title="Sarvam-105B")
+    assert {entry.model for entry in entries} == {"Sarvam-105B"}
+    assert {entry.kind for entry in entries} == {"price", "rate_limit"}
+
+
+def test_free_table_row_and_free_prose_are_not_numeric_prices():
+    content = (
+        "# Pricing\n\n"
+        "| Model | Price |\n"
+        "|---|---|\n"
+        "| Sarvam-105B | Free |\n\n"
+        "Free tier available for everyone.\n"
+    )
+    assert extract_pricing_entries(content, title="Sarvam API Pricing") == []
 
 
 def test_replacement_parser_explicit_patterns_and_catalogue_validation():
