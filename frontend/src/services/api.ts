@@ -309,7 +309,7 @@ export function submitFeedback(payload: FeedbackRequest): Promise<FeedbackRespon
   return request<FeedbackResponse>("/feedback", { method: "POST", body: payload });
 }
 
-// --- RSS / Atom / JSON feed URLs (pull-only; no email) ---
+// --- RSS / Atom / JSON feed URLs ---
 
 /** Root-level feed paths served by the backend before the SPA fallback. */
 export const FEED_PATHS = {

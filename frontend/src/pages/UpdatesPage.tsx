@@ -151,11 +151,10 @@ export function UpdatesPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilter("category", value)}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
-                    active
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${active
                       ? "bg-accent font-semibold text-accent-ink"
                       : "text-muted hover:text-ink"
-                  }`}
+                    }`}
                 >
                   {UPDATE_CATEGORY_LABELS[value]}
                 </button>
@@ -184,7 +183,7 @@ export function UpdatesPage() {
             >
               JSON feed
             </a>{" "}
-            for this category (pull-only, no email).
+            for this category.
           </p>
         </div>
       </ListingToolbar>
@@ -246,9 +245,8 @@ export function UpdatesPage() {
                         <div className="relative">
                           <span
                             aria-hidden="true"
-                            className={`absolute -left-[31px] top-[0.15rem] h-3.5 w-3.5 rounded-full border-[3px] border-canvas ${
-                              item.kind === "new" ? "bg-accent" : "bg-blue"
-                            }`}
+                            className={`absolute -left-[31px] top-[0.15rem] h-3.5 w-3.5 rounded-full border-[3px] border-canvas ${item.kind === "new" ? "bg-accent" : "bg-blue"
+                              }`}
                           />
                           <ExternalLink
                             href={item.url}

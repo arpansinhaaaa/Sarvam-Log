@@ -195,11 +195,10 @@ export function ChangesPage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setFilter("category", value)}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
-                      active
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${active
                         ? "bg-accent font-semibold text-accent-ink"
                         : "text-muted hover:text-ink"
-                    }`}
+                      }`}
                   >
                     {UPDATE_CATEGORY_LABELS[value]}
                   </button>
@@ -231,7 +230,7 @@ export function ChangesPage() {
             >
               RSS feed
             </a>{" "}
-            for this filter (pull-only, no email).
+            for this filter.
           </p>
         </div>
       </ListingToolbar>
@@ -253,18 +252,18 @@ export function ChangesPage() {
             hasFilters
               ? "Try clearing the filters. Changes are recorded only when a previously indexed page changes; newly indexed pages appear in What's New."
               : (
-                  <>
-                    Changes are recorded only when a previously indexed page&rsquo;s content changes
-                    between crawls. The first crawl of a page is a baseline, and newly indexed
-                    pages appear in What&rsquo;s New instead.
-                    {lastSync ? (
-                      <>
-                        {" "}
-                        Last successful snapshot: <Timestamp value={lastSync} relative />.
-                      </>
-                    ) : null}
-                  </>
-                )
+                <>
+                  Changes are recorded only when a previously indexed page&rsquo;s content changes
+                  between crawls. The first crawl of a page is a baseline, and newly indexed
+                  pages appear in What&rsquo;s New instead.
+                  {lastSync ? (
+                    <>
+                      {" "}
+                      Last successful snapshot: <Timestamp value={lastSync} relative />.
+                    </>
+                  ) : null}
+                </>
+              )
           }
           action={
             hasFilters ? (
@@ -401,9 +400,9 @@ export function ChangesPage() {
                             </div>
                           ) : null}
                           {!row.detail.old_content_excerpt &&
-                          !row.detail.new_content_excerpt &&
-                          row.detail.added_lines.length === 0 &&
-                          row.detail.removed_lines.length === 0 ? (
+                            !row.detail.new_content_excerpt &&
+                            row.detail.added_lines.length === 0 &&
+                            row.detail.removed_lines.length === 0 ? (
                             <p className="text-sm text-muted">
                               No content excerpts are stored for this change.
                             </p>
