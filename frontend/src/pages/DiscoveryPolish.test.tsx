@@ -622,7 +622,27 @@ describe("examples cookbook", () => {
 
 describe("playground model pickers", () => {
   const catalogue = [
-    modelItem({ model_id: "sarvam-105b", capability_tags: ["chat"], is_deprecated: false }),
+    modelItem({
+      model_id: "sarvam-105b",
+      capability_tags: ["chat"],
+      api_model_ids: ["sarvam-105b", "sarvam-105b-conversations"],
+      is_deprecated: false,
+    }),
+    modelItem({
+      model_id: "glm-5-3-flash",
+      name: "GLM-5.3 Flash",
+      capability_tags: ["chat"],
+      api_model_ids: ["glm5.3-flash"],
+      is_deprecated: false,
+    }),
+    modelItem({
+      model_id: "gemma-4-31b",
+      name: "Gemma 4 31B",
+      capability_tags: ["chat", "vision"],
+      modalities: ["text", "vision"],
+      api_model_ids: ["gemma4"],
+      is_deprecated: false,
+    }),
     modelItem({
       model_id: "sarvam-vision",
       capability_tags: ["chat", "vision"],
@@ -635,33 +655,42 @@ describe("playground model pickers", () => {
       is_deprecated: true,
     }),
     modelItem({
-      model_id: "bulbul:v3",
+      model_id: "bulbul",
+      name: "Bulbul",
       capability_tags: ["tts"],
       modalities: ["tts"],
+      api_model_ids: ["bulbul:v4-flash", "bulbul:v3"],
       is_deprecated: false,
     }),
     modelItem({
-      model_id: "bulbul:v4-flash",
-      capability_tags: ["tts"],
-      modalities: ["tts"],
-      is_deprecated: false,
-    }),
-    modelItem({
-      model_id: "saaras:v4",
+      model_id: "saaras",
+      name: "Saaras",
       capability_tags: ["stt"],
       modalities: ["asr"],
+      api_model_ids: ["saaras:v4"],
       is_deprecated: false,
     }),
     modelItem({
-      model_id: "saarika:v2",
+      model_id: "saarika",
       capability_tags: ["translate", "stt"],
       modalities: ["asr"],
+      api_model_ids: ["saarika:v2"],
       is_deprecated: false,
     }),
     modelItem({
-      model_id: "sarvam-translate:v1",
+      model_id: "mayura",
+      name: "Mayura",
       capability_tags: ["translate"],
       modalities: ["translation"],
+      api_model_ids: ["mayura:v1"],
+      is_deprecated: false,
+    }),
+    modelItem({
+      model_id: "sarvam-translate",
+      name: "Sarvam Translate",
+      capability_tags: ["translate"],
+      modalities: ["translation"],
+      api_model_ids: ["sarvam-translate:v1"],
       is_deprecated: false,
     }),
     modelItem({
@@ -686,13 +715,21 @@ describe("playground model pickers", () => {
     render(<PlaygroundPage />);
 
     await waitFor(() => {
-      expect(optionValues()).toEqual(["sarvam-105b", "sarvam-old", "sarvam-vision"]);
+      expect(optionValues()).toEqual([
+        "gemma4",
+        "glm5.3-flash",
+        "sarvam-105b",
+        "sarvam-old",
+        "sarvam-vision",
+      ]);
     });
+    // Chat keeps one option per catalogue model: the primary documented API id.
+    expect(optionValues()).not.toContain("sarvam-105b-conversations");
     const chatOptions = optionValues();
-    const catalogueIds = new Set(catalogue.map((model) => model.model_id));
     for (const id of chatOptions) {
-      expect(catalogueIds.has(id)).toBe(true);
-      const model = catalogue.find((item) => item.model_id === id);
+      const model = catalogue.find(
+        (item) => item.model_id === id || item.api_model_ids?.includes(id),
+      );
       expect(model?.capability_tags?.some((tag) => tag === "chat" || tag === "vision")).toBe(true);
     }
     expect(
@@ -706,20 +743,86 @@ describe("playground model pickers", () => {
       expect(optionValues()).toEqual(["bulbul:v3", "bulbul:v4-flash"]);
     });
     for (const id of optionValues()) {
-      const model = catalogue.find((item) => item.model_id === id);
+      const model = catalogue.find((item) => item.api_model_ids?.includes(id));
       expect(model?.capability_tags).toContain("tts");
     }
 
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "translate" } });
     await waitFor(() => {
-      expect(optionValues()).toEqual(["sarvam-translate:v1"]);
+      expect(optionValues()).toEqual(["mayura:v1", "sarvam-translate:v1"]);
     });
     for (const id of optionValues()) {
       expect(id).not.toMatch(/^(saaras|saarika)/i);
       expect(id).not.toContain("vision");
-      const model = catalogue.find((item) => item.model_id === id);
+      const model = catalogue.find((item) => item.api_model_ids?.includes(id));
       expect(model?.capability_tags).toContain("translate");
     }
+  });
+
+  it("shows an inline image input only for vision chat models and builds image_url parts", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue(jsonResponse(modelPage(catalogue)));
+
+    render(<PlaygroundPage />);
+
+    await waitFor(() => {
+      expect(optionValues()).toContain("gemma4");
+    });
+    const bodyField = () =>
+      (screen.getByLabelText("Request body (JSON)") as HTMLTextAreaElement).value;
+
+    // Text-only chat model: no image input.
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "sarvam-105b" } });
+    expect(screen.queryByText("Image input (vision model)")).not.toBeInTheDocument();
+
+    // Vision chat model: image input appears.
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gemma4" } });
+    expect(screen.getByText("Image input (vision model)")).toBeInTheDocument();
+
+    // Remote URLs are rejected with a clear error and leave the body unchanged.
+    fireEvent.change(screen.getByLabelText("Or paste an inline image data URL"), {
+      target: { value: "https://example.com/cat.png" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use image" }));
+    expect(screen.getByRole("alert").textContent).toContain("inline base64 image data URL");
+    expect(bodyField()).not.toContain("image_url");
+
+    // Inline base64 data URL adds an OpenAI-compatible image_url content part.
+    fireEvent.change(screen.getByLabelText("Or paste an inline image data URL"), {
+      target: { value: "data:image/png;base64,AAAA" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use image" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Selected image preview")).toHaveAttribute(
+      "src",
+      "data:image/png;base64,AAAA",
+    );
+    const parsed = JSON.parse(bodyField()) as {
+      model: string;
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(parsed.model).toBe("gemma4");
+    expect(parsed.messages[0].content).toEqual([
+      { type: "text", text: "Hello" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+    ]);
+
+    // Removing the image reverts to plain string content.
+    fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+    expect(screen.queryByAltText("Selected image preview")).not.toBeInTheDocument();
+    expect(JSON.parse(bodyField()).messages[0].content).toBe("Hello");
+
+    // Switching to a text-only model clears the image and hides the input.
+    fireEvent.change(screen.getByLabelText("Or paste an inline image data URL"), {
+      target: { value: "data:image/png;base64,AAAA" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use image" }));
+    expect(bodyField()).toContain("image_url");
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "sarvam-105b" } });
+    expect(screen.queryByText("Image input (vision model)")).not.toBeInTheDocument();
+    expect(bodyField()).not.toContain("image_url");
+    expect(JSON.parse(bodyField()).messages[0].content).toBe("Hello");
   });
 
   it("uses only catalogue models and never hardcodes model ids", async () => {
@@ -865,6 +968,40 @@ describe("models and compare deprecation flags", () => {
     // The explicit is_deprecated=false flag wins over the name text.
     expect(screen.getByText("Sarvam Flag False (deprecated)")).toBeInTheDocument();
     expect(screen.getAllByText("DEPRECATED")).toHaveLength(1);
+  });
+
+  it("shows documented API model IDs on the Models page when they differ from the catalogue id", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        modelPage([
+          modelItem({
+            model_id: "bulbul",
+            name: "Bulbul",
+            capability_tags: ["tts"],
+            modalities: ["tts"],
+            api_model_ids: ["bulbul:v4-flash", "bulbul:v3"],
+          }),
+          modelItem({
+            model_id: "sarvam-105b",
+            name: "Sarvam-105B",
+            api_model_ids: ["sarvam-105b"],
+            document_id: "doc-105b",
+          }),
+        ]),
+      ),
+    );
+
+    render(
+      <MemoryRouter>
+        <ModelsPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("API model IDs: bulbul:v4-flash, bulbul:v3")).toBeInTheDocument();
+    // A single id identical to the catalogue id is not repeated.
+    expect(screen.queryByText("API model IDs: sarvam-105b")).not.toBeInTheDocument();
   });
 
   it("shows DEPRECATED in Compare from the same flag and marks deprecated options", async () => {

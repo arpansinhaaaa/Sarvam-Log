@@ -318,6 +318,8 @@ export interface ModelItem {
   modalities: string[];
   /** Canonical capability tags from the shared model catalogue. */
   capability_tags?: ModelCapabilityTag[];
+  /** API model ids documented on the model page (e.g. bulbul:v4-flash, glm5.3-flash). */
+  api_model_ids?: string[];
   /** True when the catalogue marks this model as deprecated. */
   is_deprecated?: boolean;
   context_window: number | null;

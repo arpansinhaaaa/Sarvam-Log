@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "../components/Badge";
 import { CopyButton } from "../components/CopyButton";
@@ -17,6 +17,14 @@ interface EndpointDef {
   label: string;
   path: string;
   defaultBody: (model: string) => Record<string, unknown>;
+}
+
+interface ModelOption {
+  /** API model id sent in the request body. */
+  id: string;
+  model: ModelItem;
+  deprecated: boolean;
+  vision: boolean;
 }
 
 const ENDPOINTS: EndpointDef[] = [
@@ -84,28 +92,51 @@ function isDeprecatedModel(model: ModelItem): boolean {
   );
 }
 
-/** Models whose catalogue capability matches the endpoint, in stable model_id order. */
-function modelsForEndpoint(endpointId: EndpointId, models: ModelItem[]): ModelItem[] {
-  const matching = models.filter((model) => {
-    const tags = capabilityTags(model);
-    if (endpointId === "chat") {
-      // Chat covers text and vision chat models.
-      return tags.includes("chat") || tags.includes("vision");
-    }
-    if (endpointId === "translate") {
-      if (!tags.includes("translate")) return false;
-      if (tags.includes("stt") || tags.includes("vision")) return false;
-      if (/^(saaras|saarika)/i.test(model.model_id)) return false;
-      return true;
-    }
-    if (endpointId === "tts") return tags.includes("tts");
-    return false;
-  });
-  return [...matching].sort((left, right) => left.model_id.localeCompare(right.model_id));
+function documentedApiIds(model: ModelItem): string[] {
+  if (model.api_model_ids && model.api_model_ids.length > 0) return model.api_model_ids;
+  return [model.model_id];
 }
 
-function modelOptionLabel(model: ModelItem): string {
-  return `${model.model_id}${isDeprecatedModel(model) ? " (DEPRECATED)" : ""}`;
+/**
+ * Options whose catalogue capability matches the endpoint, in stable API-id order.
+ *
+ * Chat keeps one option per catalogue model (its primary documented API id) so
+ * the picker mirrors the Models page. TTS and translate expand every documented
+ * API id, so a single Bulbul page exposes its documented versions.
+ */
+function modelOptionsForEndpoint(endpointId: EndpointId, models: ModelItem[]): ModelOption[] {
+  const options: ModelOption[] = [];
+  for (const model of models) {
+    const tags = capabilityTags(model);
+    const matches =
+      endpointId === "chat"
+        ? tags.includes("chat") || tags.includes("vision")
+        : endpointId === "translate"
+          ? tags.includes("translate") &&
+            !tags.includes("stt") &&
+            !tags.includes("vision") &&
+            !/^(saaras|saarika)/i.test(model.model_id)
+          : endpointId === "tts"
+            ? tags.includes("tts")
+            : false;
+    if (!matches) continue;
+    const apiIds = documentedApiIds(model);
+    const ids = endpointId === "chat" ? [apiIds[0]] : apiIds;
+    for (const id of ids) {
+      if (!id) continue;
+      options.push({
+        id,
+        model,
+        deprecated: isDeprecatedModel(model),
+        vision: tags.includes("vision"),
+      });
+    }
+  }
+  return options.sort((left, right) => left.id.localeCompare(right.id));
+}
+
+function modelOptionLabel(option: ModelOption): string {
+  return `${option.id}${option.deprecated ? " (DEPRECATED)" : ""}`;
 }
 
 function readStoredKey(): string {
@@ -130,6 +161,59 @@ function decodeAudio(audios: unknown): string | null {
   }
 }
 
+function isInlineImageDataUrl(value: string): boolean {
+  return /^data:image\/[a-z0-9.+-]+;base64,/i.test(value.trim());
+}
+
+/** Text of the first user message in the current JSON body, or "Hello". */
+function currentChatText(bodyText: string): string {
+  try {
+    const parsed = JSON.parse(bodyText) as {
+      messages?: Array<{ role?: string; content?: unknown }>;
+    };
+    const user = parsed.messages?.find((message) => message.role === "user");
+    if (typeof user?.content === "string") return user.content;
+    if (Array.isArray(user?.content)) {
+      const textPart = user.content.find(
+        (part) =>
+          part &&
+          typeof part === "object" &&
+          (part as { type?: string }).type === "text",
+      ) as { text?: string } | undefined;
+      if (textPart?.text) return textPart.text;
+    }
+  } catch {
+    // Fall through to the default text.
+  }
+  return "Hello";
+}
+
+/**
+ * Chat Completions V2 body. Vision models accept an OpenAI-compatible content
+ * array with an inline base64 `image_url` part; remote HTTP(S) URLs are rejected.
+ */
+function buildChatBody(
+  model: string,
+  text: string,
+  imageDataUrl: string | null,
+): Record<string, unknown> {
+  if (!imageDataUrl) {
+    return { model, messages: [{ role: "user", content: text }] };
+  }
+  return {
+    model,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text },
+          { type: "image_url", image_url: { url: imageDataUrl } },
+        ],
+      },
+    ],
+  };
+}
+
 /** API playground: the user's own key stays in this browser tab and goes only to Sarvam. */
 export function PlaygroundPage() {
   useSeo({
@@ -146,6 +230,10 @@ export function PlaygroundPage() {
   const [bodyText, setBodyText] = useState(() =>
     JSON.stringify(ENDPOINTS[0].defaultBody(""), null, 2),
   );
+  const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
+  const [imageName, setImageName] = useState("");
+  const [imageUrlInput, setImageUrlInput] = useState("");
+  const [imageError, setImageError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<number | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
@@ -159,20 +247,26 @@ export function PlaygroundPage() {
     () => ENDPOINTS.find((item) => item.id === endpointId) ?? ENDPOINTS[0],
     [endpointId],
   );
-  const availableModels = useMemo(
-    () => modelsForEndpoint(endpointId, models),
+  const availableOptions = useMemo(
+    () => modelOptionsForEndpoint(endpointId, models),
     [endpointId, models],
   );
+  const selectedOption = availableOptions.find((option) => option.id === model);
+  const isVision = endpointId === "chat" && Boolean(selectedOption?.vision);
 
   // Keep the selected model valid for the endpoint (e.g. TTS models for TTS).
   useEffect(() => {
-    if (availableModels.length === 0) return;
-    if (!availableModels.some((item) => item.model_id === model)) {
-      const nextModel = availableModels[0].model_id;
+    if (availableOptions.length === 0) return;
+    if (!availableOptions.some((option) => option.id === model)) {
+      const nextModel = availableOptions[0].id;
       setModel(nextModel);
+      setImageDataUrl(null);
+      setImageName("");
+      setImageUrlInput("");
+      setImageError(null);
       setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
     }
-  }, [availableModels, model, endpoint]);
+  }, [availableOptions, model, endpoint]);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,14 +305,22 @@ export function PlaygroundPage() {
     if (keyInputRef.current) keyInputRef.current.value = "";
   }
 
+  function clearImageState() {
+    setImageDataUrl(null);
+    setImageName("");
+    setImageUrlInput("");
+    setImageError(null);
+  }
+
   function selectEndpoint(nextId: EndpointId) {
     setEndpointId(nextId);
     const next = ENDPOINTS.find((item) => item.id === nextId) ?? ENDPOINTS[0];
-    const candidates = modelsForEndpoint(nextId, models);
-    const nextModel = candidates.some((item) => item.model_id === model)
+    const candidates = modelOptionsForEndpoint(nextId, models);
+    const nextModel = candidates.some((option) => option.id === model)
       ? model
-      : (candidates[0]?.model_id ?? "");
+      : (candidates[0]?.id ?? "");
     setModel(nextModel);
+    clearImageState();
     setBodyText(JSON.stringify(next.defaultBody(nextModel), null, 2));
     setStatus(null);
     setLatencyMs(null);
@@ -228,7 +330,51 @@ export function PlaygroundPage() {
 
   function selectModel(nextModel: string) {
     setModel(nextModel);
-    setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
+    const nextOption = availableOptions.find((option) => option.id === nextModel);
+    const nextIsVision = endpointId === "chat" && Boolean(nextOption?.vision);
+    if (!nextIsVision) {
+      clearImageState();
+      setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
+      return;
+    }
+    const text = currentChatText(bodyText);
+    setBodyText(JSON.stringify(buildChatBody(nextModel, text, imageDataUrl), null, 2));
+  }
+
+  function applyImage(dataUrl: string, name: string) {
+    const trimmed = dataUrl.trim();
+    if (!isInlineImageDataUrl(trimmed)) {
+      setImageError(
+        "Use an inline base64 image data URL (data:image/...;base64,...). Remote image URLs are rejected by the API.",
+      );
+      return;
+    }
+    setImageError(null);
+    setImageDataUrl(trimmed);
+    setImageName(name || "pasted image");
+    const text = currentChatText(bodyText);
+    setBodyText(JSON.stringify(buildChatBody(model, text, trimmed), null, 2));
+  }
+
+  function removeImage() {
+    clearImageState();
+    const text = currentChatText(bodyText);
+    setBodyText(JSON.stringify(buildChatBody(model, text, null), null, 2));
+  }
+
+  function handleImageFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setImageError("Choose an image file.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") applyImage(reader.result, file.name);
+    };
+    reader.onerror = () => setImageError("The image could not be read.");
+    reader.readAsDataURL(file);
   }
 
   async function send() {
@@ -349,12 +495,12 @@ export function PlaygroundPage() {
                 onChange={(event) => selectModel(event.target.value)}
                 className={SELECT_CLASS}
               >
-                {availableModels.length === 0 ? (
+                {availableOptions.length === 0 ? (
                   <option value={model}>{model || "No matching models"}</option>
                 ) : (
-                  availableModels.map((item) => (
-                    <option key={item.model_id} value={item.model_id}>
-                      {modelOptionLabel(item)}
+                  availableOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {modelOptionLabel(option)}
                     </option>
                   ))
                 )}
@@ -362,6 +508,70 @@ export function PlaygroundPage() {
             </label>
             <span className="font-mono text-xs text-faint">POST {endpoint.path}</span>
           </div>
+
+          {isVision ? (
+            <div className="mt-4 rounded-xl border border-line bg-surface-2 p-3">
+              <p className="text-sm font-medium text-ink">Image input (vision model)</p>
+              <p className="mt-1 text-xs text-muted">
+                Sarvam vision models accept inline base64 images only. Remote image URLs are
+                rejected by the API. The image is sent directly to api.sarvam.ai with your key and
+                is not stored.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className="btn-secondary cursor-pointer">
+                  <span>Choose image</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="Upload image for vision model"
+                    onChange={handleImageFile}
+                    className="sr-only"
+                  />
+                </label>
+                {imageDataUrl ? (
+                  <button type="button" onClick={removeImage} className="btn-secondary">
+                    Remove image
+                  </button>
+                ) : null}
+              </div>
+              <label htmlFor="playground-image-url" className="mt-2 block text-xs text-muted">
+                Or paste an inline image data URL
+              </label>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <input
+                  id="playground-image-url"
+                  type="text"
+                  spellCheck={false}
+                  placeholder="data:image/png;base64,..."
+                  value={imageUrlInput}
+                  onChange={(event) => setImageUrlInput(event.target.value)}
+                  className="input-field min-w-0 flex-1 font-mono text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => applyImage(imageUrlInput, "pasted image")}
+                  className="btn-secondary"
+                >
+                  Use image
+                </button>
+              </div>
+              {imageError ? (
+                <p role="alert" className="mt-2 text-xs text-bad">
+                  {imageError}
+                </p>
+              ) : null}
+              {imageDataUrl ? (
+                <div className="mt-2">
+                  <img
+                    src={imageDataUrl}
+                    alt="Selected image preview"
+                    className="max-h-40 rounded-lg border border-line"
+                  />
+                  <p className="mt-1 text-xs text-faint">{imageName}</p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <label htmlFor="playground-body" className="mt-4 block text-sm font-medium text-ink">
             Request body (JSON)

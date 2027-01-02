@@ -143,6 +143,7 @@ class ModelOut(BaseModel):
     documented_languages: list[str] = []  # language codes mentioned as supported, if any
     modalities: list[str] = []  # text | tts | asr | translation | vision | embeddings
     capability_tags: list[str] = []  # chat | vision | tts | stt | translate | embeddings
+    api_model_ids: list[str] = []  # documented API model ids (e.g. bulbul:v4-flash)
     is_deprecated: bool = False
     context_window: int | None = None  # documented token context window, if any
     url: str

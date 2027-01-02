@@ -117,6 +117,14 @@ function ModelCard({
         {muted ? <Badge tone="warn">DEPRECATED</Badge> : null}
       </div>
 
+      {model.api_model_ids &&
+      model.api_model_ids.length > 0 &&
+      (model.api_model_ids.length > 1 || model.api_model_ids[0] !== model.model_id) ? (
+        <p className="mt-1 font-mono text-xs text-muted">
+          API model IDs: {model.api_model_ids.join(", ")}
+        </p>
+      ) : null}
+
       {model.modalities.length > 0 || contextLabel ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {model.modalities.map((value) => (

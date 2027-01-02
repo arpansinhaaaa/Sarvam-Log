@@ -500,6 +500,52 @@ async def test_models_catalogue_capability_tags_and_shared_deprecation_flag(
     assert compare_by_id["sarvam-105b"]["is_deprecated"] is False
 
 
+async def test_models_catalogue_exposes_documented_api_model_ids(
+    client, db_session, sources
+):
+    docs = sources["docs"]
+    await _add_doc(
+        db_session,
+        docs,
+        url="https://docs.sarvam.ai/api/api-guides-tutorials/models/bulbul",
+        title="Bulbul",
+        category="model_doc",
+        content=(
+            "# Bulbul\n\n## At a glance\n\n"
+            "| Model ID | `bulbul:v4-flash` (latest), `bulbul:v3` (API default) |\n"
+            "| --- | --- |\n"
+            "| What it does | Text-to-speech model. |\n"
+        ),
+    )
+    await _add_doc(
+        db_session,
+        docs,
+        url="https://docs.sarvam.ai/api/token-factory/models/glm-5-3-flash",
+        title="GLM-5.3 Flash",
+        category="model_doc",
+        content=(
+            "# GLM-5.3 Flash\n\n| Model ID | `glm5.3-flash` |\n| --- | --- |\n"
+            "| Input -> output | Text + image -> text |\n"
+        ),
+    )
+    await _add_doc(
+        db_session,
+        docs,
+        url="https://docs.sarvam.ai/api/token-factory/models/sarvam-vision",
+        title="Sarvam Vision",
+        category="model_doc",
+        content="# Sarvam Vision\n\nVision language model for images.\n",
+    )
+    await db_session.commit()
+
+    body = client.get("/api/models", params={"per_page": 100}).json()
+    by_id = {item["model_id"]: item for item in body["items"]}
+    assert by_id["bulbul"]["api_model_ids"] == ["bulbul:v4-flash", "bulbul:v3"]
+    assert by_id["glm-5-3-flash"]["api_model_ids"] == ["glm5.3-flash"]
+    # Pages without a documented API id keep the catalogue id.
+    assert by_id["sarvam-vision"]["api_model_ids"] == ["sarvam-vision"]
+
+
 async def test_error_codes_exclude_npm_registry_and_generic_pages(
     client, db_session, sources
 ):

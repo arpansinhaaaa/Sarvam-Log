@@ -14,6 +14,7 @@ from app.services.insights import (
     clean_deprecated_item,
     code_fingerprint,
     compute_confidence,
+    documented_model_ids,
     extract_deprecations,
     extract_error_code_snippets,
     extract_examples,
@@ -621,3 +622,47 @@ def test_capability_tags_for_catalogue():
     assert capability_tags_for(["text", "translation"], "sarvam-105b", "Sarvam-105B") == [
         "chat"
     ]
+
+
+def test_documented_model_ids_reads_the_model_id_row():
+    bulbul = (
+        "# Bulbul\n\n## At a glance\n\n"
+        "| Model ID | `bulbul:v4-flash` (latest), `bulbul:v3` (API default) |\n"
+        "| --- | --- |\n"
+        "| What it does | Converts text into speech |\n"
+    )
+    assert documented_model_ids("bulbul", "Bulbul", bulbul) == ["bulbul:v4-flash", "bulbul:v3"]
+
+    glm = "# GLM-5.3 Flash\n\n| Model ID | `glm5.3-flash` |\n| --- | --- |\n"
+    assert documented_model_ids("glm-5-3-flash", "GLM-5.3 Flash", glm) == ["glm5.3-flash"]
+
+    sarvam_105b = (
+        "# Sarvam-105B\n\n| Model ID | `sarvam-105b`, `sarvam-105b-conversations` |\n| --- | --- |\n"
+    )
+    assert documented_model_ids("sarvam-105b", "Sarvam-105B", sarvam_105b) == [
+        "sarvam-105b",
+        "sarvam-105b-conversations",
+    ]
+
+
+def test_documented_model_ids_falls_back_to_code_examples_then_model_id():
+    translate = "# Sarvam Translate\n\n```python\nmodel='sarvam-translate:v1'\n```\n"
+    assert documented_model_ids("sarvam-translate", "Sarvam Translate", translate) == [
+        "sarvam-translate:v1"
+    ]
+
+    mayura = "# Mayura\n\nUse mayura:v1 for translation.\n"
+    assert documented_model_ids("mayura", "Mayura", mayura) == ["mayura:v1"]
+
+    # No documented API id on the page: keep the catalogue id.
+    assert documented_model_ids("sarvam-vision", "Sarvam Vision", "# Sarvam Vision\n\nVision model.") == [
+        "sarvam-vision"
+    ]
+
+
+def test_documented_model_ids_ignores_other_model_families():
+    content = (
+        "# Sarvam-105B\n\n| Model ID | `sarvam-105b` |\n| --- | --- |\n\n"
+        "Migrate from `bulbul:v2` and `glm5.3-flash` when ready.\n"
+    )
+    assert documented_model_ids("sarvam-105b", "Sarvam-105B", content) == ["sarvam-105b"]

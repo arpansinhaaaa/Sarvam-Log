@@ -1105,6 +1105,93 @@ def capability_tags_for(
     return [tag for tag in CAPABILITY_TAGS if tag in tags]
 
 
+# --- Documented API model ids for the model catalogue ---
+
+_MODEL_ID_ROW_RE = re.compile(
+    r"^\|\s*Model\s+ID\s*\|\s*(.+?)\s*\|?\s*$", re.IGNORECASE | re.MULTILINE
+)
+_ROW_TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]*")
+_MODEL_FIELD_RE = re.compile(
+    r"""["']?model["']?\s*[:=]\s*["']([A-Za-z0-9][A-Za-z0-9._:/-]{1,80})["']""",
+    re.IGNORECASE,
+)
+_COLON_MODEL_RE = re.compile(
+    r"\b([a-z][a-z0-9-]*(?::[a-z0-9][a-z0-9._-]*)+)\b", re.IGNORECASE
+)
+_MODEL_ID_STOPWORDS = {
+    "model", "models", "text", "image", "images", "video", "audio", "json",
+    "string", "true", "false", "null", "none", "auto", "low", "high", "max",
+    "medium", "minimal", "system", "user", "assistant", "developer", "tool",
+    "function", "temperature", "top_p", "max_tokens", "stream", "stop", "seed",
+    "n", "tools", "tool_choice", "response_format", "extra_body", "top_k",
+    "repetition_penalty", "parallel_tool_calls", "stream_options", "logprobs",
+    "top_logprobs", "reasoning_effort", "api-subscription-key", "content-type",
+    "application/json",
+}
+_MODEL_FAMILY_PREFIXES = (
+    "sarvam-105b", "sarvam-30b", "sarvam-translate", "sarvam-vision",
+    "sarvam-prism", "sarvam-m", "sarvam-doc-ai", "sarvam-doc",
+    "embeddinggemma", "bulbul", "saaras", "saarika", "mayura",
+    "glm", "gemma", "deepseek", "kimi", "qwen", "clef",
+)
+
+
+def _model_family_prefix(model_id: str, name: str) -> str:
+    haystack = normalise_model_id(f"{model_id} {name}")
+    for prefix in _MODEL_FAMILY_PREFIXES:
+        if haystack.startswith(prefix):
+            return prefix
+    return normalise_model_id(model_id).split("-")[0]
+
+
+def _is_model_id_token(value: str) -> bool:
+    token = value.strip().strip("`'\"")
+    if not token or len(token) > 80:
+        return False
+    if token.lower() in _MODEL_ID_STOPWORDS:
+        return False
+    if not re.search(r"[A-Za-z]", token):
+        return False
+    if not re.search(r"[0-9]|[:/._-]", token):
+        return False
+    if len(token.split()) > 1:
+        return False
+    return True
+
+
+def documented_model_ids(model_id: str, name: str, content: str) -> list[str]:
+    """API model ids documented on a model page (e.g. bulbul:v4-flash, glm5.3-flash).
+
+    Prefers the "Model ID" row of the page's at-a-glance table, then code
+    examples (`model="..."`), then colon-form ids in prose. Only tokens that
+    belong to the same model family are kept so a page mentioning another
+    model in passing never adds that model to this entry.
+    """
+    family = _model_family_prefix(model_id, name)
+    candidates: list[str] = []
+    row_match = _MODEL_ID_ROW_RE.search(content or "")
+    if row_match:
+        candidates.extend(_ROW_TOKEN_RE.findall(row_match.group(1)))
+    if not candidates:
+        candidates.extend(match.group(1) for match in _MODEL_FIELD_RE.finditer(content or ""))
+    if not candidates:
+        candidates.extend(match.group(1) for match in _COLON_MODEL_RE.finditer(content or ""))
+    result: list[str] = []
+    seen: set[str] = set()
+    for raw in candidates:
+        token = raw.strip().strip("`'\"")
+        if not _is_model_id_token(token):
+            continue
+        if family and not normalise_model_id(token).startswith(family):
+            continue
+        key = normalise_model_id(token)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(token)
+    return result or [model_id]
+
+
 # --- Answer confidence and follow-ups ---
 
 

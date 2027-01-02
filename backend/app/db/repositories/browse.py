@@ -38,7 +38,7 @@ from app.schemas.browse import (
     UpdatePage,
 )
 from app.services.freshness import index_health, last_successful_sync_at, source_health
-from app.services.insights import capability_tags_for, deprecation_matches_model
+from app.services.insights import capability_tags_for, deprecation_matches_model, documented_model_ids
 
 # --- Update categories (What's New filters, PRD §7.2) ---
 UPDATE_FILTERS = {
@@ -634,6 +634,7 @@ def _version_to_model(model_id: str, version: DocumentVersion, document: Documen
         documented_languages=languages,
         modalities=modalities,
         capability_tags=capability_tags_for(modalities, model_id, name),
+        api_model_ids=documented_model_ids(model_id, name, version.content),
         context_window=_context_window(version.content),
         url=document.canonical_url,
         document_id=document.id,
