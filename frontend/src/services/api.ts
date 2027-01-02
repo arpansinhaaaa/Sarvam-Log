@@ -309,14 +309,35 @@ export function submitFeedback(payload: FeedbackRequest): Promise<FeedbackRespon
   return request<FeedbackResponse>("/feedback", { method: "POST", body: payload });
 }
 
-// --- RSS feed URLs (pull-only; no email) ---
+// --- RSS / Atom / JSON feed URLs (pull-only; no email) ---
 
-/** Absolute or relative URL for the What's New RSS feed, carrying the category filter. */
-export function rssUpdatesUrl(category?: string): string {
+/** Root-level feed paths served by the backend before the SPA fallback. */
+export const FEED_PATHS = {
+  rss: "/feed.xml",
+  atom: "/atom.xml",
+  json: "/feed.json",
+} as const;
+
+function feedUrl(path: string, category?: string): string {
   const params = new URLSearchParams();
   if (category && category !== "all") params.set("category", category);
   const qs = params.toString();
-  return `${API_BASE}/rss.xml${qs ? `?${qs}` : ""}`;
+  return `${path}${qs ? `?${qs}` : ""}`;
+}
+
+/** URL for the What's New RSS feed, carrying the category filter. */
+export function rssUpdatesUrl(category?: string): string {
+  return feedUrl(FEED_PATHS.rss, category);
+}
+
+/** URL for the What's New Atom feed, carrying the category filter. */
+export function atomUpdatesUrl(category?: string): string {
+  return feedUrl(FEED_PATHS.atom, category);
+}
+
+/** URL for the What's New JSON Feed, carrying the category filter. */
+export function jsonFeedUrl(category?: string): string {
+  return feedUrl(FEED_PATHS.json, category);
 }
 
 /** URL for the Change Tracker RSS feed, carrying category and source filters. */

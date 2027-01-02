@@ -12,6 +12,7 @@ import re
 import textwrap
 from dataclasses import dataclass, field
 from datetime import date
+from urllib.parse import urlparse
 
 from app.schemas.chat import Confidence
 
@@ -87,9 +88,16 @@ _DEADLINE_RE = re.compile(
     r"(until|by|effective|shut\s*down|shutdown|sunset|retire\w*|end[- ]of[- ]life|after)\b",
     re.IGNORECASE,
 )
+# Explicit replacement patterns only. Anything vaguer ("use the new endpoint",
+# "recommended approach") is low confidence and must stay undocumented.
 _REPLACEMENT_PATTERNS = [
     re.compile(
         r"replaced\s+by\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
+        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"migrat(?:e|ing)\s+to\s+(?:using\s+)?`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
         r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
         re.IGNORECASE,
     ),
@@ -98,18 +106,7 @@ _REPLACEMENT_PATTERNS = [
         re.IGNORECASE,
     ),
     re.compile(
-        r"migrat(?:e|ing)\s+to\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
-        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"switch(?:ing)?\s+to\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
-        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"recommend(?:ed|s|ing)?\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?"
-        r"(?:[.,;)\n]|\s+(?:for|to|with|in|on|and)\b|$)",
+        r"use\s+`?([A-Za-z0-9][A-Za-z0-9._\-/: ]{1,80}?)`?\s+for\s+new\s+integrations",
         re.IGNORECASE,
     ),
 ]
@@ -128,6 +125,7 @@ class ExtractedDeprecation:
     shutdown_date: date | None
     replacement: str | None
     summary: str
+    deprecated_date: date | None = None
     code_changes: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -150,7 +148,7 @@ def _sentences(text: str) -> list[str]:
     return [part.strip() for part in parts if part.strip()]
 
 
-def _find_shutdown_date(text: str) -> date | None:
+def _date_candidates(text: str) -> list[tuple[int, date]]:
     candidates: list[tuple[int, date]] = []
     for regex, order in (
         (_ISO_DATE_RE, "ymd"),
@@ -176,6 +174,11 @@ def _find_shutdown_date(text: str) -> date | None:
                 continue
             if 2020 <= parsed.year <= 2040:
                 candidates.append((match.start(), parsed))
+    return candidates
+
+
+def _find_shutdown_date(text: str) -> date | None:
+    candidates = _date_candidates(text)
     if not candidates:
         return None
     deadline = _DEADLINE_RE.search(text)
@@ -184,6 +187,27 @@ def _find_shutdown_date(text: str) -> date | None:
         if after:
             return min(after, key=lambda candidate: candidate[0])[1]
     return candidates[0][1]
+
+
+_DEPRECATED_DATE_CUT_RE = re.compile(
+    r"\b(shut\s*down|shutdown|sunset|retire\w*|end[- ]of[- ]life|removed?|until|by)\b",
+    re.IGNORECASE,
+)
+
+
+def _find_deprecated_date(text: str) -> date | None:
+    """The date a model/API was deprecated, when the notice states one."""
+    match = re.search(r"\bdeprecat\w*", text, re.IGNORECASE)
+    if not match:
+        return None
+    window = text[match.end() : match.end() + 120]
+    cut = _DEPRECATED_DATE_CUT_RE.search(window)
+    if cut:
+        window = window[: cut.start()]
+    candidates = _date_candidates(window)
+    if not candidates:
+        return None
+    return min(candidates, key=lambda candidate: candidate[0])[1]
 
 
 def _clean_replacement_candidate(value: str) -> str:
@@ -196,7 +220,15 @@ def _clean_replacement_candidate(value: str) -> str:
     return " ".join(words).strip(" -:`")[:80]
 
 
-def _is_valid_replacement(value: str) -> bool:
+def normalise_model_id(value: str) -> str:
+    """Canonical comparison key for a model id or name (bulbul:v2 == bulbul-v2)."""
+    cleaned = clean_card_text(value).lower().strip()
+    cleaned = re.sub(r"[\s:_]+", "-", cleaned)
+    cleaned = re.sub(r"[^a-z0-9.\-]+", "", cleaned)
+    return cleaned.strip("-.")
+
+
+def _is_valid_replacement(value: str, model_ids: set[str] | None = None) -> bool:
     """Only accept a model id or endpoint, never a stray English word."""
     if len(value) < 3 or len(value) > 80:
         return False
@@ -212,14 +244,18 @@ def _is_valid_replacement(value: str) -> bool:
         return False
     if len(value.split()) > 2:
         return False
+    if model_ids is not None:
+        catalogue = {normalise_model_id(item) for item in model_ids if item}
+        if normalise_model_id(value) not in catalogue:
+            return False
     return True
 
 
-def _find_replacement(text: str) -> str | None:
+def _find_replacement(text: str, model_ids: set[str] | None = None) -> str | None:
     for pattern in _REPLACEMENT_PATTERNS:
         for match in pattern.finditer(text):
             value = _clean_replacement_candidate(match.group(1))
-            if _is_valid_replacement(value):
+            if _is_valid_replacement(value, model_ids):
                 return value
     return None
 
@@ -243,6 +279,57 @@ def _mentions_only_as_target(lowered_sentence: str, needles: set[str]) -> bool:
     )
 
 
+_GENERIC_MODEL_SLUGS = {
+    "model",
+    "models",
+    "model-id",
+    "model-ids",
+    "model_ids",
+    "deprecations",
+    "deprecation",
+}
+_DEPRECATED_SUBJECT_RE = re.compile(
+    r"`?([A-Za-z][A-Za-z0-9._-]*(?:\s+[A-Za-z0-9][A-Za-z0-9._-]*)?(?::[A-Za-z0-9._-]+)?)`?"
+    r"\s+(?:is|are|has\s+been|was|will\s+be)\s+(?:now\s+)?deprecated",
+    re.IGNORECASE,
+)
+_SUBJECT_STOPWORDS = {
+    "the",
+    "this",
+    "that",
+    "it",
+    "these",
+    "those",
+    "a",
+    "an",
+    "endpoint",
+    "api",
+    "parameter",
+    "feature",
+    "version",
+    "model",
+    "models",
+}
+
+
+def _deprecated_subject(text: str, model_ids: set[str] | None = None) -> str | None:
+    """The model id named as the subject of "X is deprecated"."""
+    catalogue = (
+        {normalise_model_id(item) for item in model_ids if item} if model_ids else set()
+    )
+    for match in _DEPRECATED_SUBJECT_RE.finditer(text):
+        candidate = clean_card_text(match.group(1))
+        if not candidate:
+            continue
+        if candidate.split()[0].lower() in _SUBJECT_STOPWORDS:
+            continue
+        if re.search(r"[0-9:\-]", candidate):
+            return candidate
+        if catalogue and normalise_model_id(candidate) in catalogue:
+            return candidate
+    return None
+
+
 def _deprecated_item(
     title: str,
     url: str,
@@ -250,16 +337,26 @@ def _deprecated_item(
     body: str,
     category: str,
     context: str = "",
+    subject: str | None = None,
 ) -> tuple[str, str]:
     endpoint = _ENDPOINT_RE.search(context)
     if endpoint:
         return f"{endpoint.group(1)} {endpoint.group(2)}", "api"
+    is_api = (
+        category == "api_reference"
+        or "/api-reference/" in url
+        or "/api/api-guides-tutorials/" in url
+    )
     slug = _MODEL_SLUG_RE.search(url)
+    if slug and slug.group(1).lower() not in _GENERIC_MODEL_SLUGS:
+        return slug.group(1), "model"
+    if subject and not is_api:
+        return subject, "model"
     if slug:
         return slug.group(1), "model"
     if category == "model_doc":
         return _item_label(heading, title), "model"
-    if category == "api_reference" or "/api-reference/" in url or "/api/api-guides-tutorials/" in url:
+    if is_api:
         return _item_label(heading, title), "api"
     return _item_label(heading, title), "other"
 
@@ -270,8 +367,13 @@ def extract_deprecations(
     title: str,
     url: str,
     category: str,
+    model_ids: set[str] | None = None,
 ) -> list[ExtractedDeprecation]:
-    """Find deprecation notices in one document's markdown content."""
+    """Find deprecation notices in one document's markdown content.
+
+    When `model_ids` is supplied (the model catalogue), a model replacement is
+    only accepted if it names a catalogued model; otherwise it stays None.
+    """
     results: list[ExtractedDeprecation] = []
     seen: set[tuple[str, date | None, str]] = set()
     slug_match = _MODEL_SLUG_RE.search(url)
@@ -342,18 +444,25 @@ def extract_deprecations(
                 context_parts.append(sentences[index + 1])
         context = " ".join(context_parts)
         item, kind = _deprecated_item(
-            title, url, heading, body, category, f"{heading or ''} {context}"
+            title,
+            url,
+            heading,
+            body,
+            category,
+            f"{heading or ''} {context}",
+            subject=_deprecated_subject(context, model_ids),
         )
         item = clean_deprecated_item(item)
         if not item:
             continue
         shutdown = _find_shutdown_date(context)
+        deprecated_date = _find_deprecated_date(context) or _find_deprecated_date(body)
         # Migration guidance often sits in a later sentence of the same section,
         # not only next to the deprecation sentence.
-        replacement = _find_replacement(context) or _find_replacement(body)
+        replacement = _find_replacement(context, model_ids) or _find_replacement(body, model_ids)
         if replacement:
             replacement = clean_card_text(replacement)
-            if not _is_valid_replacement(replacement):
+            if not _is_valid_replacement(replacement, model_ids):
                 replacement = None
         code_changes = [
             ((language or "text").lower(), code.strip()[:2000])
@@ -371,10 +480,40 @@ def extract_deprecations(
                 shutdown_date=shutdown,
                 replacement=replacement,
                 summary=summary,
+                deprecated_date=deprecated_date,
                 code_changes=code_changes,
             )
         )
     return results
+
+
+def deprecation_matches_model(
+    deprecated_item: str,
+    summary: str,
+    kind: str,
+    model_id: str,
+    name: str,
+) -> bool:
+    """Shared deprecation flag used by Models, Compare and Deprecations."""
+    if kind != "model":
+        return False
+    item = clean_deprecated_item(deprecated_item).strip().lower()
+    needles = {model_id.strip().lower(), name.strip().lower()}
+    needles.discard("")
+    if not needles:
+        return False
+    if item in needles:
+        return True
+    item_norm = normalise_model_id(item)
+    if any(item_norm == normalise_model_id(needle) for needle in needles):
+        return True
+    if any(needle in item and "deprecat" in item for needle in needles):
+        return True
+    summary_lower = (summary or "").lower()
+    return any(needle in summary_lower for needle in needles) and any(
+        word in summary_lower
+        for word in ("deprecat", "retired", "sunset", "shut down", "shutdown", "no longer supported")
+    )
 
 
 # --- Pricing and rate limits ---
@@ -391,6 +530,11 @@ _RATE_VALUE_RE = re.compile(
     r"(\b\d[\d,]*\s*(?:requests?|calls?|rpm|rps|qps|concurrent|per\s+(?:second|minute|hour|day))\b|"
     r"\b(?:rpm|rps|qps)\s*[:=]?\s*\d|\bconcurren\w*\s*(?:requests?|calls?)?\s*[:=]?\s*\d|"
     r"\brate\s*limit\w*\s*[:=]?\s*\d|\b429\b)",
+    re.IGNORECASE,
+)
+_LIMIT_VALUE_RE = re.compile(
+    r"(\b\d[\d,]*\s*(?:tokens?|characters?|chars?|kb|mb|pages?|languages?)\b|"
+    r"\b(?:max(?:imum)?|limit|up to)\b[^.\n]{0,30}\d)",
     re.IGNORECASE,
 )
 _TABLE_SEPARATOR_RE = re.compile(r"^\|?[\s:\-|]+\|?$")
@@ -511,6 +655,72 @@ _GENERIC_PRICING_LABEL_RE = re.compile(
     r"\boverview\b$",
     re.IGNORECASE,
 )
+_NON_PRICING_LABEL_RE = re.compile(
+    r"^(architecture|overview|header|headers|example|examples|curl|request|requests|"
+    r"response|responses|endpoint|endpoints|method|methods|url|description|notes?|faq|"
+    r"getting\s+started|introduction|contents|table\s+of\s+contents|related|"
+    r"related\s+links?|see\s+also|further\s+reading|next\s+steps|summary|changelog|"
+    r"migration|deprecation|parameters?|params?|fields?|attributes?|authentication|"
+    r"errors?|status\s+codes?)$",
+    re.IGNORECASE,
+)
+_NON_PRICING_LABEL_ANY_RE = re.compile(
+    r"\b(architecture|overview|header|headers|example|examples|curl|"
+    r"table\s+of\s+contents)\b",
+    re.IGNORECASE,
+)
+_NON_PRICING_VALUE_RE = re.compile(
+    r"^\s*(?:curl\b|```|GET\s+/|POST\s+/|PUT\s+/|PATCH\s+/|DELETE\s+/)",
+    re.IGNORECASE,
+)
+_THIRD_PARTY_MODEL_RE = re.compile(
+    r"\b(gpt-?\d|gpt-4|gpt-3|claude|gemini|llama|mistral|mixtral|openai|anthropic|"
+    r"cohere|azure|bedrock|vertex|palm|grok|deepseek|qwen)\b",
+    re.IGNORECASE,
+)
+_NUMERIC_PRICE_RE = re.compile(
+    r"(₹\s*\d|\$\s*\d|€\s*\d|\bRs\.?\s*\d|\bINR\s*\d|\bUSD\s*\d|"
+    r"\b\d+(?:\.\d+)?\s*(?:₹|Rs\.?|INR|USD|\$|€)|"
+    r"\b\d[\d,]*\s*(?:requests?|calls?|rpm|rps|qps|concurrent|credits?)\b|"
+    r"\b(?:rpm|rps|qps)\s*[:=]?\s*\d|\bconcurren\w*\s*(?:requests?|calls?)?\s*[:=]?\s*\d|"
+    r"\brate\s*limit\w*\s*[:=]?\s*\d)",
+    re.IGNORECASE,
+)
+_PRICING_ITEM_ALIASES = {
+    "input limits": "Input limits",
+    "input limit": "Input limits",
+    "max input length": "Input limits",
+    "max input": "Input limits",
+    "max input tokens": "Input limits",
+    "maximum input length": "Input limits",
+    "maximum input tokens": "Input limits",
+}
+
+
+def title_case_heading(value: str) -> str:
+    """Title Case a group heading (Sarvam-105B, Rate Limits)."""
+    cleaned = clean_card_text(value)
+    if not cleaned:
+        return ""
+    return cleaned.title()
+
+
+def canonical_pricing_item(item: str) -> str:
+    """Map synonymous row items (Input limits / Max input length) to one name."""
+    cleaned = clean_card_text(item)
+    key = normalise_for_dedupe(cleaned)
+    return _PRICING_ITEM_ALIASES.get(key, cleaned)
+
+
+def has_pricing_value(text: str) -> bool:
+    """True when text carries an actual price, rate or limit value."""
+    value = text or ""
+    return bool(
+        _PRICE_VALUE_RE.search(value)
+        or _RATE_VALUE_RE.search(value)
+        or _LIMIT_VALUE_RE.search(value)
+        or re.search(r"\bfree\b", value, re.IGNORECASE)
+    )
 
 
 def is_legal_or_eula(text: str) -> bool:
@@ -527,6 +737,9 @@ class ExtractedPricing:
     label: str
     value_text: str
     cells: list[str] = field(default_factory=list)
+    model: str = ""
+    item: str = ""
+    value_part: str = ""
 
 
 def _fallback_pricing_label(heading: str, title: str | None, cleaned: str) -> str:
@@ -547,10 +760,11 @@ def extract_pricing_entries(
 ) -> list[ExtractedPricing]:
     """Extract exact price and rate-limit lines/rows from one document."""
     entries: list[ExtractedPricing] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str, str]] = set()
     heading = ""
     in_fence = False
-    for raw_line in content.split("\n"):
+    lines = content.split("\n")
+    for index, raw_line in enumerate(lines):
         line = raw_line.strip()
         if line.startswith("```"):
             in_fence = not in_fence
@@ -563,10 +777,17 @@ def extract_pricing_entries(
             continue
         if _TABLE_SEPARATOR_RE.match(line):
             continue
+        is_table = line.startswith("|") and line.endswith("|")
+        if is_table:
+            # A markdown table header row is followed by a separator row.
+            next_line = next((item.strip() for item in lines[index + 1 :] if item.strip()), "")
+            if _TABLE_SEPARATOR_RE.match(next_line):
+                continue
         cleaned = clean_card_text(line)
         if not cleaned or is_legal_or_eula(cleaned):
             continue
-        is_table = line.startswith("|") and line.endswith("|")
+        if _NON_PRICING_VALUE_RE.match(cleaned):
+            continue
         cells = (
             [clean_card_text(cell) for cell in line.strip("|").split("|")]
             if is_table
@@ -577,30 +798,71 @@ def extract_pricing_entries(
         is_price = bool(_PRICE_VALUE_RE.search(cleaned)) or (
             is_table and any(cell.strip().lower() == "free" for cell in cells)
         )
-        if not is_rate and not is_price:
+        is_limit = bool(_LIMIT_VALUE_RE.search(cleaned))
+        if not is_rate and not is_price and not is_limit:
             continue
         kind = "rate_limit" if is_rate else "price"
         if is_table and cells:
-            label = cells[0][:80]
+            model = cells[0][:80]
+            if len(cells) >= 3:
+                item = cells[1][:80]
+                value_part = " · ".join(cells[2:])[:400]
+            else:
+                item = cells[0][:80]
+                value_part = " · ".join(cells[1:])[:400]
+            label = model
             value_text = " · ".join(cells)[:400]
             entry_cells = cells
         else:
             label = heading[:80]
             value_text = cleaned[:400]
             entry_cells = []
+            model = label
+            item = label
+            value_part = value_text
         if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
             label = _fallback_pricing_label(heading, title, cleaned)
+            if not model or model == heading:
+                model = label
+            if not item or item == heading:
+                item = label
         if not label:
+            continue
+        if not is_table:
+            model = label
+            item = label
+            value_part = value_text
+            stripped = re.sub(
+                rf"^{re.escape(label)}\s*[·:\-]?\s*", "", value_text, flags=re.IGNORECASE
+            ).strip()
+            if stripped:
+                value_part = stripped
+        if _NON_PRICING_LABEL_RE.match(label.strip()) or _NON_PRICING_LABEL_ANY_RE.search(label):
+            continue
+        if _NON_PRICING_LABEL_RE.match(item.strip()) or _NON_PRICING_LABEL_ANY_RE.search(item):
+            continue
+        if _THIRD_PARTY_MODEL_RE.search(label) and not _NUMERIC_PRICE_RE.search(cleaned):
             continue
         if is_legal_or_eula(label) or is_legal_or_eula(value_text):
             continue
-        key = normalise_for_dedupe(value_text)
-        if not key or key in seen:
+        item = canonical_pricing_item(item)
+        key = (
+            normalise_for_dedupe(model),
+            normalise_for_dedupe(item),
+            normalise_for_dedupe(value_part),
+        )
+        if not all(key) or key in seen:
             continue
         seen.add(key)
         entries.append(
             ExtractedPricing(
-                kind=kind, label=label, value_text=value_text, cells=entry_cells
+                kind=kind,
+                label=label,
+                value_text=value_text,
+                cells=entry_cells,
+                model=model,
+                item=item,
+                value_part=value_part,
             )
         )
     return entries
@@ -678,6 +940,22 @@ class ExtractedExample:
     language: str
     code: str
     heading: str | None
+    model: str | None = None
+
+
+_MODEL_IN_CODE_RE = re.compile(
+    r'''["']?model(?:_name|_id)?["']?\s*[:=]\s*["']([A-Za-z0-9][A-Za-z0-9._:\-]{1,60})["']''',
+    re.IGNORECASE,
+)
+
+
+def detect_model_in_code(code: str) -> str | None:
+    """The model id a snippet targets, when it sets one explicitly."""
+    match = _MODEL_IN_CODE_RE.search(code or "")
+    if not match:
+        return None
+    value = match.group(1).strip()
+    return value or None
 
 
 def extract_examples(content: str) -> list[ExtractedExample]:
@@ -698,9 +976,133 @@ def extract_examples(content: str) -> list[ExtractedExample]:
                 language=language,
                 code=code[:2000],
                 heading=heading or None,
+                model=detect_model_in_code(code),
             )
         )
     return examples
+
+
+# --- Canonical product taxonomy for examples ---
+
+_PRODUCT_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(text[- ]to[- ]speech|tts|bulbul)\b", re.IGNORECASE), "Text to Speech"),
+    (
+        re.compile(
+            r"\b(speech[- ]to[- ]text|stt|asr|saaras|saarika|transcribe|transcription)\b",
+            re.IGNORECASE,
+        ),
+        "Speech to Text",
+    ),
+    (re.compile(r"\b(translation|translate|mayura)\b", re.IGNORECASE), "Translation"),
+    (
+        re.compile(r"\b(language[- ]identification|language\s+id|\blid\b)\b", re.IGNORECASE),
+        "Language Identification",
+    ),
+    (
+        re.compile(r"\b(vision|document\s+intelligence|doc[- ]?ai|ocr|image)\b", re.IGNORECASE),
+        "Document Intelligence",
+    ),
+    (re.compile(r"\b(embedding|embeddings)\b", re.IGNORECASE), "Embeddings"),
+    (
+        re.compile(
+            r"\b(chat|completions?|sarvam-105b|sarvam-m|llm|reasoning)\b", re.IGNORECASE
+        ),
+        "Chat",
+    ),
+    (re.compile(r"\b(authentication|api[- ]key|authorization)\b", re.IGNORECASE), "Authentication"),
+]
+_HIDDEN_PRODUCT_BUCKETS = {
+    "",
+    "api",
+    "docs",
+    "api-reference",
+    "api-guides-tutorials",
+    "token-factory",
+    "models",
+    "migration",
+    "migrations",
+    "internal",
+    "misc",
+    "other",
+    "general",
+    "website",
+    "example",
+    "examples",
+    "guide",
+    "guides",
+    "tutorial",
+    "tutorials",
+    "reference",
+}
+CANONICAL_PRODUCTS = [
+    "Chat",
+    "Text to Speech",
+    "Speech to Text",
+    "Translation",
+    "Language Identification",
+    "Document Intelligence",
+    "Embeddings",
+    "Authentication",
+    "Other APIs",
+]
+
+
+def _match_product(text: str) -> str | None:
+    for pattern, product in _PRODUCT_RULES:
+        if pattern.search(text):
+            return product
+    return None
+
+
+def canonical_product(url: str, title: str = "", content: str = "") -> str:
+    """Map a document URL/title/content to a canonical Sarvam product/API."""
+    path = urlparse(url or "").path.lower()
+    product = (
+        _match_product(path)
+        or _match_product((title or "").lower())
+        or _match_product((content or "")[:4000].lower())
+    )
+    if product:
+        return product
+    segments = [part for part in path.strip("/").split("/") if part]
+    for segment in reversed(segments):
+        if segment in _HIDDEN_PRODUCT_BUCKETS or segment.isdigit():
+            continue
+        return segment.replace("-", " ").replace("_", " ").title()
+    return "Other APIs"
+
+
+# --- Capability tags for the model catalogue ---
+
+CAPABILITY_TAGS = ["chat", "vision", "tts", "stt", "translate", "embeddings"]
+
+
+def capability_tags_for(
+    modalities: list[str], model_id: str = "", name: str = ""
+) -> list[str]:
+    """Canonical capability tags from the same modalities the Models page shows."""
+    haystack = f"{model_id} {name}".lower()
+    modality_set = set(modalities)
+    tags: set[str] = set()
+    if "bulbul" in haystack or ("tts" in modality_set and "text" not in modality_set):
+        tags.add("tts")
+    elif any(key in haystack for key in ("saaras", "saarika", "transcribe")) or (
+        "asr" in modality_set and "text" not in modality_set
+    ):
+        tags.add("stt")
+    elif any(key in haystack for key in ("translate", "mayura")) or (
+        "translation" in modality_set and "text" not in modality_set
+    ):
+        tags.add("translate")
+    elif "embedding" in haystack or (
+        "embeddings" in modality_set and "text" not in modality_set
+    ):
+        tags.add("embeddings")
+    else:
+        tags.add("chat")
+        if "vision" in modality_set:
+            tags.add("vision")
+    return [tag for tag in CAPABILITY_TAGS if tag in tags]
 
 
 # --- Answer confidence and follow-ups ---

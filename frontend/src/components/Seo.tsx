@@ -1,6 +1,6 @@
 import { useLayoutEffect } from "react";
 
-import { ROUTE_META } from "../seo/routeMeta";
+import { FEED_ALTERNATES, ROUTE_META } from "../seo/routeMeta";
 
 /** The site's canonical origin (the live domain; override with VITE_SITE_URL).
  *  Kept in one place: the Seo hook, sitemap and social metadata all agree. */
@@ -44,6 +44,21 @@ function setMeta(selector: string, attribute: string, name: string, content: str
   element.setAttribute("content", content);
 }
 
+/** Ensure the root feed discovery links exist in the document head. */
+function ensureFeedAlternates(): void {
+  for (const feed of FEED_ALTERNATES) {
+    const element = ensureElement(
+      `link[rel="alternate"][href="${feed.href}"]`,
+      "link",
+      "rel",
+      "alternate",
+    );
+    element.setAttribute("type", feed.type);
+    element.setAttribute("title", feed.title);
+    element.setAttribute("href", feed.href);
+  }
+}
+
 /**
  * Per-route document metadata for search and answer engines: unique title,
  * unique description, canonical URL, Open Graph and Twitter card tags on every
@@ -76,6 +91,8 @@ export function useSeo({ title, description, path = "/", noindex = false }: SeoO
 
     const robots = ensureElement('meta[name="robots"]', "meta", "name", "robots");
     robots.setAttribute("content", noindex ? "noindex, follow" : "index, follow");
+
+    ensureFeedAlternates();
 
     return () => {
       document.title = previousTitle;

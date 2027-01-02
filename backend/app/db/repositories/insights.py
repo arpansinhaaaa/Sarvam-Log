@@ -33,6 +33,7 @@ from app.schemas.insights import (
     CodeChange,
     DeprecationGuide,
     DeprecationPage,
+    DeprecationSource,
     DigestItem,
     DigestOut,
     DigestSourceCount,
@@ -42,6 +43,7 @@ from app.schemas.insights import (
     ExampleFacets,
     ExampleOut,
     ExamplePage,
+    ExampleSource,
     FeedbackAnalytics,
     FeedbackDaily,
     FeedbackIssue,
@@ -56,17 +58,22 @@ from app.schemas.insights import (
 from app.services.freshness import last_successful_sync_at
 from app.services.insights import (
     _GENERIC_PRICING_LABEL_RE,
+    canonical_pricing_item,
+    canonical_product,
     clean_card_text,
     clean_deprecated_item,
     code_fingerprint,
+    deprecation_matches_model,
     extract_deprecations,
     extract_error_code_snippets,
     extract_examples,
     extract_pricing_entries,
+    has_pricing_value,
     is_legal_or_eula,
     normalise_code,
     normalise_for_dedupe,
     normalise_label,
+    title_case_heading,
 )
 
 _WEEK_RE = re.compile(r"^(\d{4})-W(\d{2})$")
@@ -88,6 +95,45 @@ def _is_legal_like(document: Document) -> bool:
     url = document.canonical_url or ""
     title = document.title or ""
     return bool(_LEGAL_URL_RE.search(url) or _LEGAL_TITLE_RE.search(title))
+
+
+# Error-code evidence must come from Sarvam API documentation, never from
+# package registries (npm/PyPI) or generic marketing/legal pages.
+_ERROR_SOURCE_ALLOWED_CATEGORIES = (
+    "api_reference",
+    "documentation",
+    "model_doc",
+    "changelog",
+    "github_release",
+)
+_ERROR_SOURCE_EXCLUDE_URL_RE = re.compile(
+    r"(npmjs\.com|registry\.npmjs|npmjs\.org|pypi\.org|yarnpkg\.com|unpkg\.com|"
+    r"jsdelivr\.net|/about(?:[/?#]|$)|/contact(?:[/?#]|$)|/careers?(?:[/?#]|$)|"
+    r"/pricing(?:[/?#]|$)|/terms(?:[/?#]|$)|/privacy(?:[/?#]|$)|/legal(?:[/?#]|$)|"
+    r"/blog(?:[/?#]|$))",
+    re.IGNORECASE,
+)
+_ERROR_SOURCE_EXCLUDE_TITLE_RE = re.compile(
+    r"\b(npm|registry|package|about|contact|careers?|privacy|terms|legal|home|pricing)\b",
+    re.IGNORECASE,
+)
+_SARVAM_API_HOST_RE = re.compile(
+    r"^https?://(?:docs\.|api\.|www\.)?sarvam\.ai(?:/|$)", re.IGNORECASE
+)
+
+
+def _is_error_code_source(document: Document) -> bool:
+    url = document.canonical_url or ""
+    title = document.title or ""
+    if document.category not in _ERROR_SOURCE_ALLOWED_CATEGORIES:
+        return False
+    if not _SARVAM_API_HOST_RE.match(url):
+        return False
+    if _ERROR_SOURCE_EXCLUDE_URL_RE.search(url):
+        return False
+    if _ERROR_SOURCE_EXCLUDE_TITLE_RE.search(title):
+        return False
+    return True
 
 
 def _dedupe_text(value: str) -> str:
@@ -370,6 +416,7 @@ async def get_stats(db: AsyncSession) -> StatsOut:
         )
     ).scalar() or 0
     examples_total = len(await _cached_examples(db))
+    pricing_total = len(await _cached_pricing(db))
     job_rows = (
         await db.execute(select(IngestionJob.status, func.count()).group_by(IngestionJob.status))
     ).all()
@@ -382,6 +429,7 @@ async def get_stats(db: AsyncSession) -> StatsOut:
         updates_total=updates_total,
         changes_total=changes_total,
         examples_total=examples_total,
+        pricing_total=pricing_total,
         last_successful_sync_at=await last_successful_sync_at(db),
         ingestion_job_counts={str(status): count for status, count in job_rows},
         generated_at=datetime.now(timezone.utc),
@@ -511,6 +559,7 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
         or_(*[DocumentVersion.content.ilike(pattern) for pattern in _DEPRECATION_SQL_PATTERNS]),
     ]
     rows = await _current_rows(db, *filters, limit=400)
+    catalogue_ids = await browse.model_catalogue_ids(db)
     guides: list[DeprecationGuide] = []
     for version, document, source in rows:
         if _is_legal_like(document):
@@ -520,6 +569,7 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
             title=document.title or document.canonical_url,
             url=document.canonical_url,
             category=document.category,
+            model_ids=catalogue_ids,
         )
         for item in extracted:
             deprecated_item = clean_deprecated_item(item.deprecated_item)
@@ -531,11 +581,14 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
             replacement = clean_card_text(item.replacement) if item.replacement else None
             if replacement and is_legal_or_eula(replacement):
                 replacement = None
+            source_title = source.title or source.domain
+            verified_at = _last_verified(version)
             guides.append(
                 DeprecationGuide(
                     id=f"{document.id}:{len(guides)}",
                     deprecated_item=deprecated_item,
                     kind=item.kind,
+                    deprecated_date=item.deprecated_date,
                     shutdown_date=item.shutdown_date,
                     replacement=replacement,
                     summary=summary,
@@ -543,12 +596,19 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
                         CodeChange(language=language, code=code)
                         for language, code in item.code_changes
                     ],
-                    source_title=source.title or source.domain,
+                    source_title=source_title,
                     url=document.canonical_url,
+                    sources=[
+                        DeprecationSource(
+                            source_title=source_title,
+                            url=document.canonical_url,
+                            last_verified_at=verified_at,
+                        )
+                    ],
                     category=document.category,
                     document_id=document.id,
                     version_id=version.id,
-                    last_verified_at=_last_verified(version),
+                    last_verified_at=verified_at,
                 )
             )
     # Prefer authoritative categories, then the freshest verification, and
@@ -567,6 +627,8 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
         key = _deprecation_key(guide.deprecated_item)
         existing = by_key.get(key)
         if existing is not None:
+            if existing.deprecated_date is None and guide.deprecated_date is not None:
+                existing.deprecated_date = guide.deprecated_date
             if existing.shutdown_date is None and guide.shutdown_date is not None:
                 existing.shutdown_date = guide.shutdown_date
             if not existing.replacement and guide.replacement:
@@ -575,6 +637,11 @@ async def _all_deprecations(db: AsyncSession) -> list[DeprecationGuide]:
                 existing.summary = guide.summary
             if not existing.code_changes and guide.code_changes:
                 existing.code_changes = guide.code_changes
+            known_urls = {source.url for source in existing.sources}
+            for source in guide.sources:
+                if source.url not in known_urls:
+                    existing.sources.append(source)
+                    known_urls.add(source.url)
             continue
         by_key[key] = guide
         deduped.append(guide)
@@ -646,16 +713,28 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
             value_text = clean_card_text(item.value_text)
             cells = [clean_card_text(cell) for cell in item.cells]
             cells = [cell for cell in cells if cell]
+            model = clean_card_text(item.model) or label
+            row_item = canonical_pricing_item(item.item or label)
             if not value_text or is_legal_or_eula(value_text) or is_legal_or_eula(label):
                 continue
             if _GENERIC_PRICING_LABEL_RE.match(label.strip()):
                 continue
             if len(value_text.split()) > 60:
                 continue
+            if not has_pricing_value(value_text):
+                continue
+            group = (
+                "Rate Limits"
+                if item.kind == "rate_limit"
+                else title_case_heading(model or label or source.title or source.domain)
+            )
             entries.append(
                 PricingEntry(
                     id=f"{document.id}:{index}",
                     kind=item.kind,
+                    group=group,
+                    model=model,
+                    item=row_item,
                     label=label,
                     value_text=value_text,
                     cells=cells,
@@ -668,32 +747,70 @@ async def _all_pricing_entries(db: AsyncSession) -> list[PricingEntry]:
                 )
             )
     # Prefer the pricing page over a model/API page, then the latest verified
-    # copy, and dedupe the same line repeated across documents.
+    # copy, and dedupe the same row repeated across documents.
     entries.sort(
         key=lambda entry: (
             _PRICING_CATEGORY_ORDER.get(entry.category, 99),
             -(entry.last_verified_at.timestamp() if entry.last_verified_at else 0),
             entry.source_title.lower(),
             entry.label.lower(),
+            entry.value_text.lower(),
         )
     )
     deduped: list[PricingEntry] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str]] = set()
+    by_model_item: dict[tuple[str, str], PricingEntry] = {}
     for entry in entries:
         if is_legal_or_eula(entry.value_text) or is_legal_or_eula(entry.label):
             continue
-        key = (normalise_label(entry.label), normalise_for_dedupe(entry.value_text))
-        if key in seen:
+        if not has_pricing_value(entry.value_text):
+            continue
+        if len(entry.cells) >= 3:
+            value_part = " · ".join(entry.cells[2:])
+        elif len(entry.cells) == 2:
+            value_part = entry.cells[1]
+        else:
+            value_part = entry.value_text
+            stripped = re.sub(
+                rf"^{re.escape(entry.model)}\s*[·:\-]?\s*",
+                "",
+                entry.value_text,
+                flags=re.IGNORECASE,
+            ).strip()
+            if stripped:
+                value_part = stripped
+        key = (
+            normalise_for_dedupe(entry.model or entry.label),
+            normalise_for_dedupe(entry.item or entry.label),
+            normalise_for_dedupe(value_part),
+        )
+        if not all(key) or key in seen:
             continue
         seen.add(key)
+        model_item_key = (key[0], key[1])
+        existing = by_model_item.get(model_item_key)
+        if existing is not None and entry.item.lower() == "input limits":
+            # Merge Input limits / Max input length rows into one card.
+            if normalise_for_dedupe(value_part) not in normalise_for_dedupe(
+                existing.value_text
+            ):
+                existing.value_text = f"{existing.value_text} · {value_part}"[:400]
+            for cell in entry.cells:
+                if cell not in existing.cells:
+                    existing.cells.append(cell)
+            continue
+        by_model_item[model_item_key] = entry
         deduped.append(entry)
     for index, entry in enumerate(deduped):
         entry.id = f"{entry.document_id}:{index}"
     deduped.sort(
         key=lambda entry: (
-            -(entry.last_verified_at.timestamp() if entry.last_verified_at else 0),
-            entry.source_title.lower(),
+            0 if entry.kind == "price" else 1,
+            entry.group.lower(),
             entry.label.lower(),
+            entry.value_text.lower(),
+            entry.source_title.lower(),
+            entry.url,
         )
     )
     return deduped
@@ -753,7 +870,7 @@ async def _error_code_sources(db: AsyncSession) -> dict[int, list[ErrorSourceSni
     sources: dict[int, list[ErrorSourceSnippet]] = {code: [] for code in _ERROR_CODE_DEFS}
     seen: dict[int, set[str]] = {code: set() for code in _ERROR_CODE_DEFS}
     for version, document, source in rows:
-        if _is_legal_like(document):
+        if _is_legal_like(document) or not _is_error_code_source(document):
             continue
         for code in _ERROR_CODE_DEFS:
             snippets = extract_error_code_snippets(version.content, code)
@@ -835,44 +952,65 @@ async def _all_examples(db: AsyncSession) -> list[ExampleOut]:
     for version, document, source in rows:
         if _is_legal_like(document):
             continue
-        product = _product_for_url(document.canonical_url)
+        doc_title = document.title or document.canonical_url
+        product = canonical_product(document.canonical_url, doc_title, version.content)
+        indexed_at = _last_verified(version)
         for index, item in enumerate(extract_examples(version.content)):
+            heading = item.heading
+            if item.model:
+                if heading and item.model.lower() not in heading.lower():
+                    heading = f"{heading} ({item.model})"
+                elif not heading:
+                    heading = item.model
             examples.append(
                 ExampleOut(
                     id=f"{document.id}:{index}",
                     language=item.language,
                     code=item.code,
-                    heading=item.heading,
-                    doc_title=document.title or document.canonical_url,
+                    heading=heading,
+                    model=item.model,
+                    doc_title=doc_title,
                     url=document.canonical_url,
+                    sources=[
+                        ExampleSource(
+                            doc_title=doc_title,
+                            url=document.canonical_url,
+                            indexed_at=indexed_at,
+                        )
+                    ],
                     product=product,
                     category=document.category,
                     document_id=document.id,
-                    indexed_at=_last_verified(version),
+                    indexed_at=indexed_at,
                 )
             )
     # Prefer API reference pages, then the freshest copy, and show the same
-    # snippet once even when several pages repeat it.
+    # snippet once even when several pages repeat it, merging every source page.
     examples.sort(
         key=lambda example: (
             _EXAMPLE_CATEGORY_ORDER.get(example.category, 99),
             -(example.indexed_at.timestamp() if example.indexed_at else 0),
             example.doc_title.lower(),
+            example.url,
         )
     )
     deduped: list[ExampleOut] = []
-    seen: set[tuple[str, str]] = set()
-    seen_fingerprints: set[tuple[str, str]] = set()
+    by_key: dict[tuple[str, str, str], ExampleOut] = {}
     for example in examples:
         code_key = normalise_code(example.code)
         fingerprint = code_fingerprint(example.code)
-        key = (example.language, code_key)
-        fp_key = (example.language, fingerprint)
-        if key in seen or (fingerprint and fp_key in seen_fingerprints):
+        key = (example.language, fingerprint or code_key, (example.model or "").lower())
+        if not key[1]:
             continue
-        seen.add(key)
-        if fingerprint:
-            seen_fingerprints.add(fp_key)
+        existing = by_key.get(key)
+        if existing is not None:
+            known_urls = {source.url for source in existing.sources}
+            for source in example.sources:
+                if source.url not in known_urls:
+                    existing.sources.append(source)
+                    known_urls.add(source.url)
+            continue
+        by_key[key] = example
         deduped.append(example)
     for index, example in enumerate(deduped):
         example.id = f"{example.document_id}:{index}"
@@ -880,6 +1018,7 @@ async def _all_examples(db: AsyncSession) -> list[ExampleOut]:
         key=lambda example: (
             -(example.indexed_at.timestamp() if example.indexed_at else 0),
             example.doc_title.lower(),
+            example.url,
         )
     )
     return deduped
@@ -931,7 +1070,12 @@ async def list_examples(
     if product and product != "all":
         items = [example for example in items if example.product == product]
     total = len(items)
-    pages_count = len({example.document_id for example in items})
+    source_urls: set[str] = set()
+    for example in items:
+        source_urls.add(example.url)
+        for source in example.sources:
+            source_urls.add(source.url)
+    pages_count = len(source_urls)
     start = (page - 1) * per_page
     return ExamplePage(
         items=items[start : start + per_page],
@@ -946,18 +1090,8 @@ async def list_examples(
 
 def _guide_matches_model(guide: DeprecationGuide, model_id: str, name: str) -> bool:
     """Only a model-level deprecation guide naming this model marks it deprecated."""
-    if guide.kind != "model":
-        return False
-    item = guide.deprecated_item.strip().lower()
-    needles = {model_id.lower(), name.lower()}
-    if item in needles:
-        return True
-    if any(needle in item and "deprecat" in item for needle in needles):
-        return True
-    summary = guide.summary.lower()
-    return any(needle in summary for needle in needles) and any(
-        word in summary
-        for word in ("deprecat", "retired", "sunset", "shut down", "shutdown", "no longer supported")
+    return deprecation_matches_model(
+        guide.deprecated_item, guide.summary, guide.kind, model_id, name
     )
 
 
@@ -1009,6 +1143,7 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
 
         price_lines = _lines("price")
         rate_lines = _lines("rate_limit")
+        is_deprecated = bool(model.is_deprecated)
         deprecation = next(
             (
                 guide
@@ -1027,7 +1162,8 @@ async def compare_models(db: AsyncSession, ids: list[str]) -> ModelCompareOut:
                 documented_languages=model.documented_languages,
                 pricing=price_lines,
                 rate_limits=rate_lines,
-                status="deprecated" if deprecation else "active",
+                status="deprecated" if is_deprecated else "active",
+                is_deprecated=is_deprecated,
                 status_note=deprecation.summary if deprecation else None,
                 status_url=deprecation.url if deprecation else None,
                 status_source_title=deprecation.source_title if deprecation else None,

@@ -13,6 +13,27 @@ import type { ErrorCodeItem } from "../types";
 
 type CodeLanguage = "python" | "javascript";
 
+const EXCLUDED_SOURCE_HOSTS = [
+  "npmjs.com",
+  "registry.npmjs.org",
+  "pypi.org",
+  "crates.io",
+  "unpkg.com",
+  "jsdelivr.net",
+];
+
+/** Keep only Sarvam API relevant docs: drop npm/registry and package mirrors. */
+function isRelevantSource(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return !EXCLUDED_SOURCE_HOSTS.some(
+      (blocked) => host === blocked || host.endsWith(`.${blocked}`),
+    );
+  } catch {
+    return true;
+  }
+}
+
 /** GET /api/error-codes — 401, 403 and 429 cause, fix and retry code. */
 export function ErrorCodesPage() {
   useSeo({
@@ -58,6 +79,7 @@ export function ErrorCodesPage() {
   const [error, setError] = useState<ApiError | null>(null);
   const [language, setLanguage] = useState<CodeLanguage>("python");
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [selectedCode, setSelectedCode] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,7 +109,18 @@ export function ErrorCodesPage() {
 
   const codeParam = searchParams.get("code");
   const requested = codeParam !== null && codeParam !== "" ? Number(codeParam) : NaN;
-  const selected = items.find((item) => item.code === requested) ?? items[0] ?? null;
+  const selected =
+    items.find((item) => item.code === selectedCode) ??
+    items.find((item) => item.code === requested) ??
+    items[0] ??
+    null;
+
+  // Keep the local selection in sync when the URL changes externally.
+  useEffect(() => {
+    if (Number.isFinite(requested) && items.some((item) => item.code === requested)) {
+      setSelectedCode(requested);
+    }
+  }, [requested, items]);
 
   // Keep the URL and the active pill in sync: an unknown ?code= falls back to
   // the first available code and the URL is corrected so a shared link matches
@@ -106,6 +139,9 @@ export function ErrorCodesPage() {
   }, [loading, items, codeParam, requested, setSearchParams]);
 
   function selectCode(code: number) {
+    // Update the local selection and the URL together so the pill highlight and
+    // the content change in the same render.
+    setSelectedCode(code);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -118,6 +154,9 @@ export function ErrorCodesPage() {
 
   const codeText =
     selected === null ? "" : language === "python" ? selected.python_code : selected.javascript_code;
+  const visibleSources = selected
+    ? selected.sources.filter((source) => isRelevantSource(source.url))
+    : [];
 
   return (
     <div>
@@ -136,7 +175,7 @@ export function ErrorCodesPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => selectCode(item.code)}
-                  className={`rounded-full px-3.5 py-1.5 font-mono text-xs font-medium transition-colors duration-150 ease-smooth ${
+                  className={`pill min-h-11 rounded-full px-4 py-2.5 font-mono text-xs font-medium transition-colors duration-150 ease-smooth ${
                     active ? "bg-accent font-semibold text-accent-ink" : "text-muted hover:text-ink"
                   }`}
                 >
@@ -188,7 +227,7 @@ export function ErrorCodesPage() {
                     type="button"
                     aria-pressed={language === value}
                     onClick={() => setLanguage(value)}
-                    className={`rounded-full px-3 py-1.5 font-mono text-xs font-medium transition-colors duration-150 ease-smooth ${
+                    className={`pill min-h-11 rounded-full px-4 py-2.5 font-mono text-xs font-medium transition-colors duration-150 ease-smooth ${
                       language === value
                         ? "bg-accent font-semibold text-accent-ink"
                         : "text-muted hover:text-ink"
@@ -213,14 +252,14 @@ export function ErrorCodesPage() {
               Sarvam's API expects the <code>api-subscription-key</code> request header. Snippets
               below are quoted verbatim from indexed documentation and may show older header names.
             </p>
-            {selected.sources.length === 0 ? (
+            {visibleSources.length === 0 ? (
               <p className="mt-2 text-sm text-muted">
                 No indexed Sarvam documentation mentions this code. The guidance above is general
                 HTTP semantics.
               </p>
             ) : (
               <ul className="mt-3 space-y-3">
-                {selected.sources.map((source) => (
+                {visibleSources.map((source) => (
                   <li
                     key={`${source.url}-${source.snippet.slice(0, 24)}`}
                     className="rounded-xl border border-line bg-surface p-4 shadow-soft"

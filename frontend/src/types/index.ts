@@ -288,6 +288,24 @@ export interface ChangeDetail extends ChangeItem {
 
 // --- browse.py: Model Explorer ---
 
+/** Canonical capability tags shared by the Models page and the Playground pickers. */
+export type ModelCapabilityTag =
+  | "chat"
+  | "vision"
+  | "tts"
+  | "stt"
+  | "translate"
+  | "embeddings";
+
+export const MODEL_CAPABILITY_TAGS: ModelCapabilityTag[] = [
+  "chat",
+  "vision",
+  "tts",
+  "stt",
+  "translate",
+  "embeddings",
+];
+
 export interface ModelItem {
   model_id: string;
   name: string;
@@ -298,6 +316,10 @@ export interface ModelItem {
   /** Language codes mentioned as supported, if any. */
   documented_languages: string[];
   modalities: string[];
+  /** Canonical capability tags from the shared model catalogue. */
+  capability_tags?: ModelCapabilityTag[];
+  /** True when the catalogue marks this model as deprecated. */
+  is_deprecated?: boolean;
   context_window: number | null;
   url: string;
   document_id: string;
@@ -370,6 +392,8 @@ export interface StatsResponse {
   updates_total: number;
   changes_total: number;
   examples_total?: number;
+  /** Total deduplicated pricing and rate-limit entries (same as /api/pricing meta.total). */
+  pricing_total?: number;
   last_successful_sync_at: string | null;
   ingestion_job_counts: Record<string, number>;
   generated_at: string;
@@ -415,16 +439,26 @@ export interface CodeChange {
   code: string;
 }
 
+export interface DeprecationSource {
+  source_title: string;
+  url: string;
+  last_verified_at: string | null;
+}
+
 export interface DeprecationGuide {
   id: string;
   deprecated_item: string;
   kind: string;
+  /** Date the item was deprecated, when documented. */
+  deprecated_date?: string | null;
   shutdown_date: string | null;
   replacement: string | null;
   summary: string;
   code_changes: CodeChange[];
   source_title: string;
   url: string;
+  /** All indexed sources that mention this deprecation, merged into one card. */
+  sources?: DeprecationSource[];
   category: string;
   document_id: string;
   version_id: string;
@@ -436,7 +470,11 @@ export interface DeprecationGuide {
 export interface PricingEntry {
   id: string;
   kind: "price" | "rate_limit";
+  /** Title Case model/API group heading. */
   label: string;
+  group?: string;
+  model?: string;
+  item?: string;
   value_text: string;
   cells?: string[];
   source_title: string;
@@ -486,6 +524,12 @@ export interface ErrorCodePage {
 
 // --- insights.py: examples ---
 
+export interface ExampleSource {
+  doc_title: string;
+  url: string;
+  indexed_at: string | null;
+}
+
 export interface ExampleItem {
   id: string;
   language: string;
@@ -493,7 +537,12 @@ export interface ExampleItem {
   heading: string | null;
   doc_title: string;
   url: string;
+  /** Canonical Sarvam product or API bucket. */
   product: string;
+  /** Model the snippet targets, when the snippet names one. */
+  model?: string | null;
+  /** Every indexed page where this snippet appears. */
+  sources?: ExampleSource[];
   category: string;
   document_id?: string;
   indexed_at: string | null;
@@ -523,6 +572,8 @@ export interface ModelCompareEntry {
   pricing: string[];
   rate_limits: string[];
   status: "active" | "deprecated" | "unknown";
+  /** Same deprecation flag the Models page and Deprecations page use. */
+  is_deprecated?: boolean;
   status_note: string | null;
   status_url?: string | null;
   status_source_title?: string | null;

@@ -24,7 +24,9 @@
 
 ## Feeds
 
-- [What's New RSS](https://sarvamlog.mrsinhaaaa.in/api/rss.xml)
+- [What's New RSS](https://sarvamlog.mrsinhaaaa.in/feed.xml)
+- [What's New Atom](https://sarvamlog.mrsinhaaaa.in/atom.xml)
+- [What's New JSON Feed](https://sarvamlog.mrsinhaaaa.in/feed.json)
 - [Changes RSS](https://sarvamlog.mrsinhaaaa.in/api/rss/changes.xml)
 - [Sitemap](https://sarvamlog.mrsinhaaaa.in/sitemap.xml)
 

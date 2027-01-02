@@ -38,6 +38,7 @@ from app.schemas.browse import (
     UpdatePage,
 )
 from app.services.freshness import index_health, last_successful_sync_at, source_health
+from app.services.insights import capability_tags_for, deprecation_matches_model
 
 # --- Update categories (What's New filters, PRD §7.2) ---
 UPDATE_FILTERS = {
@@ -510,6 +511,22 @@ def _model_id_for_url(url: str) -> str | None:
     return None
 
 
+async def model_catalogue_ids(db: AsyncSession) -> set[str]:
+    """Every model id and name documented in the indexed model catalogue."""
+    stmt = select(Document.canonical_url, Document.title).where(
+        Document.canonical_url.ilike("%/models/%")
+    )
+    rows = (await db.execute(stmt)).all()
+    ids: set[str] = set()
+    for url, title in rows:
+        model_id = _model_id_for_url(url or "")
+        if model_id:
+            ids.add(model_id)
+        if title:
+            ids.add(title)
+    return ids
+
+
 async def list_models(
     db: AsyncSession,
     page: int,
@@ -538,6 +555,22 @@ async def list_models(
         if model_id is None:
             continue
         all_rows.append((_version_to_model(model_id, version, document), version.content))
+
+    # Same deprecation flag as /api/deprecations and Compare.
+    from app.db.repositories import insights as insights_repo
+
+    deprecations = await insights_repo._cached_deprecations(db)
+    for item, _content in all_rows:
+        item.is_deprecated = any(
+            deprecation_matches_model(
+                guide.deprecated_item,
+                guide.summary,
+                guide.kind,
+                item.model_id,
+                item.name,
+            )
+            for guide in deprecations
+        )
 
     facets = ModelFacets(
         modalities=[
@@ -590,14 +623,17 @@ async def list_models(
 def _version_to_model(model_id: str, version: DocumentVersion, document: Document) -> ModelOut:
     capabilities = _section_headings(version.content)
     languages = _documented_languages(version.content)
+    name = document.title or model_id
+    modalities = _modalities(model_id, name, version.content)
     return ModelOut(
         model_id=model_id,
-        name=document.title or model_id,
+        name=name,
         description=_first_paragraph(version.content),
         category=document.category,
         capabilities=capabilities,
         documented_languages=languages,
-        modalities=_modalities(model_id, document.title or model_id, version.content),
+        modalities=modalities,
+        capability_tags=capability_tags_for(modalities, model_id, name),
         context_window=_context_window(version.content),
         url=document.canonical_url,
         document_id=document.id,

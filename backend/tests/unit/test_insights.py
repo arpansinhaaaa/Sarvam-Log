@@ -7,6 +7,9 @@ from datetime import date, datetime, timezone
 from app.services.insights import (
     _clean_markdown,
     build_follow_up_questions,
+    canonical_pricing_item,
+    canonical_product,
+    capability_tags_for,
     clean_card_text,
     clean_deprecated_item,
     code_fingerprint,
@@ -15,7 +18,10 @@ from app.services.insights import (
     extract_error_code_snippets,
     extract_examples,
     extract_pricing_entries,
+    has_pricing_value,
     normalise_code,
+    normalise_model_id,
+    title_case_heading,
 )
 from app.db.repositories.insights import parse_week
 
@@ -457,3 +463,161 @@ def test_parse_week_handles_current_valid_and_invalid():
         except ValueError:
             continue
         raise AssertionError(f"expected ValueError for {bad}")
+
+
+def test_pricing_excludes_architecture_header_curl_and_third_party_rows():
+    content = (
+        "# Pricing\n\n"
+        "| Model | Price |\n"
+        "|---|---|\n"
+        "| Architecture | 3-tier per token |\n"
+        "| Overview | See pricing page |\n"
+        "| Example | curl https://api.sarvam.ai |\n"
+        "| GPT-4o | See provider pricing |\n"
+        "| Sarvam-105B | Input | Rs 10 per 1M tokens |\n"
+        "| Sarvam-105B | Output | Rs 20 per 1M tokens |\n"
+        "| Sarvam-105B | Input limits | 4096 tokens |\n"
+        "| Sarvam-105B | Max input length | 8192 tokens |\n\n"
+        "```bash\ncurl https://api.sarvam.ai/v2/chat/completions\n```\n\n"
+        "Rate limit: 100 requests per minute per key.\n"
+    )
+    entries = extract_pricing_entries(content, title="Pricing")
+    labels = {entry.label for entry in entries}
+    assert "Architecture" not in labels
+    assert "Overview" not in labels
+    assert "Example" not in labels
+    assert "GPT-4o" not in labels
+    assert all("curl" not in entry.value_text.lower() for entry in entries)
+    assert entries
+    assert all(has_pricing_value(entry.value_text) for entry in entries)
+    assert any(entry.kind == "rate_limit" for entry in entries)
+    input_limits = [entry for entry in entries if entry.item == "Input limits"]
+    assert len(input_limits) == 2
+    assert canonical_pricing_item("Max input length") == "Input limits"
+    assert title_case_heading("sarvam-105b") == "Sarvam-105B"
+    assert title_case_heading("Rate Limits") == "Rate Limits"
+
+
+def test_replacement_parser_explicit_patterns_and_catalogue_validation():
+    def replacement(sentence: str, model_ids: set[str] | None = None) -> str | None:
+        content = (
+            "# Sarvam-M\n\n## Deprecation\n\n"
+            f"Sarvam-M is deprecated. {sentence}\n"
+        )
+        guides = extract_deprecations(
+            content,
+            title="Sarvam-M",
+            url="https://docs.sarvam.ai/models/sarvam-m",
+            category="model_doc",
+            model_ids=model_ids,
+        )
+        assert guides
+        return guides[0].replacement
+
+    assert replacement("Migrate to sarvam-105b.", {"sarvam-105b"}) == "sarvam-105b"
+    assert replacement("Use sarvam-105b for new integrations.", {"sarvam-105b"}) == "sarvam-105b"
+    assert replacement("Replaced by sarvam-105b.", {"sarvam-105b"}) == "sarvam-105b"
+    # Low confidence or unknown catalogue model -> null, never a random word.
+    assert replacement("Use the new endpoint instead.") is None
+    assert replacement("Recommended approach is sarvam-105b.") is None
+    assert replacement("Migrate to sarvam-999b.", {"sarvam-105b"}) is None
+    assert normalise_model_id("bulbul:v2") == normalise_model_id("bulbul-v2")
+
+
+def test_deprecation_fixtures_sarvam_m_model_ids_bulbul_saarika():
+    sarvam_m = extract_deprecations(
+        "# Sarvam-M\n\n## Deprecation\n\n"
+        "Sarvam-M is deprecated on 2026-01-15 and will be shut down on 2026-06-30. "
+        "Migrate to Sarvam-105B.\n",
+        title="Sarvam-M",
+        url="https://docs.sarvam.ai/models/sarvam-m",
+        category="model_doc",
+        model_ids={"sarvam-105b"},
+    )
+    assert len(sarvam_m) == 1
+    assert sarvam_m[0].deprecated_item == "sarvam-m"
+    assert sarvam_m[0].deprecated_date == date(2026, 1, 15)
+    assert sarvam_m[0].shutdown_date == date(2026, 6, 30)
+    assert sarvam_m[0].replacement == "Sarvam-105B"
+
+    model_ids = extract_deprecations(
+        "# Model IDs\n\n## Deprecation\n\n"
+        "saaras:v2 is deprecated on 2026-02-01 and will be shut down on 2026-08-01. "
+        "Migrate to saaras:v4.\n",
+        title="Model IDs",
+        url="https://docs.sarvam.ai/models/model-ids",
+        category="documentation",
+        model_ids={"saaras-v4"},
+    )
+    assert len(model_ids) == 1
+    assert model_ids[0].deprecated_item == "saaras:v2"
+    assert model_ids[0].kind == "model"
+    assert model_ids[0].replacement == "saaras:v4"
+
+    bulbul = extract_deprecations(
+        "# Bulbul v2\n\n## Deprecation\n\n"
+        "Bulbul v2 is deprecated and will be shut down on 2026-09-30. "
+        "Migrate to bulbul:v3.\n",
+        title="Bulbul v2",
+        url="https://docs.sarvam.ai/models/bulbul-v2",
+        category="model_doc",
+        model_ids={"bulbul-v3"},
+    )
+    assert bulbul[0].replacement == "bulbul:v3"
+
+    saarika = extract_deprecations(
+        "# Saarika\n\n## Deprecation\n\n"
+        "Saarika is deprecated and will be shut down on 2026-10-31. "
+        "Migrate to saaras:v4.\n",
+        title="Saarika",
+        url="https://docs.sarvam.ai/models/saarika",
+        category="model_doc",
+        model_ids={"saaras-v4"},
+    )
+    assert saarika[0].replacement == "saaras:v4"
+
+
+def test_examples_detect_model_and_canonical_product():
+    content = (
+        "## Chat\n\n```python\n"
+        "client = SarvamAI(api_subscription_key=\"KEY\")\n"
+        "response = client.chat.completions(model=\"sarvam-105b\", messages=[])\n"
+        "```\n"
+    )
+    examples = extract_examples(content)
+    assert examples[0].model == "sarvam-105b"
+    assert canonical_product(
+        "https://docs.sarvam.ai/api/api-guides-tutorials/migration/guide",
+        "Migration guide",
+        "",
+    ) == "Other APIs"
+    assert canonical_product(
+        "https://docs.sarvam.ai/api/token-factory/models/bulbul-v2",
+        "Bulbul v2",
+        "Text-to-speech model.",
+    ) == "Text to Speech"
+    assert canonical_product(
+        "https://docs.sarvam.ai/api/api-guides-tutorials/chat/example",
+        "Chat guide",
+        "",
+    ) == "Chat"
+
+
+def test_capability_tags_for_catalogue():
+    assert capability_tags_for(["text"], "sarvam-105b", "Sarvam-105B") == ["chat"]
+    assert capability_tags_for(["text", "vision"], "sarvam-vision", "Sarvam Vision") == [
+        "chat",
+        "vision",
+    ]
+    assert capability_tags_for(["tts"], "bulbul-v2", "Bulbul v2") == ["tts"]
+    assert capability_tags_for(["asr"], "saaras-v2", "Saaras v2") == ["stt"]
+    assert capability_tags_for(["translation"], "sarvam-translate", "Sarvam Translate") == [
+        "translate"
+    ]
+    assert capability_tags_for(["embeddings"], "embeddinggemma-2", "EmbeddingGemma") == [
+        "embeddings"
+    ]
+    # A chat model that mentions translation in prose stays a chat model.
+    assert capability_tags_for(["text", "translation"], "sarvam-105b", "Sarvam-105B") == [
+        "chat"
+    ]

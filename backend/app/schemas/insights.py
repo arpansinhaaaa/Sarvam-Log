@@ -23,6 +23,7 @@ class StatsOut(BaseModel):
     updates_total: int = 0
     changes_total: int = 0
     examples_total: int = 0
+    pricing_total: int = 0
     last_successful_sync_at: datetime | None = None
     ingestion_job_counts: dict[str, int] = {}
     generated_at: datetime
@@ -70,16 +71,24 @@ class CodeChange(BaseModel):
     code: str
 
 
+class DeprecationSource(BaseModel):
+    source_title: str
+    url: str
+    last_verified_at: datetime | None = None
+
+
 class DeprecationGuide(BaseModel):
     id: str
     deprecated_item: str
     kind: str  # model | api | other
+    deprecated_date: date | None = None
     shutdown_date: date | None = None
     replacement: str | None = None
     summary: str
     code_changes: list[CodeChange] = []
     source_title: str
     url: str
+    sources: list[DeprecationSource] = []
     category: str
     document_id: str
     version_id: str
@@ -97,6 +106,9 @@ class DeprecationPage(BaseModel):
 class PricingEntry(BaseModel):
     id: str
     kind: str  # price | rate_limit
+    group: str = ""
+    model: str = ""
+    item: str = ""
     label: str
     value_text: str
     cells: list[str] = []
@@ -151,13 +163,21 @@ class ErrorCodePage(BaseModel):
 # --- Cookbook / examples ---
 
 
+class ExampleSource(BaseModel):
+    doc_title: str
+    url: str
+    indexed_at: datetime | None = None
+
+
 class ExampleOut(BaseModel):
     id: str
     language: str
     code: str
     heading: str | None = None
+    model: str | None = None
     doc_title: str
     url: str
+    sources: list[ExampleSource] = []
     product: str = ""
     category: str
     document_id: str = ""
@@ -191,6 +211,7 @@ class ModelCompareEntry(BaseModel):
     pricing: list[str] = []
     rate_limits: list[str] = []
     status: str = "unknown"  # active | deprecated | unknown
+    is_deprecated: bool = False
     status_note: str | None = None
     status_url: str | None = None
     status_source_title: str | None = None

@@ -51,7 +51,7 @@ it("opens the Tools dropdown with grouped links and closes on Escape", () => {
   expect(scoped.getByRole("link", { name: "Compare models" })).toHaveAttribute("href", "/compare");
   expect(scoped.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing");
   expect(scoped.getByRole("link", { name: "Case study" })).toHaveAttribute("href", "/case-study");
-  expect(scoped.getByRole("link", { name: "RSS feed" })).toHaveAttribute("href", "/api/rss.xml");
+  expect(scoped.getByRole("link", { name: "RSS feed" })).toHaveAttribute("href", "/feed.xml");
 
   fireEvent.keyDown(document, { key: "Escape" });
   expect(tools).toHaveAttribute("aria-expanded", "false");
@@ -93,6 +93,23 @@ it("links to the Privacy page from the footer", () => {
   const footer = screen.getByRole("contentinfo");
   const privacy = within(footer).getByRole("link", { name: "Privacy" });
   expect(privacy).toHaveAttribute("href", "/privacy");
+});
+
+it("links to the RSS, Atom and JSON feeds from the footer", () => {
+  renderLayout("/");
+  const footer = screen.getByRole("contentinfo");
+  expect(within(footer).getByRole("link", { name: "RSS feed" })).toHaveAttribute(
+    "href",
+    "/feed.xml",
+  );
+  expect(within(footer).getByRole("link", { name: "Atom feed" })).toHaveAttribute(
+    "href",
+    "/atom.xml",
+  );
+  expect(within(footer).getByRole("link", { name: "JSON feed" })).toHaveAttribute(
+    "href",
+    "/feed.json",
+  );
 });
 
 it("redirects /ask to / and keeps the query string", () => {

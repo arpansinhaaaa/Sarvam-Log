@@ -37,7 +37,7 @@ export function ListingToolbar({
                 key={filter.key}
                 type="button"
                 onClick={filter.onRemove}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink transition-colors duration-150 ease-smooth hover:border-line-strong"
+                className="pill inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface-2 px-4 py-2.5 text-xs font-medium text-ink transition-colors duration-150 ease-smooth hover:border-line-strong"
               >
                 {filter.label}
                 <span aria-hidden="true" className="text-faint">
@@ -50,7 +50,7 @@ export function ListingToolbar({
               <button
                 type="button"
                 onClick={onClearAll}
-                className="rounded-full px-2.5 py-1 text-xs font-medium text-accent-text underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
+                className="pill inline-flex min-h-11 items-center rounded-full px-4 py-2.5 text-xs font-medium text-accent-text underline decoration-line-strong underline-offset-2 transition-colors duration-150 ease-smooth hover:decoration-accent"
               >
                 Clear all
               </button>

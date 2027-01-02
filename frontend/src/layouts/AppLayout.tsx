@@ -34,6 +34,12 @@ const FOOTER_RESOURCE_LINKS = [
   { to: "/privacy", label: "Privacy", end: false },
 ];
 
+const FOOTER_FEED_LINKS = [
+  { href: "/feed.xml", label: "RSS feed" },
+  { href: "/atom.xml", label: "Atom feed" },
+  { href: "/feed.json", label: "JSON feed" },
+];
+
 const FOOTER_TOOL_LINKS = [
   { to: "/case-study", label: "Case study" },
   { to: "/digest", label: "Weekly digest" },
@@ -75,7 +81,7 @@ const TOOL_GROUPS: { label: string; items: ToolLink[] }[] = [
     label: "About project",
     items: [
       { to: "/case-study", label: "Case study" },
-      { href: "/api/rss.xml", label: "RSS feed" },
+      { href: "/feed.xml", label: "RSS feed" },
     ],
   },
 ];
@@ -469,14 +475,16 @@ export function AppLayout() {
                       </NavLink>
                     </li>
                   ))}
-                  <li>
-                    <a
-                      href="/api/rss.xml"
-                      className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
-                    >
-                      RSS feed
-                    </a>
-                  </li>
+                  {FOOTER_FEED_LINKS.map((item) => (
+                    <li key={item.href}>
+                      <a
+                        href={item.href}
+                        className="w-fit lowercase text-muted transition-colors duration-150 ease-smooth hover:text-ink"
+                      >
+                        {item.label}
+                      </a>
+                    </li>
+                  ))}
                 </ul>
               </nav>
             </div>

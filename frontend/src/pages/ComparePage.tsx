@@ -22,6 +22,17 @@ function formatContext(value: number | null): string | null {
   return `${value} tokens`;
 }
 
+function isDeprecatedModel(model: ModelItem): boolean {
+  if (typeof model.is_deprecated === "boolean") return model.is_deprecated;
+  return /deprecat/i.test(
+    `${model.name} ${model.description ?? ""} ${model.capabilities.join(" ")}`,
+  );
+}
+
+function isDeprecatedEntry(entry: ModelCompareEntry): boolean {
+  return entry.is_deprecated === true || entry.status === "deprecated";
+}
+
 function statusTone(status: ModelCompareEntry["status"]): "ok" | "warn" | "neutral" {
   if (status === "active") return "ok";
   if (status === "deprecated") return "warn";
@@ -206,6 +217,7 @@ export function ComparePage() {
                         )}
                       >
                         {model.name} ({model.model_id})
+                        {isDeprecatedModel(model) ? " (DEPRECATED)" : ""}
                       </option>
                     ))}
                   </select>
@@ -266,13 +278,15 @@ export function ComparePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                <tr className={rowDiffers(entries.map((entry) => entry.status)) ? "bg-accent/5" : undefined}>
+                <tr className={rowDiffers(entries.map((entry) => String(isDeprecatedEntry(entry)))) ? "bg-accent/5" : undefined}>
                   <th scope="row" className="sticky left-0 z-10 w-44 min-w-[11rem] bg-surface px-4 py-3 font-medium text-muted">
                     Status
                   </th>
                   {entries.map((entry) => (
                     <td key={entry.model_id} className="px-4 py-3">
-                      <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
+                      <Badge tone={isDeprecatedEntry(entry) ? "warn" : statusTone(entry.status)}>
+                        {isDeprecatedEntry(entry) ? "DEPRECATED" : entry.status}
+                      </Badge>
                       {entry.status_note ? (
                         <p className="mt-1 text-xs text-muted">{entry.status_note}</p>
                       ) : null}

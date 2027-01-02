@@ -186,11 +186,43 @@ it("links the RSS feed to the currently selected category", async () => {
 
   renderUpdates();
   const defaultFeed = screen.getByRole("link", { name: "RSS feed for All updates" });
-  expect(defaultFeed).toHaveAttribute("href", "/api/rss.xml");
+  expect(defaultFeed).toHaveAttribute("href", "/feed.xml");
+  expect(screen.getByRole("link", { name: "Atom feed for All updates" })).toHaveAttribute(
+    "href",
+    "/atom.xml",
+  );
+  expect(screen.getByRole("link", { name: "JSON feed for All updates" })).toHaveAttribute(
+    "href",
+    "/feed.json",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Changelog" }));
   const filteredFeed = screen.getByRole("link", { name: "RSS feed for Changelog updates" });
-  expect(filteredFeed).toHaveAttribute("href", "/api/rss.xml?category=changelog");
+  expect(filteredFeed).toHaveAttribute("href", "/feed.xml?category=changelog");
+  expect(screen.getByRole("link", { name: "Atom feed for Changelog updates" })).toHaveAttribute(
+    "href",
+    "/atom.xml?category=changelog",
+  );
+  expect(screen.getByRole("link", { name: "JSON feed for Changelog updates" })).toHaveAttribute(
+    "href",
+    "/feed.json?category=changelog",
+  );
+});
+
+it("renders pagination and feed metadata without digit-letter text joins", async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(jsonResponse(updatesPage([updateItem()])));
+
+  renderUpdates();
+  await screen.findByRole("link", { name: "Sarvam 105B model documentation" });
+
+  const text = document.body.textContent ?? "";
+  expect(text).not.toMatch(/Showing\d/);
+  expect(text).not.toMatch(/Page\d+of/);
+  expect(text).not.toMatch(/\dof\b/);
+  expect(text).toContain("Showing 1–1 of 1");
+  expect(text).toContain("Page 1 of 1");
 });
 
 it("offers a Legal filter for legal pages", async () => {

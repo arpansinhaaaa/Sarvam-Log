@@ -267,6 +267,25 @@ body {
   box-shadow: 0 0 0 3px rgba(168, 224, 99, 0.45);
 }
 
+/* Chips, pills and tap targets: 44px minimum height, pill shape kept. */
+.pill,
+.chip {
+  min-height: 44px;
+  border-radius: 9999px;
+  padding: 0.625rem 1rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+button,
+[role="button"],
+.btn-primary,
+.btn-secondary,
+.search-field,
+.select-field {
+  min-height: 44px;
+}
+
 /* Touch devices: interactive controls get a 44px minimum tap target. */
 @media (pointer: coarse) {
   .btn-primary,

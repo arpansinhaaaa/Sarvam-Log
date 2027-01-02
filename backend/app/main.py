@@ -118,6 +118,10 @@ def create_app() -> FastAPI:
     for module in public_modules:
         app.include_router(module.router, prefix="/api")
 
+    # Root-level feed discovery endpoints (/feed.xml, /atom.xml, /feed.json).
+    # Registered before any catch-all so feed readers never receive SPA HTML.
+    app.include_router(feeds.root_router)
+
     # Admin routes carry their own token protection; explicitly namespaced.
     app.include_router(admin_sync.router, prefix="/api/admin")
     app.include_router(admin_feedback.router, prefix="/api/admin")

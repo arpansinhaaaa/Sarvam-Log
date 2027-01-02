@@ -12,16 +12,14 @@ export function Pagination({ page, perPage, total, onPageChange }: PaginationPro
   const to = Math.min(page * perPage, total);
 
   const buttonClass =
-    "rounded-lg border border-line bg-surface px-3.5 py-1.5 font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface";
+    "min-h-11 rounded-full border border-line bg-surface px-4 py-2.5 font-medium text-ink transition-all duration-150 ease-smooth hover:border-line-strong hover:bg-surface-2 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-surface";
 
   return (
     <nav
       aria-label="Pagination"
       className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-sm text-muted"
     >
-      <p className="tabular-nums">
-        Showing {from}–{to} of {total}
-      </p>
+      <p className="tabular-nums">{`Showing ${from}–${to} of ${total}`}</p>
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -31,9 +29,7 @@ export function Pagination({ page, perPage, total, onPageChange }: PaginationPro
         >
           Previous
         </button>
-        <span className="tabular-nums">
-          Page {page} of {pageCount}
-        </span>
+        <span className="tabular-nums">{`Page ${page} of ${pageCount}`}</span>
         <button
           type="button"
           disabled={page >= pageCount}

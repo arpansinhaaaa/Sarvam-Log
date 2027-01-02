@@ -24,6 +24,40 @@ const KINDS = [
   { value: "rate_limit", label: "Rate limits" },
 ];
 
+/** Title Case a group heading without mangling model IDs or acronyms. */
+function titleCaseHeading(label: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) return "Other";
+  return trimmed
+    .split(/\s+/)
+    .map((word) => {
+      if (!word || /^[A-Z0-9]/.test(word)) return word;
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(" ");
+}
+
+function normalisePricingKey(entry: PricingEntry): string {
+  const value = (entry.cells && entry.cells.length > 0 ? entry.cells.join(" ") : entry.value_text)
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${entry.kind}|${titleCaseHeading(entry.label).toLowerCase()}|${value}`;
+}
+
+/** Collapse identical normalised rows while preserving the backend's stable order. */
+function dedupePricing(items: PricingEntry[]): PricingEntry[] {
+  const seen = new Set<string>();
+  const result: PricingEntry[] = [];
+  for (const entry of items) {
+    const key = normalisePricingKey(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
 /** GET /api/pricing — source-linked pricing and rate-limit lines from indexed pages. */
 export function PricingPage() {
   useSeo({
@@ -70,10 +104,15 @@ export function PricingPage() {
   const hasFilters = activeFilters.length > 0;
 
   // Group rows by model/API label so a long flat list reads as sections.
+  const visibleItems = dedupePricing(list.items);
+  const honestTotal = Math.max(
+    visibleItems.length,
+    list.total - (list.items.length - visibleItems.length),
+  );
   const groups: { label: string; items: PricingEntry[] }[] = [];
   const groupIndex = new Map<string, number>();
-  for (const entry of list.items) {
-    const label = entry.label || "Other";
+  for (const entry of visibleItems) {
+    const label = titleCaseHeading(entry.label || "Other");
     const existing = groupIndex.get(label);
     if (existing !== undefined) {
       groups[existing].items.push(entry);
@@ -99,7 +138,11 @@ export function PricingPage() {
       <ListingToolbar
         activeFilters={activeFilters}
         onClearAll={handleClearAll}
-        resultCount={list.status === "ready" ? `${list.total} entries` : undefined}
+        resultCount={
+          list.status === "ready"
+            ? `${honestTotal} ${honestTotal === 1 ? "entry" : "entries"}`
+            : undefined
+        }
       >
         <div className="space-y-4">
           <SearchInput
@@ -118,7 +161,7 @@ export function PricingPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setFilter("kind", item.value)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium lowercase transition-colors duration-150 ease-smooth ${
+                  className={`pill min-h-11 rounded-full px-4 py-2.5 text-xs font-medium transition-colors duration-150 ease-smooth ${
                     active ? "bg-accent font-semibold text-accent-ink" : "text-muted hover:text-ink"
                   }`}
                 >
@@ -195,13 +238,8 @@ export function PricingPage() {
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone={entry.kind === "rate_limit" ? "accent" : "ok"}>
-                        {entry.kind === "rate_limit" ? "rate limit" : "price"}
+                        {entry.kind === "rate_limit" ? "Rate limit" : "Price"}
                       </Badge>
-                      {entry.label ? (
-                        <span className="font-display text-base font-[460] text-ink">
-                          {entry.label}
-                        </span>
-                      ) : null}
                     </div>
                     {entry.cells && entry.cells.length > 1 ? (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -236,7 +274,7 @@ export function PricingPage() {
           <Pagination
             page={list.page}
             perPage={PER_PAGE}
-            total={list.total}
+            total={honestTotal}
             onPageChange={list.setPage}
           />
         </>

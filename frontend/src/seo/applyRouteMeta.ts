@@ -1,4 +1,4 @@
-import { ROUTE_META, buildJsonLd } from "./routeMeta";
+import { FEED_ALTERNATES, ROUTE_META, buildJsonLd } from "./routeMeta";
 
 function escapeHtml(value: string): string {
   return value
@@ -6,6 +6,17 @@ function escapeHtml(value: string): string {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+/** Ensure the root feed alternate links survive prerendering. */
+function ensureFeedAlternates(html: string): string {
+  let out = html;
+  for (const feed of FEED_ALTERNATES) {
+    if (out.includes(`href="${feed.href}"`)) continue;
+    const tag = `<link rel="alternate" type="${feed.type}" title="${escapeHtml(feed.title)}" href="${feed.href}" />`;
+    out = out.replace("</head>", `    ${tag}\n  </head>`);
+  }
+  return out;
 }
 
 /** Replace the head metadata of the built index.html with a route's own values. */
@@ -49,5 +60,5 @@ export function applyRouteMeta(html: string, path: string, siteUrl: string): str
     /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
     `<script type="application/ld+json">\n${JSON.stringify(buildJsonLd(path, siteUrl), null, 2)}\n    </script>`,
   );
-  return out;
+  return ensureFeedAlternates(out);
 }

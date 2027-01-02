@@ -651,9 +651,17 @@ async def test_examples_dedupe_across_docs_and_counts(client, db_session, seeded
 
     body = client.get("/api/examples").json()
     assert body["meta"]["total"] == 3
-    assert body["pages_count"] == 3
+    # Four distinct source pages feed the three deduped snippets.
+    assert body["pages_count"] == 4
     assert body["facets"]["language_counts"]["python"] == 2
     assert body["facets"]["language_counts"]["bash"] == 1
+    merged = [
+        item
+        for item in body["items"]
+        if item["language"] == "python" and 'print("hello")' in item["code"]
+    ]
+    assert len(merged) == 1
+    assert len(merged[0]["sources"]) == 2
 
 
 async def test_error_snippets_clean_markdown_and_dedupe_across_docs(
@@ -742,6 +750,22 @@ async def test_deprecations_parse_model_replacements_and_ignore_other_models(
             "## Deprecation\n\n"
             "Saarika is deprecated. Migrate to using saarika:v2.\n"
         ),
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/models/bulbul-v2",
+        title="Bulbul v2",
+        category="model_doc",
+        content="# Bulbul v2\n\nText-to-speech model.\n",
+    )
+    await _add_doc(
+        db_session,
+        docs_source,
+        url="https://docs.sarvam.ai/models/saarika-v2",
+        title="Saarika v2",
+        category="model_doc",
+        content="# Saarika v2\n\nSpeech-to-text model.\n",
     )
     await _add_doc(
         db_session,

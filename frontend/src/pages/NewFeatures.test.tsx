@@ -63,6 +63,7 @@ it("case study renders the build story and live metrics", async () => {
     updates_total: 1200,
     changes_total: 42,
     examples_total: 715,
+    pricing_total: 319,
     last_successful_sync_at: "2027-01-01T06:25:37Z",
     ingestion_job_counts: { completed: 2, completed_with_errors: 3 },
     generated_at: "2027-01-01T08:00:00Z",
@@ -93,6 +94,8 @@ it("case study renders the build story and live metrics", async () => {
   expect(screen.getByText("338")).toBeInTheDocument();
   expect(screen.getByText("Code examples (deduplicated)")).toBeInTheDocument();
   expect(screen.getByText("715")).toBeInTheDocument();
+  expect(screen.getByText("Pricing entries")).toBeInTheDocument();
+  expect(screen.getByText("319")).toBeInTheDocument();
   expect(screen.getByText("Sources enabled")).toBeInTheDocument();
 });
 
@@ -103,12 +106,20 @@ it("deprecation guides render shutdown date, replacement and code changes", asyn
     id: "doc-1:0",
     deprecated_item: "GET /v1/old",
     kind: "api",
+    deprecated_date: "2026-01-15",
     shutdown_date: "2026-06-30",
     replacement: "GET /v2/new",
     summary: "The GET /v1/old endpoint is deprecated and will be shut down on 2026-06-30.",
     code_changes: [{ language: "python", code: "client.get('/v2/new')" }],
     source_title: "Sarvam Changelog",
     url: "https://docs.sarvam.ai/changelog/2026/12/21",
+    sources: [
+      {
+        source_title: "Sarvam Changelog",
+        url: "https://docs.sarvam.ai/changelog/2026/12/21",
+        last_verified_at: "2026-12-21T09:00:00Z",
+      },
+    ],
     category: "changelog",
     document_id: "doc-1",
     version_id: "ver-1",
@@ -125,6 +136,7 @@ it("deprecation guides render shutdown date, replacement and code changes", asyn
   );
 
   expect(await screen.findByText("GET /v1/old")).toBeInTheDocument();
+  expect(screen.getByText("2026-01-15")).toBeInTheDocument();
   expect(screen.getByText("2026-06-30")).toBeInTheDocument();
   expect(screen.getByText("GET /v2/new")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Show python code change" }));
@@ -473,8 +485,13 @@ it("playground filters models by endpoint capability, sorts them and uses the ca
     expect(Array.from(modelSelect.options).map((option) => option.value)).toEqual([
       "sarvam-105b",
       "sarvam-105b-v2",
+      "sarvam-old",
+      "sarvam-vision",
     ]);
   });
+  expect(
+    Array.from(modelSelect.options).find((option) => option.value === "sarvam-old")?.textContent,
+  ).toContain("DEPRECATED");
 
   fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "tts" } });
   await waitFor(() => {
@@ -484,9 +501,9 @@ it("playground filters models by endpoint capability, sorts them and uses the ca
       ),
     ).toEqual(["bulbul:v3", "bulbul:v4-flash"]);
   });
-  expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("bulbul:v4-flash");
+  expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("bulbul:v3");
   expect((screen.getByLabelText("Request body (JSON)") as HTMLTextAreaElement).value).toContain(
-    '"model": "bulbul:v4-flash"',
+    '"model": "bulbul:v3"',
   );
 });
 

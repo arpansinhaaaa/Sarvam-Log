@@ -76,6 +76,7 @@ function formatContext(value: number | null): string | null {
 }
 
 function isDeprecatedModel(model: ModelItem): boolean {
+  if (typeof model.is_deprecated === "boolean") return model.is_deprecated;
   return /deprecat/i.test(
     `${model.name} ${model.description ?? ""} ${model.capabilities.join(" ")}`,
   );
@@ -113,7 +114,7 @@ function ModelCard({
         </ExternalLink>
         <span className="font-mono text-xs text-faint">{model.model_id}</span>
         <Badge>{model.category}</Badge>
-        {muted ? <Badge tone="warn">deprecated</Badge> : null}
+        {muted ? <Badge tone="warn">DEPRECATED</Badge> : null}
       </div>
 
       {model.modalities.length > 0 || contextLabel ? (
@@ -263,7 +264,11 @@ export function ModelsPage() {
       <ListingToolbar
         activeFilters={activeFilters}
         onClearAll={handleClearAll}
-        resultCount={list.status === "ready" ? `${list.total} models indexed` : undefined}
+        resultCount={
+          list.status === "ready"
+            ? `${list.total} ${list.total === 1 ? "model" : "models"} indexed`
+            : undefined
+        }
       >
         <div className="space-y-4">
           <SearchInput

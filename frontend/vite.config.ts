@@ -71,6 +71,10 @@ export default defineConfig(({ mode }) => {
         // (/api/sources, /api/apis, ...) but no longer swallows the SPA route
         // /apis on direct navigation or refresh.
         "/api/": "http://localhost:8000",
+        // Root feed endpoints are served by the backend, never the SPA shell.
+        "/feed.xml": "http://localhost:8000",
+        "/atom.xml": "http://localhost:8000",
+        "/feed.json": "http://localhost:8000",
       },
     },
     test: {

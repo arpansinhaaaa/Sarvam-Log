@@ -21,6 +21,7 @@ function metricsFrom(stats: StatsResponse): Metric[] {
     { label: "Sources enabled", value: `${stats.sources_active} of ${stats.sources_total}` },
     { label: "Models documented", value: String(stats.models_total) },
     { label: "API pages documented", value: String(stats.apis_total) },
+    { label: "Pricing entries", value: String(stats.pricing_total ?? 0) },
     { label: "Code examples (deduplicated)", value: String(stats.examples_total ?? 0) },
     { label: "Updates in the feed", value: String(stats.updates_total) },
     { label: "Changes detected", value: String(stats.changes_total) },

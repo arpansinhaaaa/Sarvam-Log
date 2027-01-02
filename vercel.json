@@ -34,13 +34,25 @@
         { "source": "/terms", "destination": "/terms/index.html" },
         { "source": "/privacy", "destination": "/privacy/index.html" },
         {
-          "source": "/(.*)",
+          "source": "/((?!feed\\.xml|atom\\.xml|feed\\.json).*)",
           "destination": "/index.html"
         }
       ]
     }
   },
   "rewrites": [
+    {
+      "source": "/feed.xml",
+      "destination": { "service": "backend" }
+    },
+    {
+      "source": "/atom.xml",
+      "destination": { "service": "backend" }
+    },
+    {
+      "source": "/feed.json",
+      "destination": { "service": "backend" }
+    },
     {
       "source": "/api/(.*)",
       "destination": { "service": "backend" }

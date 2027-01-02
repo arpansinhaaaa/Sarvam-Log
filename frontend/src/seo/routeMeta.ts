@@ -26,6 +26,34 @@ const webPage = (siteUrl: string, path: string, title: string, description: stri
   isPartOf: { "@id": `${siteUrl}/#website` },
 });
 
+/** Root-level feed discovery endpoints. Kept in one place so index.html,
+ *  prerendered pages and the client Seo hook agree on the alternate links. */
+export const FEED_PATHS = ["/feed.xml", "/atom.xml", "/feed.json"] as const;
+
+export interface FeedAlternate {
+  type: string;
+  title: string;
+  href: string;
+}
+
+export const FEED_ALTERNATES: FeedAlternate[] = [
+  {
+    type: "application/rss+xml",
+    title: "Sarvam Log — What's New",
+    href: "/feed.xml",
+  },
+  {
+    type: "application/atom+xml",
+    title: "Sarvam Log — What's New (Atom)",
+    href: "/atom.xml",
+  },
+  {
+    type: "application/feed+json",
+    title: "Sarvam Log — What's New (JSON Feed)",
+    href: "/feed.json",
+  },
+];
+
 /** Static routes that get a build-time prerendered HTML file and a sitemap entry. */
 export const SITEMAP_PATHS = [
   "/",

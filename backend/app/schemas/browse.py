@@ -142,6 +142,8 @@ class ModelOut(BaseModel):
     capabilities: list[str] = []  # heading sections of the indexed model page
     documented_languages: list[str] = []  # language codes mentioned as supported, if any
     modalities: list[str] = []  # text | tts | asr | translation | vision | embeddings
+    capability_tags: list[str] = []  # chat | vision | tts | stt | translate | embeddings
+    is_deprecated: bool = False
     context_window: int | None = None  # documented token context window, if any
     url: str
     document_id: str

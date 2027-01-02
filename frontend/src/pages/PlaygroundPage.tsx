@@ -5,7 +5,7 @@ import { CopyButton } from "../components/CopyButton";
 import { PageHeader } from "../components/PageHeader";
 import { useSeo } from "../components/Seo";
 import { getModels } from "../services/api";
-import type { ModelItem } from "../types";
+import type { ModelCapabilityTag, ModelItem } from "../types";
 
 const KEY_STORAGE = "sarvam-log:playground-key";
 const SARVAM_BASE = "https://api.sarvam.ai";
@@ -54,44 +54,58 @@ const ENDPOINTS: EndpointDef[] = [
 
 const SELECT_CLASS = "select-field rounded py-2 pl-3.5 pr-11 text-sm text-ink";
 
-const ENDPOINT_MODALITIES: Record<EndpointId, string[]> = {
-  chat: ["text"],
-  translate: ["translation"],
-  tts: ["tts"],
+const CAPABILITY_BY_MODALITY: Record<string, ModelCapabilityTag> = {
+  text: "chat",
+  vision: "vision",
+  tts: "tts",
+  asr: "stt",
+  stt: "stt",
+  translation: "translate",
+  translate: "translate",
+  embeddings: "embeddings",
 };
 
-const PREFERRED_MODELS: Record<EndpointId, string[]> = {
-  chat: ["sarvam-105b"],
-  translate: ["sarvam-translate:v1"],
-  tts: ["bulbul:v4-flash", "bulbul:v3"],
-};
+/** Capability tags from the shared catalogue; falls back to modalities for older payloads. */
+function capabilityTags(model: ModelItem): ModelCapabilityTag[] {
+  if (model.capability_tags && model.capability_tags.length > 0) return model.capability_tags;
+  const tags = new Set<ModelCapabilityTag>();
+  for (const modality of model.modalities) {
+    const tag = CAPABILITY_BY_MODALITY[modality.toLowerCase()];
+    if (tag) tags.add(tag);
+  }
+  if (tags.has("vision")) tags.add("chat");
+  return [...tags];
+}
 
 function isDeprecatedModel(model: ModelItem): boolean {
+  if (typeof model.is_deprecated === "boolean") return model.is_deprecated;
   return /deprecat/i.test(
     `${model.name} ${model.description ?? ""} ${model.capabilities.join(" ")}`,
   );
 }
 
-/** Models that can actually serve the selected endpoint; deprecated models are excluded. */
+/** Models whose catalogue capability matches the endpoint, in stable model_id order. */
 function modelsForEndpoint(endpointId: EndpointId, models: ModelItem[]): ModelItem[] {
-  const wanted = ENDPOINT_MODALITIES[endpointId];
-  const current = models.filter((model) => !isDeprecatedModel(model));
-  const matching = current.filter((model) => {
-    const modalities = model.modalities.map((modality) => modality.toLowerCase());
+  const matching = models.filter((model) => {
+    const tags = capabilityTags(model);
     if (endpointId === "chat") {
-      // Chat models are text-only: exclude vision, embeddings, STT, TTS and translation.
-      return modalities.includes("text") && modalities.every((modality) => modality === "text");
+      // Chat covers text and vision chat models.
+      return tags.includes("chat") || tags.includes("vision");
     }
-    return modalities.some((modality) => wanted.includes(modality));
+    if (endpointId === "translate") {
+      if (!tags.includes("translate")) return false;
+      if (tags.includes("stt") || tags.includes("vision")) return false;
+      if (/^(saaras|saarika)/i.test(model.model_id)) return false;
+      return true;
+    }
+    if (endpointId === "tts") return tags.includes("tts");
+    return false;
   });
   return [...matching].sort((left, right) => left.model_id.localeCompare(right.model_id));
 }
 
-function preferredModel(endpointId: EndpointId, models: ModelItem[]): string {
-  for (const id of PREFERRED_MODELS[endpointId]) {
-    if (models.some((item) => item.model_id === id)) return id;
-  }
-  return models[0]?.model_id ?? "";
+function modelOptionLabel(model: ModelItem): string {
+  return `${model.model_id}${isDeprecatedModel(model) ? " (DEPRECATED)" : ""}`;
 }
 
 function readStoredKey(): string {
@@ -127,10 +141,10 @@ export function PlaygroundPage() {
 
   const [apiKey, setApiKey] = useState(readStoredKey);
   const [models, setModels] = useState<ModelItem[]>([]);
-  const [model, setModel] = useState("sarvam-105b");
+  const [model, setModel] = useState("");
   const [endpointId, setEndpointId] = useState<EndpointId>("chat");
   const [bodyText, setBodyText] = useState(() =>
-    JSON.stringify(ENDPOINTS[0].defaultBody("sarvam-105b"), null, 2),
+    JSON.stringify(ENDPOINTS[0].defaultBody(""), null, 2),
   );
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<number | null>(null);
@@ -154,11 +168,11 @@ export function PlaygroundPage() {
   useEffect(() => {
     if (availableModels.length === 0) return;
     if (!availableModels.some((item) => item.model_id === model)) {
-      const nextModel = preferredModel(endpointId, availableModels);
+      const nextModel = availableModels[0].model_id;
       setModel(nextModel);
       setBodyText(JSON.stringify(endpoint.defaultBody(nextModel), null, 2));
     }
-  }, [availableModels, model, endpoint, endpointId]);
+  }, [availableModels, model, endpoint]);
 
   useEffect(() => {
     let cancelled = false;
@@ -203,8 +217,8 @@ export function PlaygroundPage() {
     const candidates = modelsForEndpoint(nextId, models);
     const nextModel = candidates.some((item) => item.model_id === model)
       ? model
-      : preferredModel(nextId, candidates) || model;
-    if (nextModel) setModel(nextModel);
+      : (candidates[0]?.model_id ?? "");
+    setModel(nextModel);
     setBodyText(JSON.stringify(next.defaultBody(nextModel), null, 2));
     setStatus(null);
     setLatencyMs(null);
@@ -336,11 +350,11 @@ export function PlaygroundPage() {
                 className={SELECT_CLASS}
               >
                 {availableModels.length === 0 ? (
-                  <option value={model}>{model}</option>
+                  <option value={model}>{model || "No matching models"}</option>
                 ) : (
                   availableModels.map((item) => (
                     <option key={item.model_id} value={item.model_id}>
-                      {item.model_id}
+                      {modelOptionLabel(item)}
                     </option>
                   ))
                 )}

@@ -15,7 +15,7 @@ import { EmptyMessage, ErrorMessage, ListSkeleton } from "../components/StateMes
 import { Timestamp } from "../components/Timestamp";
 import { usePagedList } from "../hooks/usePagedList";
 import { useUrlFilters, useUrlSearch } from "../hooks/useUrlFilters";
-import { getUpdates, rssUpdatesUrl } from "../services/api";
+import { atomUpdatesUrl, getUpdates, jsonFeedUrl, rssUpdatesUrl } from "../services/api";
 import { formatUtc, formatUtcDate, dedupeByUrl, summaryKindLabel } from "../utils/format";
 import {
   UPDATE_CATEGORIES,
@@ -169,6 +169,20 @@ export function UpdatesPage() {
               aria-label={`RSS feed for ${UPDATE_CATEGORY_LABELS[category]} updates`}
             >
               RSS feed
+            </a>{" "}
+            <a
+              href={atomUpdatesUrl(category)}
+              className="hl-link font-medium"
+              aria-label={`Atom feed for ${UPDATE_CATEGORY_LABELS[category]} updates`}
+            >
+              Atom feed
+            </a>{" "}
+            <a
+              href={jsonFeedUrl(category)}
+              className="hl-link font-medium"
+              aria-label={`JSON feed for ${UPDATE_CATEGORY_LABELS[category]} updates`}
+            >
+              JSON feed
             </a>{" "}
             for this category (pull-only, no email).
           </p>
